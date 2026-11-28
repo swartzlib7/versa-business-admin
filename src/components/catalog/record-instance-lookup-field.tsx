@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useRef, useState } from "react";
 import { dependsOnLabel, lookupFilterWant, lookupRowMatches, type LookupFilter } from "@/lib/catalog/lookup-filter";
 import { cn } from "@/lib/utils";
@@ -103,7 +104,7 @@ export function RecordInstanceLookupField({
         {typeLevel ? (
           <option value={TYPE_LEVEL_TARGET_ID}>All records (type-level)</option>
         ) : null}
-        {rows
+        {sortByLabel(rows, (row) => row.name || row.id)
           .filter(
             (row) =>
               !filter ||

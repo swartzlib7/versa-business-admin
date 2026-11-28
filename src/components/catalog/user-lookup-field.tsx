@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +61,7 @@ export function UserLookupField({
         onChange={(e) => onChange?.(e.target.value)}
       >
         <option value="">Select user…</option>
-        {users.map((u) => (
+        {sortByLabel(users, (u) => u.name ?? u.email ?? u.id).map((u) => (
           <option key={u.id} value={u.id}>
             {u.name ?? u.email ?? u.id}
             {u.email && u.name ? ` (${u.email})` : ""}

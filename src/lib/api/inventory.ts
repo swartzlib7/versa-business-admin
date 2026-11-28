@@ -335,6 +335,13 @@ export const API_RESOURCES: ApiResource[] = [
   {
     group: "Records",
     method: "POST",
+    path: "/api/records/{id}/fill-materials",
+    auth: "admin",
+    summary: "Production run (1.0.31): set its material lines from its product's Bill of Materials for the Quantity made (Planned = the bill's figure; a Used you changed is kept). Only while not Done. 409 NO_BILL_OF_MATERIALS.",
+  },
+  {
+    group: "Records",
+    method: "POST",
     path: "/api/records/{id}/lines-from-invoice",
     auth: "admin",
     summary: "Shipment (1.0.30): take its lines from its invoice again (what the invoice still owes), after the invoice was corrected. Only while not Shipped or Delivered (409 SHIPMENT_SHIPPED: set Status back to Draft first). 409 NOTHING_TO_SHIP.",

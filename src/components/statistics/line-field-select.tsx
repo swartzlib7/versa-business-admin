@@ -6,6 +6,7 @@
  * 1.0.25: "both" also offers the record's own fields (grouped), because each line
  * carries its record's fields: a shipment's lines dated by its Ship date.
  */
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from "react";
 
 type FieldRow = { api_name: string; label: string; data_type: string; zone_role?: string | null; active?: boolean };
@@ -94,14 +95,14 @@ export function LineFieldSelect({
         {placement === "both" ? (
           <>
             <optgroup label="Line fields">
-              {fields.filter((f) => f.zone_role === "list").map((f) => (
+              {sortByLabel(fields.filter((f) => f.zone_role === "list"), (f) => f.label).map((f) => (
                 <option key={f.api_name} value={f.api_name}>
                   {f.label}
                 </option>
               ))}
             </optgroup>
             <optgroup label="Record fields (same for every line)">
-              {fields.filter((f) => f.zone_role !== "list").map((f) => (
+              {sortByLabel(fields.filter((f) => f.zone_role !== "list"), (f) => f.label).map((f) => (
                 <option key={f.api_name} value={f.api_name}>
                   {f.label}
                 </option>

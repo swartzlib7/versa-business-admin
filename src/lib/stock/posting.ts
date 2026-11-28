@@ -96,9 +96,19 @@ export async function stockLockProblem(args: {
   for (const f of [cfg.location_field, cfg.to_location_field].filter(Boolean) as string[]) {
     if (f in args.data && text(args.data[f]) !== text(args.current.data?.[f])) changed.push(args.fields.find((x) => x.api_name === f)?.label ?? f);
   }
+  // 1.0.31: a Done run also keeps what it made, and all its lines (extra costs are in its cost).
+  if (cfg.kind === "run" && cfg.output) {
+    const unitField = args.fields.find((f) => f.unit_of?.stock_qty_field === cfg.output!.qty_field);
+    for (const f of [cfg.output.product_field, unitField?.unit_of?.quantity_field, unitField?.api_name].filter(Boolean) as string[]) {
+      if (!(f in args.data) || text(args.data[f]) === text(args.current.data?.[f])) continue;
+      if (f === unitField?.api_name && text(args.data[f]) === "") continue; // empty = the stock unit
+      changed.push(args.fields.find((x) => x.api_name === f)?.label ?? f);
+    }
+  }
   if (args.lines) {
-    const stored = stockLines(args.typeApiName, cfg, args.current.lines ?? []);
-    const sent = stockLines(args.typeApiName, cfg, args.lines);
+    const all = cfg.kind === "run";
+    const stored = all ? (args.current.lines ?? []) : stockLines(args.typeApiName, cfg, args.current.lines ?? []);
+    const sent = all ? args.lines : stockLines(args.typeApiName, cfg, args.lines);
     const units = new Set(args.fields.filter((f) => f.unit_of).map((f) => f.api_name));
     // A lenient rule (Shipments) locks what moved stock: the product and the quantity.
     const names = cfg.lenient ? [cfg.product_field, cfg.qty_field] : typedLineFields(args.fields);
@@ -171,6 +181,27 @@ export async function stockPrepare(args: {
     }
   }
   const withProduct = lines.filter((l) => text(l.data?.[cfg.product_field]));
+  if (cfg.kind === "run" && cfg.output) {
+    // A run needs what it made; materials are optional (0 = not used) but never the product itself.
+    const o = cfg.output;
+    const problems: string[] = [];
+    const madeId = text(args.data[o.product_field]);
+    const made = madeId ? await getRecord(madeId) : null;
+    if (!madeId) problems.push(`${label(o.product_field)} is empty: choose what was made`);
+    else if (!made) problems.push(`${label(o.product_field)}: that product no longer exists`);
+    else if (!isStockedProduct(made)) problems.push(`${made.name} is a ${text(made.data?.product_kind)}, not a product kept in stock`);
+    if (!(num(args.data[o.qty_field]) > 0)) problems.push("Quantity made must be more than 0");
+    for (const [i, line] of withProduct.entries()) {
+      const id = text(line.data?.[cfg.product_field]);
+      if (id === madeId) problems.push(`material line ${i + 1}: a product can't be a material of its own run`);
+      const material = await getRecord(id);
+      if (!material) problems.push(`material line ${i + 1}: that product no longer exists`);
+      else if (!isStockedProduct(material)) problems.push(`material line ${i + 1}: ${material.name} is a ${text(material.data?.product_kind)}, not a product kept in stock`);
+      const qty = num(line.data?.[cfg.qty_field]);
+      if (text(line.data?.[cfg.qty_field]) !== "" && !(qty >= 0)) problems.push(`material line ${i + 1}: Used must be 0 or more`);
+    }
+    return problems.length ? { code: "STOCK_LINE_INVALID", message: `${problems.slice(0, 5).join("; ")}. Nothing was saved.` } : null;
+  }
   if (!withProduct.length) {
     return { code: "NOTHING_TO_POST", message: `Add at least one line with a ${label(cfg.product_field)} before setting Status to ${postingStatus(cfg, { data: args.data })}. Nothing was saved.` };
   }
@@ -222,7 +253,9 @@ async function productProblem(args: { data: Record<string, string>; lines?: Line
     if (text(line.data?.reorder_level) && !(level >= 0)) problems.push("Reorder Levels: a reorder level must be 0 or more");
   }
   if (problems.length) return { code: "INVALID_STOCK_SETUP", message: `${[...new Set(problems)].join("; ")}. Nothing was saved.` };
-  return null;
+  // 1.0.31: the Bill of Materials (production.ts).
+  const { bomProblem } = await import("@/lib/stock/production");
+  return bomProblem({ id: args.current?.id, name: text(args.data.name) || args.current?.name || "This product", data: args.data, lines });
 }
 
 /** A Location with stock on hand keeps Holds stock. */
@@ -252,4 +285,40 @@ export async function stockDeleteProblem(record: RecordInstance): Promise<Proble
     return { code: "LOCATION_HAS_STOCK", message: `${record.name} has stock on hand. Move or count it to zero first.` };
   }
   return null;
+}
+
+/**
+ * 1.0.31, after the calculations: a production run's cost figures. While it is open they are an
+ * estimate at today's averages; once Done they are the posted figures, kept from the stored record
+ * (the ledger writes them after it posts: production.ts writeRunCosts). Mutates `data` and `lines`.
+ */
+export async function runCostsStep(args: {
+  typeApiName: string;
+  data: Record<string, string>;
+  lines?: Line[];
+  current?: RecordInstance | null;
+}): Promise<void> {
+  const cfg = stockPostingOf(args.typeApiName);
+  const o = cfg?.kind === "run" ? cfg.output : undefined;
+  if (!cfg || !o) return;
+  const was = args.current ? isPostedStatus(cfg, postingStatus(cfg, args.current)) : false;
+  const now = isPostedStatus(cfg, postingStatus(cfg, { data: args.data, status: args.current?.status ?? "" }));
+  const headerFields = [o.materials_cost_field, o.total_cost_field, o.unit_cost_field].filter(Boolean) as string[];
+  if (was && now && args.current) {
+    for (const f of headerFields) args.data[f] = text(args.current.data?.[f]);
+    if (o.line_cost_field && args.lines) {
+      const stored = new Map((args.current.lines ?? []).map((l) => [l.id, text(l.data?.[o.line_cost_field!])]));
+      for (const line of args.lines) if (line.id && stored.has(line.id)) line.data[o.line_cost_field] = stored.get(line.id) ?? "";
+    }
+    return;
+  }
+  const { estimateRunCosts } = await import("@/lib/stock/production");
+  const { readCosts } = await import("@/lib/stock/ledger");
+  const materialLines = stockLines(
+    args.typeApiName,
+    cfg,
+    args.lines ?? (args.current?.lines ?? []).map((l) => ({ id: l.id, line_group: l.line_group ?? undefined, data: { ...(l.data ?? {}) } as Record<string, string> })),
+  ).filter((l) => text(l.data?.[cfg.product_field]));
+  const all = await readCosts().catch(() => new Map());
+  estimateRunCosts({ cfg, data: args.data, materialLines, extraCosts: o.extra_costs_field ? num(args.data[o.extra_costs_field]) || 0 : 0, costs: all });
 }

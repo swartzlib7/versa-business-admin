@@ -5,6 +5,7 @@
  * movement or a reorder level, with on hand, reorder level, average cost, value and flags
  * (GET /api/stock). Filters: Location, Below zero / Low, what the products are for. Export CSV.
  */
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useMemo, useState } from "react";
 import { FLAG_CLASS, FLAG_LABEL, fmtMoney, fmtQty, fmtUnitCost } from "@/components/stock/format";
 
@@ -90,7 +91,7 @@ export function StockListPanel() {
             Location
             <select className={control} value={location} onChange={(e) => setLocation(e.target.value)}>
               <option value="">All Locations</option>
-              {locations.map((l) => (
+              {sortByLabel(locations, (l) => l.name).map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
                 </option>

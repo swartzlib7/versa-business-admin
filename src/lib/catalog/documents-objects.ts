@@ -10,7 +10,7 @@ export const DOCUMENTS_OBJECTS = [
   'organization', 'treasury_transaction', 'contact',
   'executive_project', 'executive_policy', 'executive_hat',
   'production_product', 'production_service', 'production_shipment',
-  'production_stock_receipt', 'production_stock_count', 'production_stock_move',
+  'production_stock_receipt', 'production_stock_count', 'production_stock_move', 'production_run',
   'dissemination_sales', 'dissemination_promotion_marketing',
   'inspection_report', 'communication_staff', 'communication_message',
   'qualification_review', 'qualification_examination', 'qualification_certifications_awards',

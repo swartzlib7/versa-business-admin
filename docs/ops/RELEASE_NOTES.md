@@ -1,9 +1,25 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.30 (2026-11-28)
+**Current:** 1.0.31 (2026-11-28)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.31 — Bills of Materials, production runs, alphabetical pick lists
+
+No migrations. No new libraries. Catalog seed pack `1.0.31-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.28.
+
+The third stock release (design: `docs/production/state/state_stock.md`).
+
+- **Bill of Materials.** A product ticked **Made here** has a new table, **Bill of Materials**: each material, the quantity for one, and its unit ("180 g" of filament for one printed part). A material can itself be a made product with its own bill, so a boot's bill names its parts and each printed part's bill names its filament. A bill can't lead back to its own product. The product's Stock section shows **what one costs** from its bill at today's average costs, and **Used in**: the products whose bills name it.
+- **Production Runs** (Production → Production Runs, numbered PR-0001): what was made, how many, where. The run's **materials are filled in from the bill** for the quantity made: **Planned** is the bill's figure, **Used** starts the same, and you change Used to what really went in (a failed print uses more). Change the quantity and Planned follows; a Used you changed is kept. **Fill from bill of materials** does it again on demand. An **Extra Costs** table takes machine time, labour or a fixed amount.
+- **Done moves the stock.** Setting a run to **Done** takes the materials out of stock at their average cost and puts what was made in, at **(materials + extra costs) ÷ quantity made**. The run shows Materials cost, Extra costs, Total cost and Cost per stock unit: an estimate while it is open, the real figures once Done. Setting it back undoes it. One run per level: print the parts in one run, assemble in another. A run that uses more parts than you have is allowed; the part shows **Below zero**.
+- **Units Produced.** A statistic that names Production Runs, with Date and Value left empty, counts what Done runs made by their Finished date (as Units Shipped does for shipments).
+- **Unit lists offer the product's own units.** On a receipt, count, move, run or bill line, the Unit list now shows only that product's stock unit and its Units, and changes when you pick another product.
+- **Two more print templates:** **Production Run** (materials with Planned and Used, extra costs, totals) and **Stock Receipt**.
+- **Quote is gone; Estimate stays.** They were the same thing under two names. Quote no longer appears in Document kind, and its print template is archived where nothing uses it. Transactions already saved as Quote stay as they are and still convert to an invoice.
+- **Pick lists are alphabetical.** Every list you pick from is now in order of its names: organizations, Locations, products, contacts and other records, users, record types, fields, pages, and the values of a picklist. The exception is a picklist whose values follow a process or a sequence (Status: Draft, Packed, Shipped, Delivered; Priority; units of time): it keeps its own order. A picklist of your own says which it is in Records Editor → Picklist: **Keep this order**. "Other" is listed last.
+- **Over the API:** `POST /api/records/<run id>/fill-materials`; `GET /api/stock/products/<id>` adds `bom` (cost of one) and `used_in`, and `?part=units` answers just the product's units; `PATCH /api/catalog/value-sets/<name>` with `keeps_order`. Recipe: `docs/agents/stock.md`.
 
 ## 1.0.30 — shipments take stock out, Stock Moves, and four gaps closed
 

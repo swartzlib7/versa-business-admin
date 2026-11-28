@@ -133,7 +133,7 @@ export async function liveMovementCount(sourceId: string): Promise<number> {
   return (await liveMovements(getDb() as unknown as Tx, sourceId)).length;
 }
 
-const KIND_OF: Record<StockPosting["kind"], string> = { receipt: "receipt", count: "count", out: "out", move: "move" };
+const KIND_OF: Record<StockPosting["kind"], string> = { receipt: "receipt", count: "count", out: "out", move: "move", run: "run" };
 
 /** 1.0.30: is this record on the never-post list (stock_posting_skip)? */
 export async function isPostingSkipped(recordId: string): Promise<boolean> {
@@ -211,8 +211,11 @@ export async function syncStockPosting(record: RecordInstance, by: string | null
     const location = text(record.data?.[cfg.location_field]);
     const toLocation = cfg.to_location_field ? text(record.data?.[cfg.to_location_field]) : "";
     const lines = candidates;
-    if (!location || !lines.length) return { posted: 0, reversed: 0 };
-    const costs = await lockCosts(tx, lines.map((l) => text(l.data[cfg.product_field])));
+    // 1.0.31: a production run puts its product in; it may have no materials at all.
+    const runProduct = cfg.kind === "run" && cfg.output ? text(record.data?.[cfg.output.product_field]) : "";
+    const runMade = cfg.kind === "run" && cfg.output ? num(record.data?.[cfg.output.qty_field]) : 0;
+    if (!location || (cfg.kind === "run" ? !runProduct || !(runMade > 0) : !lines.length)) return { posted: 0, reversed: 0 };
+    const costs = await lockCosts(tx, [...lines.map((l) => text(l.data[cfg.product_field])), ...(runProduct ? [runProduct] : [])]);
     const kind = KIND_OF[cfg.kind];
     let count = 0;
 
@@ -240,6 +243,30 @@ export async function syncStockPosting(record: RecordInstance, by: string | null
         await writeMovement(tx, { product, location, qty: diff, unitCost, costUnknown: unknown, kind, lineId: c.lineId }, source, by);
         count++;
       }
+    } else if (cfg.kind === "run") {
+      // Materials out at average; what was made comes in at (materials + extra costs) ÷ quantity.
+      let materials = 0;
+      let anyCost = false;
+      for (const l of lines) {
+        const product = text(l.data[cfg.product_field]);
+        const qty = num(l.data[cfg.qty_field]);
+        if (!(qty > 0)) continue;
+        const s = costs.get(product)!;
+        const out = applyOut(s, qty);
+        costs.set(product, out.state);
+        materials += qty * out.unitCost;
+        if (s.hasCost) anyCost = true;
+        await writeMovement(tx, { product, location, qty: -qty, unitCost: out.unitCost, costUnknown: !s.hasCost, kind: "run_out", lineId: l.id }, source, by);
+        count++;
+      }
+      const extra = cfg.output?.extra_costs_field ? num(record.data?.[cfg.output.extra_costs_field]) : 0;
+      const s = costs.get(runProduct)!;
+      const known = anyCost || extra > 0;
+      // No cost at all (no materials with a cost, no extra costs): it comes in at its own average.
+      const unitCost = known ? (materials + extra) / runMade : s.avg;
+      costs.set(runProduct, applyIn(s, runMade, unitCost, known || s.hasCost));
+      await writeMovement(tx, { product: runProduct, location, qty: runMade, unitCost, costUnknown: !(known || s.hasCost), kind: "run_in" }, source, by);
+      count++;
     } else {
       for (const l of lines) {
         const product = text(l.data[cfg.product_field]);

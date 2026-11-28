@@ -5,6 +5,7 @@
  * settings of one field; Number automatically for header Text fields (1.0.26). The server checks formulas when the field is saved
  * (unknown fields, loops) and returns a plain message.
  */
+import { sortByLabel } from "@/lib/ui/sort-options";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import type { AutoNumber } from "@/lib/records/auto-number";
 import { FORMULA_FUNCTIONS } from "@/lib/records/formula";
@@ -94,7 +95,7 @@ export function FieldCalcEditor({
               <label className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">Product field</span>
                 <select className={selectCls} value={unit.product_field} onChange={(e) => onChange({ unit_of: { ...unit, product_field: e.target.value } })} aria-label="Unit of: product field">
-                  {products.map((f) => (
+                  {sortByLabel(products, (f) => f.label).map((f) => (
                     <option key={f.api_name} value={f.api_name}>
                       {f.label}
                     </option>
@@ -104,7 +105,7 @@ export function FieldCalcEditor({
               <label className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">Quantity field</span>
                 <select className={selectCls} value={unit.quantity_field} onChange={(e) => onChange({ unit_of: { ...unit, quantity_field: e.target.value } })} aria-label="Unit of: quantity field">
-                  {numbers.map((f) => (
+                  {sortByLabel(numbers, (f) => f.label).map((f) => (
                     <option key={f.api_name} value={f.api_name}>
                       {f.label}
                     </option>

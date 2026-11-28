@@ -1,7 +1,7 @@
 import '@/lib/catalog/install-durable';
 import { NextResponse } from 'next/server';
 import { getSessionFromRequest, isAuthenticated, isAdmin } from '@/lib/auth';
-import { createValueSet, listAllValueSets } from '@/lib/fixtures/catalog';
+import { createValueSet, isSeedValueSet, listAllValueSets } from '@/lib/fixtures/catalog';
 
 export async function GET(request: Request) {
   const session = getSessionFromRequest(request);
@@ -11,7 +11,8 @@ export async function GET(request: Request) {
       { status: 401 },
     );
   }
-  const data = listAllValueSets();
+  // 1.0.31: `is_system` = the picklist ships with VBA (its listing order is set by the release).
+  const data = listAllValueSets().map((vs) => ({ ...vs, is_system: isSeedValueSet(vs.api_name) }));
   return NextResponse.json({ data, count: data.length });
 }
 
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     label?: string;
     description?: string;
     items?: Array<{ api_value: string; label: string; sort_order?: number }>;
+    keeps_order?: boolean;
   };
   try {
     body = await request.json();
@@ -59,6 +61,7 @@ export async function POST(request: Request) {
     label: body.label,
     description: body.description,
     items: body.items,
+    keeps_order: body.keeps_order === true,
   });
   if (!result.ok) {
     return NextResponse.json(

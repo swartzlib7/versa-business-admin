@@ -20,6 +20,7 @@ type Problem = { code: string; message: string };
 type Cleaned = { ok: true; value: TypeProperties } | ({ ok: false } & Problem);
 
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
+// `run` (production runs) comes with the release: its output fields are not set here.
 const KINDS = ["receipt", "count", "out", "move"] as const;
 
 export const TYPE_PROPERTY_KEYS = ["line_groups", "stock_posting", "statistic_feed"] as const;
@@ -69,7 +70,7 @@ export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDef
     const r = body.stock_posting as Record<string, unknown> | null;
     if (!r || !text(r.kind)) out.stock_posting = null;
     else {
-      const kind = text(r.kind) as StockPosting["kind"];
+      const kind = text(r.kind) as (typeof KINDS)[number];
       if (!KINDS.includes(kind)) return bad("INVALID_STOCK_POSTING", `Stock posting kind must be one of: ${KINDS.join(", ")}.`);
       const values = (Array.isArray(r.post_values) ? r.post_values : text(r.post_values).split(",")).map(text).filter(Boolean);
       const cfg: StockPosting = {

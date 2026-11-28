@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { codeKeyFromDriverRecord } from "@/lib/public/driver-pairings";
@@ -105,7 +106,7 @@ export function PairingInputMapField({
               onChange={(e) => setKey(input.name, e.target.value)}
             >
               <option value="">(none)</option>
-              {outputs.map((out) => (
+              {sortByLabel(outputs, (out) => out.label).map((out) => (
                 <option key={out.id} value={out.id}>
                   {out.label}
                 </option>
@@ -220,7 +221,7 @@ export function PairingFilterField({
                 write(next);
               }}
             >
-              {outputs.map((out) => (
+              {sortByLabel(outputs, (out) => out.label).map((out) => (
                 <option key={out.id} value={out.id}>
                   {out.label}
                 </option>

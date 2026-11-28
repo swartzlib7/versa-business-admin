@@ -72,7 +72,7 @@ export type RecordAction = {
  * Location into another.
  */
 export type StockPosting = {
-  kind: 'receipt' | 'count' | 'out' | 'move';
+  kind: 'receipt' | 'count' | 'out' | 'move' | 'run';
   /** Header field holding the status; posting values (any of them) post the record. */
   status_field: string;
   post_values: string[];
@@ -101,6 +101,27 @@ export type StockPosting = {
    * came from, if that line has no cost yet (a shipment line → its invoice line's Unit cost).
    */
   cost_back?: { record_field: string; line_field: string; unit_cost_field: string };
+  /**
+   * 1.0.31, kind `run` (state_stock.md §6.2): the lines are materials that go out at average cost;
+   * the header names what comes in. Its cost per stock unit is (materials + extra costs) ÷ quantity.
+   * The cost fields are written by VBA: an estimate at today's averages while the run is open, the
+   * posted figures once it is done.
+   */
+  output?: {
+    product_field: string;
+    /** Quantity made in the product's stock unit. */
+    qty_field: string;
+    extra_costs_field?: string;
+    materials_cost_field?: string;
+    total_cost_field?: string;
+    unit_cost_field?: string;
+    /** Lines: the material's cost. */
+    line_cost_field?: string;
+    /** Lines: the bill of materials' figure, and what staff type (in the line's unit). */
+    line_planned_field?: string;
+    line_used_field?: string;
+    line_unit_field?: string;
+  };
 };
 
 export type StatisticFeed = {
@@ -184,6 +205,8 @@ export const recordTypes: RecordTypeDefinition[] = [
     // 1.0.29 (state_stock.md §2): beside its variants, a product keeps its Units and Reorder Levels.
     line_groups: [
       { key: 'units', label: 'Units' },
+      // 1.0.31: what one of this product is made of (state_stock.md §2).
+      { key: 'materials', label: 'Bill of Materials' },
       { key: 'reorder', label: 'Reorder Levels' },
     ],
   },
@@ -263,6 +286,41 @@ export const recordTypes: RecordTypeDefinition[] = [
     is_system: true,
     object_api_name: 'production_stock_receipt',
     stock_posting: { kind: 'receipt', status_field: 'status', post_values: ['received'], location_field: 'location_id', product_field: 'line_product_id', qty_field: 'line_stock_qty', value_field: 'line_cost' },
+  },
+  {
+    // 1.0.31: making products from materials (state_stock.md §6.2).
+    id: 'rt-production_run',
+    api_name: 'production_run',
+    label: 'Production Runs',
+    description: 'One run of making a product: what was made, the materials it used (filled from the Bill of Materials) and extra costs. Status Done takes the materials out of stock and puts what was made in, at its cost.',
+    parent_kind: 'faculty',
+    parent_api_name: 'production',
+    structure: 'header_lines',
+    show_as_tab: true,
+    sort_order: 72,
+    active: true,
+    is_system: true,
+    object_api_name: 'production_run',
+    line_groups: [{ key: 'costs', label: 'Extra Costs' }],
+    stock_posting: {
+      kind: 'run', status_field: 'status', post_values: ['done'], location_field: 'location_id',
+      product_field: 'material_product_id', qty_field: 'material_stock_qty',
+      output: {
+        product_field: 'product_id', qty_field: 'quantity_stock', extra_costs_field: 'extra_costs',
+        materials_cost_field: 'materials_cost', total_cost_field: 'total_cost', unit_cost_field: 'unit_cost',
+        line_cost_field: 'material_cost', line_planned_field: 'material_planned_qty', line_used_field: 'material_used_qty', line_unit_field: 'material_unit',
+      },
+    },
+    // Units Produced: a statistic naming this type with Date and Value empty takes it (as Units Shipped).
+    statistic_feed: { read_from: 'records', date_field: 'finished_date', value_field: 'quantity_stock', filter_field: 'status', filter_value: 'done' },
+    actions: [
+      {
+        key: 'fill-materials', label: 'Fill from bill of materials', busy_label: 'Filling…', then: 'reload',
+        hint: "Set the material lines from the product's Bill of Materials for the Quantity made (Used you changed is kept)",
+        when: [{ field: 'status', value: 'done', not: true }],
+        message: 'Materials filled from the Bill of Materials.',
+      },
+    ],
   },
   {
     // 1.0.30: stock from one Location to another (state_stock.md §6.3).

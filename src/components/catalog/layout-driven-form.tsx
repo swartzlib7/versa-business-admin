@@ -1,4 +1,5 @@
 "use client";
+import { ProductUnitSelect } from "@/components/stock/product-unit-select";
 import { isTimeZone } from "@/lib/statistics/time-zone";
 import { TimeZoneSelect } from "@/components/statistics/time-zone-select";
 import { useInstallTimeZone } from "@/components/shell/site-mode-provider";
@@ -422,6 +423,15 @@ function FieldInput({
           className={cn(base, "min-h-[72px] resize-y")}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
+        />
+      ) : kind === "select" && field.unitOf ? (
+        <ProductUnitSelect
+          className={base}
+          value={value}
+          onChange={(next) => onChange?.(next)}
+          productId={String(allValues?.[field.unitOf.product_field] ?? "")}
+          options={field.options ?? []}
+          optionLabels={field.optionLabels}
         />
       ) : kind === "select" ? (
         <select

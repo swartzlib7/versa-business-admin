@@ -210,3 +210,41 @@ export async function shipmentLinesFromInvoice(id: string, userId: string | null
   await afterRecordWrite(result.instance, current);
   return { ok: true, instance: result.instance };
 }
+
+/**
+ * 1.0.31 (state_stock.md §6.2): a production run not yet Done fills its material lines from its
+ * product's Bill of Materials for the quantity made. Planned is the bill's figure; a Used that
+ * staff changed is kept. Saved through the pipeline like any other change.
+ */
+export async function fillRunMaterials(id: string, userId: string | null): Promise<ActionResult> {
+  const current = await getRecord(id);
+  if (!current || !adapter.updateRecord) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
+  const cfg = getRecordType(foldRecordTypeApiName(current.type_api_name))?.stock_posting;
+  if (cfg?.kind !== "run" || !cfg.output) {
+    return { ok: false, status: 400, code: "NOT_A_RUN", message: "Only a production run is filled from a Bill of Materials." };
+  }
+  const status = String(current.data?.[cfg.status_field] ?? current.status ?? "");
+  if (cfg.post_values.includes(status)) {
+    return { ok: false, status: 409, code: "STOCK_POSTED", message: `This run is ${status}: its materials have left stock. Set Status back first, then fill it again.` };
+  }
+  const productId = String(current.data?.[cfg.output.product_field] ?? "").trim();
+  const product = productId ? await getRecord(productId) : null;
+  if (!product) return { ok: false, status: 400, code: "NO_PRODUCT", message: "Choose the Product and the Quantity made first." };
+  const { bomOf } = await import("@/lib/stock/production");
+  if (!bomOf(product).length) {
+    return { ok: false, status: 409, code: "NO_BILL_OF_MATERIALS", message: `${product.name} has no Bill of Materials. Add its materials on the product (Production → Products), or add the material lines here by hand.` };
+  }
+  if (!(Number(String(current.data?.[cfg.output.qty_field] ?? "")) > 0)) {
+    return { ok: false, status: 400, code: "NO_QUANTITY", message: "Enter the Quantity made first: the materials are worked out from it." };
+  }
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries(current.data ?? {})) data[k] = v === null || v === undefined ? "" : String(v);
+  if (userId) data.last_modified_by = userId;
+  data.updated_at = new Date().toISOString();
+  const prepared = await prepareRecordWrite({ typeApiName: current.type_api_name, data, current, refillMaterials: true });
+  if (!prepared.ok) return { ok: false, status: 400, code: prepared.code, message: prepared.message };
+  const result = await adapter.updateRecord(id, { data: prepared.data, ...(prepared.lines ? { lines: prepared.lines } : {}) });
+  if (!result.ok) return { ok: false, status: 400, code: result.code, message: result.message };
+  await afterRecordWrite(result.instance, current);
+  return { ok: true, instance: result.instance };
+}

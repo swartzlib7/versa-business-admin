@@ -1,4 +1,5 @@
 "use client";
+import { sortByLabel } from "@/lib/ui/sort-options";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import type { AutoNumber } from "@/lib/records/auto-number";
 import { LayoutEditorWrapper } from "@/components/settings/layout-editor-wrapper";
@@ -34,7 +35,7 @@ type Parent = { parent_kind: string; parent_api_name: string; label: string; gro
 type SelectOption = string | { value: string; label: string; group?: string };
 type RT = { id?: string; api_name: string; label: string; description?: string; parent_kind: string; parent_api_name: string; structure: string; object_api_name: string; is_system?: boolean; active?: boolean; show_as_tab?: boolean; sort_order?: number } & EngineDraft;
 type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null };
-type VS = { id?: string; api_name: string; label: string; description?: string; is_system?: boolean };
+type VS = { id?: string; api_name: string; label: string; description?: string; is_system?: boolean; keeps_order?: boolean };
 type VSI = { id: string; api_value: string; label: string; sort_order: number; active: boolean };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -1599,7 +1600,7 @@ export function RecordsEditor() {
                                         onChange={(e) => setEditingField((s) => ({ ...s, [fid]: { ...s[fid], value_set_api_name: e.target.value || null } }))}
                                       >
                                         <option value="">—</option>
-                                        {valueSets.map((vs) => <option key={vs.api_name} value={vs.api_name}>{vs.label}</option>)}
+                                        {sortByLabel(valueSets, (vs) => vs.label).map((vs) => <option key={vs.api_name} value={vs.api_name}>{vs.label}</option>)}
                                       </select>
                                     ) : (
                                       <div className="flex w-full items-center justify-between gap-2 rounded-md border border-dashed border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
@@ -1947,6 +1948,33 @@ export function RecordsEditor() {
                           {isExpanded && (
                             <ExpandRow colSpan={picklistCols.length}>
                               <div className="border-t border-border bg-muted/20 px-4 py-4 sm:px-6" style={{ boxShadow: `inset 3px 0 0 ${theme.colors.brand}` }}>
+                                <div className="mb-4 space-y-1" data-picklist-order>
+                                  <BooleanSwitch
+                                    checked={!!vs.keeps_order}
+                                    label="Keep this order (the values follow a process or a sequence)"
+                                    onChange={(next) => {
+                                      if (vs.is_system) return;
+                                      void (async () => {
+                                        setBusy(true); setError(null); setStatus(null);
+                                        try {
+                                          await api("/api/catalog/value-sets/" + encodeURIComponent(vs.api_name), { method: "PATCH", body: JSON.stringify({ keeps_order: next }) });
+                                          setStatus("Updated " + vs.label);
+                                          await load();
+                                        } catch (e) {
+                                          setError(e instanceof Error ? e.message : "Update failed");
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      })();
+                                    }}
+                                  />
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {vs.keeps_order
+                                      ? "Lists show these options in the order below (as for a Status: Draft, Packed, Shipped)."
+                                      : "Lists show these options alphabetically, so one is found by its name."}
+                                    {vs.is_system ? " This picklist comes with VBA; its order is set by the release." : ""}
+                                  </p>
+                                </div>
                                 <div className="mb-3">
                                   <p className="mb-2 text-sm font-medium">Existing options</p>
                                   {items.length === 0 ? (

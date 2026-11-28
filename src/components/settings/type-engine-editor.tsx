@@ -1,5 +1,7 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
+
 /**
  * Records Editor (1.0.30, state_stock.md §10): what a Header-and-lines record type does beyond
  * holding fields: more tables of lines, moving stock when its status is reached, and a ready feed
@@ -39,7 +41,7 @@ function Pick({ label, value, options, onChange, optional }: { label: string; va
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
         <option value="">{optional ? "(none)" : "Choose…"}</option>
-        {options.map((f) => (
+        {sortByLabel(options, (f) => f.label).map((f) => (
           <option key={f.api_name} value={f.api_name}>
             {f.label} ({f.api_name})
           </option>

@@ -33,6 +33,21 @@ export async function ensurePrintTemplates(): Promise<{ added: string[]; updated
     const want = packData(t);
     const hash = contentHash(want);
     const row = existing.find((r) => text(r.data?.shipped_key) === t.key);
+    if (t.retired) {
+      // 1.0.31: not shipped any more. Archive it where nothing was changed and nothing needs it.
+      if (!row || text(row.data?.status ?? row.status) === "archived") continue;
+      if (contentHash(row.data ?? {}) !== text(row.data?.shipped_hash)) {
+        kept.push(row.name || t.name);
+        continue;
+      }
+      const inUse = t.use_when_field
+        ? (adapter.listRecords ? await adapter.listRecords({ type_api_name: t.target_record_type }) : []).some((r) => text(r.data?.[t.use_when_field]) === t.use_when_value)
+        : false;
+      if (inUse) continue;
+      const result = await adapter.updateRecord(row.id, { status: "archived", data: { ...(row.data ?? {}), status: "archived", updated_at: new Date().toISOString() } });
+      if (result.ok) console.log(`Print templates: ${t.name} archived (no longer shipped; no record uses it).`);
+      continue;
+    }
     if (!row) {
       const data = { ...want, status: "active", shipped_key: t.key, shipped_hash: hash, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
       const prepared = await prepareRecordWrite({ typeApiName: PRINT_TEMPLATE_TYPE, data, current: null, checkFields: false });

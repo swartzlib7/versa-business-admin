@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useRef, useState } from "react";
 import { dependsOnLabel, lookupFilterWant, lookupRowMatches, type LookupFilter } from "@/lib/catalog/lookup-filter";
 import { cn } from "@/lib/utils";
@@ -82,7 +83,7 @@ export function OrganizationLookupField({
       </span>
       <select className={cn(base)} value={value} onChange={(e) => onChange?.(e.target.value)}>
         <option value="">{waiting && filter ? `Pick ${dependsOnLabel(filter)} first` : "Select organization…"}</option>
-        {orgs
+        {sortByLabel(orgs, (o) => o.name ?? o.id)
           .filter((o) => !filter || o.id === value || (!waiting && lookupRowMatches(filter, o as Record<string, unknown>, want)))
           .map((o) => (
           <option key={o.id} value={o.id}>

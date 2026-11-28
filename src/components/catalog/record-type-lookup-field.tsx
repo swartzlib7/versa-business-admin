@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +65,7 @@ export function RecordTypeLookupField({
       ) : null}
       <select className={cn(base)} value={value} onChange={(e) => onChange?.(e.target.value)}>
         <option value="">Select record type…</option>
-        {types.map((row) => (
+        {sortByLabel(types, (row) => row.label ?? row.api_name).map((row) => (
           <option key={row.api_name} value={row.api_name}>
             {row.label ?? row.api_name}
           </option>

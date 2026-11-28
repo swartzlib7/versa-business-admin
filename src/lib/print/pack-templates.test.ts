@@ -5,7 +5,7 @@ import { PRINT_PACK, contentHash, packData } from "./pack-templates";
 
 test("every shipped template names only fields its record type has", async () => {
   const { layoutFieldSets, printTemplateProblem } = await import("./layout-fields");
-  assert.deepEqual(PRINT_PACK.map((t) => t.key), ["invoice", "estimate", "quote", "packing-slip"]);
+  assert.deepEqual(PRINT_PACK.map((t) => t.key), ["invoice", "estimate", "quote", "packing-slip", "production-run", "stock-receipt"]);
   for (const t of PRINT_PACK) {
     assert.ok(layoutFieldSets(t.target_record_type).header.size > 3, t.key);
     assert.equal(printTemplateProblem(packData(t)), null, t.key);

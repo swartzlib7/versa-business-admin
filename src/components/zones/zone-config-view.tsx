@@ -660,6 +660,7 @@ function ListingPanel({
             (f as { read_only?: boolean }).read_only === true ||
             !!(f as { auto_number?: unknown }).auto_number,
           lookupFilter: (f as { lookup_filter?: LookupFilter | null }).lookup_filter ?? null,
+          unitOf: (f as { unit_of?: { product_field: string } | null }).unit_of ?? null,
           column:
             (colSet.has(f.label) || colSet.has(f.api_name)) &&
             !isAuditField(f.api_name) &&
@@ -2344,6 +2345,7 @@ function FormPanel({
               (f as { read_only?: boolean }).read_only === true ||
               !!(f as { auto_number?: unknown }).auto_number,
             lookupFilter: (f as { lookup_filter?: LookupFilter | null }).lookup_filter ?? null,
+            unitOf: (f as { unit_of?: { product_field: string } | null }).unit_of ?? null,
             help: helpForField(f.api_name, objectApiName) ?? ((f as { auto_number?: unknown }).auto_number ? "Given by VBA when the record is first saved; it can't be typed or changed" : undefined),
             summaryPercent: !!(f as { summary?: { percent_of?: string | null } | null }).summary?.percent_of,
           };
@@ -2359,6 +2361,7 @@ function FormPanel({
           lookupObjectApiName: null,
           readOnly: false,
           lookupFilter: null,
+          unitOf: null,
           help: undefined,
           summaryPercent: false,
         })));

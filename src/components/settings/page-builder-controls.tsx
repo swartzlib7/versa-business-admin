@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { BooleanSwitch } from "@/components/ui/boolean-switch";
@@ -673,7 +674,7 @@ export function CanvasSettingsBox({
           <span>Pages record</span>
           <select className={FIELD} value={pageId} onChange={(e) => onPage(e.target.value)}>
             <option value="">Select a page</option>
-            {pages.map((page) => (
+            {sortByLabel(pages, (page) => page.name).map((page) => (
               <option key={page.id} value={page.id}>{page.name}</option>
             ))}
           </select>
@@ -683,7 +684,7 @@ export function CanvasSettingsBox({
         <span>Page styles</span>
         <select className={FIELD} value={styleId} onChange={(e) => onStyle(e.target.value)}>
           <option value="">None</option>
-          {pages.map((page) => (
+          {sortByLabel(pages, (page) => page.name).map((page) => (
             <option key={page.id} value={page.id}>{page.name}</option>
           ))}
         </select>

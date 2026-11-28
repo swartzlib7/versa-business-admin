@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +80,7 @@ export function RenderDriverLookupField({
       ) : null}
       <select className={cn(base)} value={value} onChange={(e) => onChange?.(e.target.value)}>
         <option value="">Select rendering driver…</option>
-        {drivers.map((row) => (
+        {sortByLabel(drivers, (row) => labelFor(row)).map((row) => (
           <option key={row.id} value={row.id}>
             {labelFor(row)}
           </option>

@@ -1,5 +1,6 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { parseIdList, serializeIdList } from "@/lib/records/list-values";
@@ -16,9 +17,10 @@ export function loadRecordOptions(recordType: string): Promise<RecordOption[]> {
   const rows = fetch(`/api/records?type=${encodeURIComponent(recordType)}`, { credentials: "include" })
     .then((r) => (r.ok ? r.json() : { data: [] }))
     .then((json: { data?: Array<{ id: string; name?: string; status?: string }> }) =>
-      (json.data ?? [])
-        .filter((row) => row.id && row.status !== "archived")
-        .map((row) => ({ id: row.id, name: row.name || row.id })),
+      sortByLabel(
+        (json.data ?? []).filter((row) => row.id && row.status !== "archived").map((row) => ({ id: row.id, name: row.name || row.id })),
+        (row) => row.name,
+      ),
     )
     .catch(() => {
       cache.delete(recordType);

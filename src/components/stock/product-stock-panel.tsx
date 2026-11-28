@@ -16,6 +16,8 @@ type Stock = {
   locations: Row[];
   totals: { qty: number; value: number; avg_cost: number; has_cost: boolean; check_cost: boolean };
   movements: Move[];
+  bom?: { lines: Array<{ product_id: string; product: string; qty: number; unit: string; avg_cost: number; cost: number; has_cost: boolean; has_bom: boolean }>; cost_per_one: number; complete: boolean };
+  used_in?: Array<{ product_id: string; product: string; qty: number; unit: string }>;
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -24,6 +26,8 @@ const KIND_LABEL: Record<string, string> = {
   out: "Out",
   move_out: "Moved out",
   move_in: "Moved in",
+  run_out: "Used in a run",
+  run_in: "Made",
   reversal: "Taken back (status set back)",
 };
 
@@ -47,7 +51,7 @@ export function ProductStockPanel({ productId }: { productId: string }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold tracking-tight">Stock</h3>
         <span className="text-xs text-muted-foreground">
-          From the stock ledger. Stock moves when a Stock Receipt is Received or a Stock Count is Done.
+          From the stock ledger: receipts, counts, moves, production runs and shipments.
         </span>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -114,6 +118,57 @@ export function ProductStockPanel({ productId }: { productId: string }) {
       ) : (
         <p className="text-sm text-muted-foreground">No stock yet. Enter it with a Stock Count (opening stock) or a Stock Receipt.</p>
       )}
+      {stock.bom?.lines.length ? (
+        <div className="space-y-1" data-bom-cost>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cost of one, from its Bill of Materials (today&apos;s averages)</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="py-1.5 pr-3 font-medium">Material</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">For one</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Average cost</th>
+                  <th className="py-1.5 text-right font-medium">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stock.bom.lines.map((b) => (
+                  <tr key={b.product_id} className="border-t border-border/60">
+                    <td className="py-1.5 pr-3">
+                      {b.product}
+                      {b.has_bom ? <span className="ml-2 text-xs text-muted-foreground">made here</span> : null}
+                    </td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">
+                      {fmtQty(b.qty)} {b.unit}
+                    </td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{b.has_cost ? fmtUnitCost(b.avg_cost) : "no cost yet"}</td>
+                    <td className="py-1.5 text-right tabular-nums">{b.has_cost ? fmtUnitCost(b.cost) : "—"}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-border font-medium">
+                  <td className="py-1.5 pr-3" colSpan={3}>
+                    Materials for one {unit}
+                    {stock.bom.complete ? "" : " (some materials have no cost yet)"}
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">{fmtUnitCost(stock.bom.cost_per_one)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">Extra costs (machine time, labour) are added on each production run.</p>
+        </div>
+      ) : null}
+      {stock.used_in?.length ? (
+        <p className="text-sm" data-used-in>
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Used in </span>
+          {stock.used_in.map((u, i) => (
+            <span key={u.product_id}>
+              {i ? ", " : ""}
+              {u.product} ({fmtQty(u.qty)} {u.unit || unit} for one)
+            </span>
+          ))}
+        </p>
+      ) : null}
       {stock.movements.length ? (
         <div className="overflow-x-auto">
           <h4 className="mb-1 text-xs font-medium text-muted-foreground">Movements (newest first; none is ever changed, a correction is a new one)</h4>

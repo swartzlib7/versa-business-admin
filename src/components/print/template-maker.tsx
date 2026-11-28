@@ -11,6 +11,7 @@
  *   - "How it prints": which band lands on which page,
  *   - Preview PDF: the real PDF of the draft for a chosen record (the same engine as printing).
  */
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { bandShows, parsePages, type Band, type Block, type Layout, type ShowsOn } from "@/lib/print/template";
 
@@ -183,7 +184,7 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
         <label className="space-y-1">
           <span className="block text-xs font-medium text-muted-foreground">Record type</span>
           <select className={input + " min-w-56"} value={type} onChange={(e) => setType(e.target.value)} aria-label="Record type">
-            {choices.map((t) => (
+            {sortByLabel(choices, (t) => t.label).map((t) => (
               <option key={t.api_name} value={t.api_name}>
                 {t.label}
               </option>
@@ -527,7 +528,7 @@ function TemplateMaker({ type, typeLabel, template, onBack }: { type: string; ty
         <Labeled label="Preview with">
           <select className={input + " max-w-56"} value={previewRecord} onChange={(e) => setPreviewRecord(e.target.value)} aria-label="Preview with">
             {records.length === 0 ? <option value="">No {typeLabel} yet</option> : null}
-            {records.map((r) => (
+            {sortByLabel(records, (r) => r.name).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
               </option>
@@ -1049,7 +1050,7 @@ function BlockSettings({
           <Labeled label="Organization">
             <select className={input} value={block.source} onChange={(e) => onChange({ source: e.target.value })} aria-label="Organization">
               <option value="own">Your organization</option>
-              {orgFields.map((f) => (
+              {sortByLabel(orgFields, (f) => f.label).map((f) => (
                 <option key={f.api_name} value={f.api_name}>
                   {f.label}
                 </option>
@@ -1065,7 +1066,7 @@ function BlockSettings({
           <Labeled label="Address from">
             <select className={input} value={block.location ?? "primary"} onChange={(e) => onChange({ location: e.target.value })} aria-label="Address from">
               <option value="primary">Its Primary address</option>
-              {locFields.map((f) => (
+              {sortByLabel(locFields, (f) => f.label).map((f) => (
                 <option key={f.api_name} value={f.api_name}>
                   {f.label}
                 </option>
@@ -1125,7 +1126,7 @@ function BlockSettings({
           <Labeled label="Rows">
             <select className={input} value={block.only_with ?? ""} onChange={(e) => onChange({ only_with: e.target.value || undefined })} aria-label="Rows">
               <option value="">All lines, in line order</option>
-              {lineFields.map((f) => (
+              {sortByLabel(lineFields, (f) => f.label).map((f) => (
                 <option key={f.api_name} value={f.api_name}>
                   Only lines with {f.label}
                 </option>

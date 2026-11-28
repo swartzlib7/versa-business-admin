@@ -10,6 +10,7 @@
 //   relations (sources -> this record) from GET /api/records/[id]/relations,
 //   presented both ways on detail pages.
 
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { theme } from '@/lib/theme';
@@ -119,7 +120,7 @@ export function DivisionConfigPanel({
                 onChange={(e) => setHeadUserId(e.target.value)}
               >
                 <option value=''>- none -</option>
-                {users.map((u) => (
+                {sortByLabel(users, (u) => u.name).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>
@@ -134,7 +135,7 @@ export function DivisionConfigPanel({
                 onChange={(e) => setDeputyUserId(e.target.value)}
               >
                 <option value=''>- none -</option>
-                {users.map((u) => (
+                {sortByLabel(users, (u) => u.name).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>

@@ -411,7 +411,7 @@ A Credential keeps a secret (an API key, a mailbox password) encrypted. Nobody s
 
 ## 11. Printing (1.0.27)
 
-Any record can be printed to a PDF: an invoice, an estimate or quote, a packing slip, or any other type you give a template.
+Any record can be printed to a PDF: an invoice, an estimate, a packing slip, a production run, a stock receipt, or any other type you give a template.
 
 ### Print a record
 
@@ -429,7 +429,8 @@ The Print button only shows on record types that have a template.
 |---|---|---|
 | Invoice | Transactions | Document kind Invoice |
 | Estimate | Transactions | Document kind Estimate |
-| Quote | Transactions | Document kind Quote |
+| Production Run | Production Runs | Every run (1.0.31): materials with Planned and Used, extra costs, totals |
+| Stock Receipt | Stock Receipts | Every receipt (1.0.31) |
 | Packing Slip | Shipments | Every shipment |
 
 Each has the name, address and logo of the organization that issued it at the top of page 1 (1.0.30: the transaction's **Issuer**, or your Primary Org when it has none; on a packing slip, the organization the **Ship from** Location belongs to), the customer's address, the lines and totals, and Page n of N at the bottom. When the lines run past one page they carry on, with the column headings repeated and "(continued)" at the top. The packing slip ends with a **Received by** signature line on its last page.
@@ -478,11 +479,11 @@ Templates are also records in **Custom Records → Print Templates**. Each one h
 
 If you edit a ready-made template, later releases leave your version alone. To stop using one, archive it; deleting a ready-made template brings it back at the next restart.
 
-## 12. Stock (1.0.29, 1.0.30)
+## 12. Stock (1.0.29 to 1.0.31)
 
 VBA keeps how much of each product you have at each of your Locations, and what it is worth. Every change is written down as a **movement** that is never changed afterwards: stock received, counted, moved, shipped. What is on hand is the sum of the movements, so every figure can be traced to the receipt or count that made it.
 
-Stock comes **in** with receipts, is **corrected** with counts, goes **out** with shipments and **moves** between Locations (1.0.30). Bills of materials and production runs come in 1.0.31.
+Stock comes **in** with receipts and production runs, is **corrected** with counts, goes **out** with shipments and as materials of a run, and **moves** between Locations.
 
 ### Set up
 
@@ -490,7 +491,7 @@ Stock comes **in** with receipts, is **corrected** with counts, goes **out** wit
 2. **Products:** Organization → Production → Products. Stock is kept for products of **Kind** Product. On each one:
    - **Sold** (on invoices), **Made here**, **Used in production** (a material or part). Filament is Used in production; a boot is Sold and Made here.
    - **Stock unit:** what you count it in (each, g, kg, m, spool …). Once the product has stock, its stock unit stays.
-   - **Units:** what else it comes in, and what that equals in the stock unit. Filament counted in g: `spool` = 1000, `kg` = 1000. You can then enter "2 spool" and VBA keeps 2,000 g.
+   - **Units:** what else it comes in, and what that equals in the stock unit. Filament counted in g: `spool` = 1000, `kg` = 1000. You can then enter "2 spool" and VBA keeps 2,000 g. On any stock line, the **Unit** list offers only that product's units (1.0.31).
    - **Reorder Levels:** for a Location, the level below which the product shows as **Low**. Nothing is ordered automatically.
    - Each size you stock is its own product (its own SKU, stock and cost).
 3. **More units:** Records Editor → Picklist → **Units of measure**.
@@ -517,13 +518,34 @@ Setting a shipment's **Status** to **Shipped** (or Delivered) takes each line's 
 - **To change what shipped,** set Status back to Draft (the stock comes back), change the lines, and set Shipped again. While it has taken stock out, a shipment's products and quantities stay; boxes, tracking and dates can still change.
 - **Shipments shipped before version 1.0.30** left before stock was kept: they take nothing out, and say so when opened.
 
+### What a product is made of: the Bill of Materials (1.0.31)
+
+On a product ticked **Made here**, the **Bill of Materials** table lists what ONE of it takes: the **Material** (a product ticked Used in production), the **Quantity for one**, and the **Unit** (any of the material's units). A printed part: 180 g of filament. A boot: 2 printed parts and 4 buckles.
+
+- A material can be a made product with a bill of its own. That gives levels: the boot's bill names its parts, each part's bill names its filament.
+- A bill can't name its own product, or lead back to it through another bill; VBA refuses it and says which.
+- The product's **Stock** section shows the **cost of one** from its bill at today's average costs, and **Used in**: the products whose bills name it.
+
+### Making products: production runs (1.0.31)
+
+Production → **Production Runs** → **New Record**: the **Product** (Made here), the **Quantity made**, its **Unit**, and the **Location** the materials come from and the product goes into.
+
+1. **Save.** VBA fills the **materials** from the product's Bill of Materials for that quantity: **Planned** is the bill's figure and **Used** starts the same.
+2. **Change Used** to what really went in. A failed print uses more filament: raise Used. A material not on the bill: add a line. Change the Quantity made and Planned follows; a Used you changed stays. **Fill from bill of materials** does the filling again.
+3. **Extra Costs** (optional): a line per cost with Quantity × Rate, such as 2 h of printer time at $5, or labour, or a fixed amount (Quantity 1).
+4. **Set Status to Done.** The materials leave stock at their average cost, and what was made comes in at **(materials + extra costs) ÷ quantity made**. The run shows Materials cost, Extra costs, Total cost and Cost per stock unit: an estimate while the run is open, the real figures once it is Done.
+
+One run per level: print the parts in one run, then assemble the boots in another. A run that uses more parts than VBA has on hand is allowed; the part shows **Below zero** until the missing run or count is entered. To correct a Done run, set its Status back (the materials return and the product leaves), change it, and set Done again.
+
+**Units Produced:** make a statistic whose Source record type is Production Runs and leave Date and Value empty; it counts what Done runs made, by their Finished date. **Print ▾ → Production Run** gives the people making it a sheet of the materials.
+
 ### Moving stock between Locations (1.0.30)
 
 Production → **Stock Moves** → **New Record**: **From** and **To** (both hold stock), and a line per product with **Quantity** and **Unit**. Set **Status** to **Moved**: the lines leave From and arrive at To at the same cost, so the product's value does not change. Back to Draft undoes it.
 
 ### Posted is posted
 
-A Received receipt, a Done count or a Moved move has moved stock: its lines and Locations can't change, and it can't be deleted. To correct it, set its **Status** back (Draft or Counting). That writes the opposite movements; change it and set it again. A **Clone** starts as a Draft.
+A Received receipt, a Done count, a Done run or a Moved move has moved stock: its lines and Locations can't change, and it can't be deleted. To correct it, set its **Status** back (Draft or Counting). That writes the opposite movements; change it and set it again. A **Clone** starts as a Draft.
 
 ### Cost
 
@@ -535,6 +557,12 @@ VBA values stock at **average cost**. A receipt at a new price blends into the a
 - Production → **Stock** lists every product at every Location: On hand, Unit, Reorder level, Average cost, Value. Filter by Location, **Below zero** or **Low**, and by Sold, Made here or Used in production. **Export CSV** saves the list.
 
 Flags: **Low** (under the reorder level), **Below zero** (more went out than VBA saw come in: enter the missing receipt, or count), **No cost yet** (stock with no cost entered), **Check cost** (a reversal left the average unclear: count the product with a cost).
+
+### Pick lists are alphabetical (1.0.31)
+
+Every list you pick from is in order of its names: organizations, Locations, products, contacts, users, record types, fields, and the values of a picklist ("Other" last). A picklist whose values follow a process or a sequence keeps its own order instead: a Status (Draft, Packed, Shipped, Delivered), a Priority, units of time. For a picklist you made, Records Editor → Picklist → the picklist → **Keep this order** says which it is.
+
+**Quote and Estimate** were the same thing, so Document kind now offers Estimate only. Transactions saved as Quote before stay as they are and still convert to an invoice.
 
 ### Your own record types (1.0.30)
 

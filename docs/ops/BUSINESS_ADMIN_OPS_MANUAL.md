@@ -717,6 +717,19 @@ Same steps as §5.2.1, **with a migration: run `npm run db:migrate`** before the
 
 Health reports `"version":"1.0.30"`.
 
+### 5.2.28 Existing install to 1.0.31 (Bills of Materials, production runs, alphabetical pick lists)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.30 (from older versions, `npm run db:migrate` runs the earlier ones: §5.2.26, §5.2.27). No new libraries. Catalog seed pack `1.0.31-r1`. Back up first (`npm run backup`).
+
+- The first start merges the new catalog seed: **Production Runs** under Production, the **Bill of Materials** table on Products, the Production Run and Stock Receipt print templates (`Print templates: added Production Run, Stock Receipt.`), and the hidden **Quote** value of Document kind.
+- **Quote:** the value no longer shows in Document kind. Transactions already saved as Quote keep it and still convert to an invoice. The shipped Quote print template is archived when it is unedited and no transaction is a Quote (`Print templates: Quote archived …`); otherwise it stays.
+- **Pick lists** are alphabetical from this version, except picklists that follow a process or sequence (every `…_status` and `…_priority` picklist, and the units of time). Nothing to do. A picklist made on the install is alphabetical; switch **Keep this order** on in Records Editor → Picklist if its values are steps.
+- **Products made here:** tick **Made here**, then fill the Bill of Materials. Materials need **Used in production** ticked to be offered. No stock moves until a run is set to Done.
+- **Scripts and agents:** a Product save with lines sends Bill of Materials lines with `"line_group": "materials"`. A script that created Quotes should use `estimate`.
+- Check after the restart: health shows `"version":"1.0.31"`; Organization → Production shows **Production Runs**; a product shows a **Bill of Materials** table; an invoice's Counterparty list is in alphabetical order; Document kind has no Quote; `GET /api` lists `/api/records/{id}/fill-materials`.
+
+Health reports `"version":"1.0.31"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -825,6 +838,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-28 | §5.2.28: upgrade to 1.0.31 (no migration; Production Runs, Bill of Materials, two print templates, Quote hidden, alphabetical pick lists). |
 | 2026-11-28 | §5.2.27: upgrade to 1.0.30 (migration 0026; shipments take stock out, older shipped shipments listed never to post; Stock Moves; Information only invoice lines; LINE_ON_SHIPMENT; Issuer on printed documents; Custom Record types hold records). |
 | 2026-11-27 | §5.2.25: upgrade to 1.0.28 (template maker in Records Editor; Required fields checked on every save, REQUIRED_FIELD). |
 | 2026-11-27 | §5.2.24: upgrade to 1.0.27 (`npm ci` for pdfkit; print templates and the shipped Invoice, Estimate, Quote and Packing Slip; Print menu; server PDF). |

@@ -1,5 +1,7 @@
 "use client";
 
+import { sortByLabel } from "@/lib/ui/sort-options";
+import { ProductUnitSelect } from "@/components/stock/product-unit-select";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import { describeFilter } from "@/lib/public/pairing-filter";
 import { IssueTokenButton } from "@/components/integrations/issue-token";
@@ -117,6 +119,8 @@ export type ListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.31: a Unit tied to a product (this row's field): offers only that product's units. */
+  unitOf?: { product_field: string } | null;
   /** header_lines placement — listing filters by this; omitted on other tables. */
   zoneRole?: "header" | "list" | null;
   required?: boolean;
@@ -379,7 +383,7 @@ function ListingToolbar({
             }}
           >
             <option value="">Column…</option>
-            {filterable.map((f) => (
+            {sortByLabel(filterable, (f) => f.label).map((f) => (
               <option key={f.key} value={f.key}>
                 {f.label}
               </option>
@@ -846,6 +850,15 @@ function FieldInput({
           className={cn(base, "min-h-[72px] resize-y")}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+        />
+      ) : kind === "select" && field.unitOf ? (
+        <ProductUnitSelect
+          className={base}
+          value={value}
+          onChange={onChange}
+          productId={String(allValues?.[field.unitOf.product_field] ?? "")}
+          options={field.options ?? []}
+          optionLabels={field.optionLabels}
         />
       ) : kind === "select" ? (
         <select

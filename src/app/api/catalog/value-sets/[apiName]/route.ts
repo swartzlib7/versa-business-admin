@@ -7,6 +7,7 @@ import {
   deleteValueSetItem,
   getValueSetByApiNameLive,
   listValueSetItemsLive,
+  updateValueSet,
 } from '@/lib/fixtures/catalog';
 
 export async function GET(
@@ -172,4 +173,33 @@ export async function DELETE(
     data: { ...result.value_set, items: result.items },
     meta: { persistence: 'durable_catalog', remapped: result.remapped },
   });
+}
+
+/**
+ * PATCH /api/catalog/value-sets/<name> (1.0.31): `{ "keeps_order": true }` when the values follow a
+ * process or a sequence (lists then show them in their own order); `false` lists them alphabetically.
+ */
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ apiName: string }> },
+) {
+  const session = getSessionFromRequest(request);
+  if (!isAuthenticated(session)) {
+    return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } }, { status: 401 });
+  }
+  if (!isAdmin(session)) {
+    return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'Admin session required.' } }, { status: 403 });
+  }
+  const { apiName } = await context.params;
+  let body: { keeps_order?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: { code: 'INVALID_JSON', message: 'Request body must be JSON.' } }, { status: 400 });
+  }
+  const result = updateValueSet(apiName, { keeps_order: body.keeps_order === undefined ? undefined : body.keeps_order === true || body.keeps_order === 'true' });
+  if (!result.ok) {
+    return NextResponse.json({ error: { code: result.code, message: result.message } }, { status: result.code === 'NOT_FOUND' ? 404 : 400 });
+  }
+  return NextResponse.json({ data: { ...result.value_set, items: result.items } });
 }

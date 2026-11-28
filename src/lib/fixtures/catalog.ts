@@ -45,6 +45,12 @@ export interface ValueSet {
   api_name: string;
   label: string;
   description: string;
+  /**
+   * 1.0.31: the values follow a process or a sequence (Status: Draft, Packed, Shipped; Priority;
+   * units of time), so lists show them in their own order. Every other picklist is shown
+   * alphabetically (src/lib/ui/sort-options.ts).
+   */
+  keeps_order?: boolean;
 }
 
 export interface ValueSetItem {
@@ -145,6 +151,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-user-status',
     api_name: 'user_status',
+    keeps_order: true,
     label: 'User status',
     description: 'Active lifecycle for User (pilot picklist example)',
   },
@@ -157,30 +164,35 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-project-status',
     api_name: 'project_status',
+    keeps_order: true,
     label: 'Project status',
     description: 'Lifecycle for Project',
   },
   {
     id: 'vs-project-priority',
     api_name: 'project_priority',
+    keeps_order: true,
     label: 'Project priority',
     description: 'Priority for Project',
   },
   {
     id: 'vs-task-status',
     api_name: 'task_status',
+    keeps_order: true,
     label: 'Task status',
     description: 'Lifecycle for Task',
   },
   {
     id: 'vs-task-priority',
     api_name: 'task_priority',
+    keeps_order: true,
     label: 'Task priority',
     description: 'Priority for Task',
   },
   {
     id: 'vs-product-status',
     api_name: 'product_status',
+    keeps_order: true,
     label: 'Product status',
     description: 'Availability for Product',
   },
@@ -193,6 +205,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-faculty-status',
     api_name: 'faculty_status',
+    keeps_order: true,
     label: 'Faculty status',
     description: 'Status for organization faculty',
   },
@@ -205,18 +218,21 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-zone-project-status',
     api_name: 'zone_project_status',
+    keeps_order: true,
     label: 'Zone project status',
     description: 'Status for projects in zone views',
   },
   {
     id: 'vs-zone-task-status',
     api_name: 'zone_task_status',
+    keeps_order: true,
     label: 'Zone task status',
     description: 'Status for tasks in zone views',
   },
   {
     id: 'vs-service-status',
     api_name: 'service_status',
+    keeps_order: true,
     label: 'Service status',
     description: 'Status for Service records',
   },
@@ -229,6 +245,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-vendor-status',
     api_name: 'vendor_status',
+    keeps_order: true,
     label: 'Vendor status',
     description: 'Status for Vendor records',
   },
@@ -241,6 +258,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-integration-status',
     api_name: 'integration_status',
+    keeps_order: true,
     label: 'Integration status',
     description: 'Status for Integration records',
   },
@@ -296,12 +314,14 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-stat-scale',
     api_name: 'stat_scale',
+    keeps_order: true,
     label: 'Stat scale',
     description: 'Reporting time scale for an Environment stat',
   },
   {
     id: 'vs-stat-frequency-type',
     api_name: 'stat_frequency_type',
+    keeps_order: true,
     label: 'Stat frequency type',
     description: 'Frequency axis type for a Statistics header (S-4)',
   },
@@ -314,6 +334,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-record-status',
     api_name: 'record_status',
+    keeps_order: true,
     label: 'Record status',
     description: 'Generic status for faculty record types',
   },
@@ -369,6 +390,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-policy-status',
     api_name: 'policy_status',
+    keeps_order: true,
     label: 'Policy status',
     description: 'Draft, active, or archived policy.',
   },
@@ -381,6 +403,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-interval-unit',
     api_name: 'interval_unit',
+    keeps_order: true,
     label: 'Interval unit',
     description: 'Unit for schedule recurrence (paired with interval_count).',
   },
@@ -399,6 +422,7 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-shipment-status',
     api_name: 'shipment_status',
+    keeps_order: true,
     label: 'Shipment status',
     description: 'Where a shipment is: Draft, Packed, Shipped, Delivered (1.0.26).',
   },
@@ -411,18 +435,28 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-receipt-status',
     api_name: 'receipt_status',
+    keeps_order: true,
     label: 'Stock receipt status',
     description: 'Draft, Received (1.0.29). Received puts the lines into stock.',
   },
   {
     id: 'vs-count-status',
     api_name: 'count_status',
+    keeps_order: true,
     label: 'Stock count status',
     description: 'Counting, Done (1.0.29). Done writes the differences as corrections.',
   },
   {
+    id: 'vs-run-status',
+    api_name: 'run_status',
+    keeps_order: true,
+    label: 'Production run status',
+    description: 'Planned, In progress, Done (1.0.31). Done takes the materials out of stock and puts what was made in.',
+  },
+  {
     id: 'vs-move-status',
     api_name: 'move_status',
+    keeps_order: true,
     label: 'Stock move status',
     description: 'Draft, Moved (1.0.30). Moved takes the lines out of From and into To.',
   },
@@ -465,12 +499,14 @@ export const valueSets: ValueSet[] = [
   {
     id: 'vs-exchange-status',
     api_name: 'exchange_status',
+    keeps_order: true,
     label: 'Exchange status',
     description: 'Status of an integration exchange row.',
   },
   {
     id: 'vs-document-status',
     api_name: 'document_status',
+    keeps_order: true,
     label: 'Document status',
     description: 'Invoice, estimate, and transaction statuses (AGi Org / Wave vocab).',
   },
@@ -1444,7 +1480,8 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-polstat-active', value_set_id: 'vs-policy-status', api_value: 'active', label: 'Active', sort_order: 20, active: true },
   { id: 'vsi-polstat-archived', value_set_id: 'vs-policy-status', api_value: 'archived', label: 'Archived', sort_order: 30, active: true },
   { id: 'vsi-dk-transaction', value_set_id: 'vs-document-kind', api_value: 'transaction', label: 'Transaction', sort_order: 10, active: true },
-  { id: 'vsi-dk-quote', value_set_id: 'vs-document-kind', api_value: 'quote', label: 'Quote', sort_order: 20, active: true },
+  // 1.0.31: Quote is hidden (the same thing as Estimate; Primary User 2026-11-28). Kept, not deleted: transactions saved as Quote still read and convert.
+  { id: 'vsi-dk-quote', value_set_id: 'vs-document-kind', api_value: 'quote', label: 'Quote', sort_order: 20, active: false },
   { id: 'vsi-dk-estimate', value_set_id: 'vs-document-kind', api_value: 'estimate', label: 'Estimate', sort_order: 30, active: true },
   { id: 'vsi-dk-invoice', value_set_id: 'vs-document-kind', api_value: 'invoice', label: 'Invoice', sort_order: 40, active: true },
   // 1.0.15: a vendor's bill (Classification Disbursement); BOM lines are matched to it.
@@ -1505,6 +1542,9 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-rcs-received', value_set_id: 'vs-receipt-status', api_value: 'received', label: 'Received', sort_order: 20, active: true },
   { id: 'vsi-cns-counting', value_set_id: 'vs-count-status', api_value: 'counting', label: 'Counting', sort_order: 10, active: true },
   { id: 'vsi-cns-done', value_set_id: 'vs-count-status', api_value: 'done', label: 'Done', sort_order: 20, active: true },
+  { id: 'vsi-rns-planned', value_set_id: 'vs-run-status', api_value: 'planned', label: 'Planned', sort_order: 10, active: true },
+  { id: 'vsi-rns-in-progress', value_set_id: 'vs-run-status', api_value: 'in_progress', label: 'In progress', sort_order: 20, active: true },
+  { id: 'vsi-rns-done', value_set_id: 'vs-run-status', api_value: 'done', label: 'Done', sort_order: 30, active: true },
   { id: 'vsi-mvs-draft', value_set_id: 'vs-move-status', api_value: 'draft', label: 'Draft', sort_order: 10, active: true },
   { id: 'vsi-mvs-moved', value_set_id: 'vs-move-status', api_value: 'moved', label: 'Moved', sort_order: 20, active: true },
   { id: 'vsi-ssr-lines', value_set_id: 'vs-stat-source-read', api_value: 'lines', label: 'Lines', sort_order: 10, active: true },
@@ -2391,6 +2431,25 @@ export const layoutDefinitions: LayoutDefinition[] = [
       ],
     },
   })),
+  // 1.0.31: Production Runs (state_stock.md §6.2).
+  ...(['detail', 'edit'] as const).map((layoutType): LayoutDefinition => ({
+    id: `lay-production_run-${layoutType}-default`,
+    object_api_name: 'production_run',
+    api_name: `production_run_${layoutType}_default`,
+    label: `Production run ${layoutType} (default)`,
+    layout_type: layoutType,
+    version: 1,
+    is_default: true,
+    body: {
+      sections: [
+        { id: 'sec-run', label: 'Run', columns: 2, fields: ['name', 'run_number', 'status', 'location_id', 'started_date', 'finished_date'] },
+        { id: 'sec-run-made', label: 'What was made', columns: 2, fields: ['product_id', 'quantity_made', 'unit', 'quantity_stock'] },
+        { id: 'sec-run-cost', label: 'Cost', columns: 2, fields: ['materials_cost', 'extra_costs', 'total_cost', 'unit_cost'] },
+        { id: 'sec-run-notes', label: 'Notes', columns: 1, fields: ['notes'] },
+        { id: 'sec-documents', label: 'Documents', columns: 1, fields: ['documents'] },
+      ],
+    },
+  })),
   // 1.0.30: Stock Moves (state_stock.md §6.3).
   ...(['detail', 'edit'] as const).map((layoutType): LayoutDefinition => ({
     id: `lay-production_stock_move-${layoutType}-default`,
@@ -2620,6 +2679,12 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_product-reorder_location_id', object_api_name: 'production_product', api_name: 'reorder_location_id', label: 'Location', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 210, active: true, zone_role: 'list', show_in_column: true, line_group: 'reorder', lookup_filter: { field: 'holds_stock', value: 'true' } },
   { id: 'fld-production_product-reorder_level', object_api_name: 'production_product', api_name: 'reorder_level', label: 'Reorder level (stock unit)', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 211, active: true, zone_role: 'list', show_in_column: true, line_group: 'reorder' },
   { id: 'fld-production_product-reorder_qty', object_api_name: 'production_product', api_name: 'reorder_qty', label: 'Order quantity', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 212, active: true, zone_role: 'list', show_in_column: true, line_group: 'reorder' },
+  // 1.0.31: Bill of Materials (state_stock.md §2): what one of this product is made of.
+  { id: 'fld-production_product-bom_product_id', object_api_name: 'production_product', api_name: 'bom_product_id', label: 'Material', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'production_product', sort_order: 220, active: true, zone_role: 'list', show_in_column: true, line_group: 'materials', lookup_filter: { field: 'is_used', value: 'true' } },
+  { id: 'fld-production_product-bom_qty', object_api_name: 'production_product', api_name: 'bom_qty', label: 'Quantity for one', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 221, active: true, zone_role: 'list', show_in_column: true, line_group: 'materials' },
+  { id: 'fld-production_product-bom_unit', object_api_name: 'production_product', api_name: 'bom_unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 222, active: true, zone_role: 'list', show_in_column: true, line_group: 'materials', unit_of: { product_field: 'bom_product_id', quantity_field: 'bom_qty', stock_qty_field: 'bom_stock_qty' } },
+  { id: 'fld-production_product-bom_stock_qty', object_api_name: 'production_product', api_name: 'bom_stock_qty', label: 'In its stock unit', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 223, active: true, zone_role: 'list', show_in_column: true, read_only: true, line_group: 'materials' },
+  { id: 'fld-production_product-bom_notes', object_api_name: 'production_product', api_name: 'bom_notes', label: 'Notes', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 224, active: true, zone_role: 'list', show_in_column: true, line_group: 'materials' },
   { id: 'fld-production_service-rate_item', object_api_name: 'production_service', api_name: 'rate_item', label: 'Rate item', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_service-rate_amount', object_api_name: 'production_service', api_name: 'rate_amount', label: 'Rate amount', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_service-organization_id', object_api_name: 'production_service', api_name: 'organization_id', label: 'Organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 25, active: true, zone_role: 'header' },
@@ -2846,6 +2911,34 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_stock_count-line_on_hand', object_api_name: 'production_stock_count', api_name: 'line_on_hand', label: 'On hand', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 108, active: true, zone_role: 'list', show_in_column: true, read_only: true },
   { id: 'fld-production_stock_count-line_difference', object_api_name: 'production_stock_count', api_name: 'line_difference', label: 'Difference', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true, formula: 'line_stock_qty - line_on_hand' },
   { id: 'fld-production_stock_count-line_unit_cost', object_api_name: 'production_stock_count', api_name: 'line_unit_cost', label: 'Cost per stock unit (new stock)', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 112, active: true, zone_role: 'list', show_in_column: true },
+  // 1.0.31: Production Runs (state_stock.md §6.2).
+  { id: 'fld-production_run-name', object_api_name: 'production_run', api_name: 'name', label: 'Run', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header', show_in_column: true },
+  { id: 'fld-production_run-run_number', object_api_name: 'production_run', api_name: 'run_number', label: 'Run number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 12, active: true, zone_role: 'header', auto_number: { prefix: 'PR-', digits: 4 }, show_in_column: true },
+  { id: 'fld-production_run-status', object_api_name: 'production_run', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'planned', value_set_api_name: 'run_status', lookup_object_api_name: null, sort_order: 14, active: true, zone_role: 'header', show_in_column: true },
+  { id: 'fld-production_run-product_id', object_api_name: 'production_run', api_name: 'product_id', label: 'Product', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'production_product', sort_order: 16, active: true, zone_role: 'header', show_in_column: true, lookup_filter: { field: 'is_made', value: 'true' } },
+  { id: 'fld-production_run-quantity_made', object_api_name: 'production_run', api_name: 'quantity_made', label: 'Quantity made', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 18, active: true, zone_role: 'header', show_in_column: true },
+  { id: 'fld-production_run-unit', object_api_name: 'production_run', api_name: 'unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 20, active: true, zone_role: 'header', unit_of: { product_field: 'product_id', quantity_field: 'quantity_made', stock_qty_field: 'quantity_stock' } },
+  { id: 'fld-production_run-quantity_stock', object_api_name: 'production_run', api_name: 'quantity_stock', label: 'Made (stock unit)', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 22, active: true, zone_role: 'header', read_only: true },
+  { id: 'fld-production_run-location_id', object_api_name: 'production_run', api_name: 'location_id', label: 'Location', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 24, active: true, zone_role: 'header', show_in_column: true, lookup_filter: { field: 'holds_stock', value: 'true' } },
+  { id: 'fld-production_run-started_date', object_api_name: 'production_run', api_name: 'started_date', label: 'Started', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 26, active: true, zone_role: 'header' },
+  { id: 'fld-production_run-finished_date', object_api_name: 'production_run', api_name: 'finished_date', label: 'Finished', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 28, active: true, zone_role: 'header', show_in_column: true },
+  { id: 'fld-production_run-materials_cost', object_api_name: 'production_run', api_name: 'materials_cost', label: 'Materials cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true, zone_role: 'header', read_only: true },
+  { id: 'fld-production_run-extra_costs', object_api_name: 'production_run', api_name: 'extra_costs', label: 'Extra costs', data_type: 'summary', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 32, active: true, zone_role: 'header', summary: { aggregate: 'sum', source_field: 'cost_amount' } },
+  { id: 'fld-production_run-total_cost', object_api_name: 'production_run', api_name: 'total_cost', label: 'Total cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 34, active: true, zone_role: 'header', read_only: true, show_in_column: true },
+  { id: 'fld-production_run-unit_cost', object_api_name: 'production_run', api_name: 'unit_cost', label: 'Cost per stock unit', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 36, active: true, zone_role: 'header', read_only: true },
+  { id: 'fld-production_run-notes', object_api_name: 'production_run', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true, zone_role: 'header' },
+  { id: 'fld-production_run-external_id', object_api_name: 'production_run', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'header' },
+  { id: 'fld-production_run-material_product_id', object_api_name: 'production_run', api_name: 'material_product_id', label: 'Material', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'production_product', sort_order: 100, active: true, zone_role: 'list', show_in_column: true, lookup_filter: { field: 'is_used', value: 'true' } },
+  { id: 'fld-production_run-material_planned_qty', object_api_name: 'production_run', api_name: 'material_planned_qty', label: 'Planned', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 102, active: true, zone_role: 'list', show_in_column: true, read_only: true },
+  { id: 'fld-production_run-material_used_qty', object_api_name: 'production_run', api_name: 'material_used_qty', label: 'Used', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 104, active: true, zone_role: 'list', show_in_column: true },
+  { id: 'fld-production_run-material_unit', object_api_name: 'production_run', api_name: 'material_unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 106, active: true, zone_role: 'list', show_in_column: true, unit_of: { product_field: 'material_product_id', quantity_field: 'material_used_qty', stock_qty_field: 'material_stock_qty' } },
+  { id: 'fld-production_run-material_stock_qty', object_api_name: 'production_run', api_name: 'material_stock_qty', label: 'Used (stock unit)', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 108, active: true, zone_role: 'list', show_in_column: true, read_only: true },
+  { id: 'fld-production_run-material_cost', object_api_name: 'production_run', api_name: 'material_cost', label: 'Cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true, read_only: true },
+  { id: 'fld-production_run-cost_description', object_api_name: 'production_run', api_name: 'cost_description', label: 'Description', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 200, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
+  { id: 'fld-production_run-cost_qty', object_api_name: 'production_run', api_name: 'cost_qty', label: 'Quantity', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 202, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
+  { id: 'fld-production_run-cost_unit', object_api_name: 'production_run', api_name: 'cost_unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 204, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
+  { id: 'fld-production_run-cost_rate', object_api_name: 'production_run', api_name: 'cost_rate', label: 'Rate', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 206, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
+  { id: 'fld-production_run-cost_amount', object_api_name: 'production_run', api_name: 'cost_amount', label: 'Amount', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 208, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs', formula: 'cost_qty * cost_rate' },
   // 1.0.30: Stock Moves (state_stock.md §6.3).
   { id: 'fld-production_stock_move-name', object_api_name: 'production_stock_move', api_name: 'name', label: 'Move', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_stock_move-move_number', object_api_name: 'production_stock_move', api_name: 'move_number', label: 'Move number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 12, active: true, zone_role: 'header', auto_number: { prefix: 'SM-', digits: 4 }, show_in_column: true },
@@ -3397,6 +3490,11 @@ export function listAllValueSets(): ValueSet[] {
   return [...catalogLive().valueSets].sort((a, b) => a.api_name.localeCompare(b.api_name));
 }
 
+/** 1.0.31: does this picklist ship with VBA (the catalog seed)? */
+export function isSeedValueSet(apiName: string): boolean {
+  return valueSets.some((v) => v.api_name === apiName);
+}
+
 export function getValueSetByApiNameLive(apiName: string): ValueSet | undefined {
   return getValueSetByApiName(apiName);
 }
@@ -3862,6 +3960,8 @@ export interface CreateValueSetInput {
   api_name: string;
   label: string;
   description?: string;
+  /** 1.0.31: the values follow a process or sequence: keep their order in lists. */
+  keeps_order?: boolean;
   items?: Array<{ api_value: string; label: string; sort_order?: number }>;
 }
 
@@ -3887,6 +3987,7 @@ export function createValueSet(input: CreateValueSetInput): ValueSetMutResult {
     api_name: apiName,
     label: (input.label || apiName).trim(),
     description: (input.description || '').trim(),
+    ...(input.keeps_order === true ? { keeps_order: true } : {}),
   };
   catalogLive().valueSets.push(vs);
   const items: ValueSetItem[] = [];
@@ -3906,6 +4007,23 @@ export function createValueSet(input: CreateValueSetInput): ValueSetMutResult {
   }
   persistCatalog();
   return { ok: true, value_set: vs, items };
+}
+
+/** 1.0.31: change how a picklist is listed (its own order, or alphabetical). */
+export function updateValueSet(apiName: string, input: { keeps_order?: boolean }): ValueSetMutResult {
+  ensureCatalogHydrated();
+  const vs = catalogLive().valueSets.find((v) => v.api_name === apiName);
+  if (!vs) return { ok: false, code: 'NOT_FOUND', message: `Unknown value set '${apiName}'.` };
+  // A picklist that ships with VBA takes its order from the release (a new seed pack puts it back).
+  if (input.keeps_order !== undefined && valueSets.some((v) => v.api_name === apiName)) {
+    return { ok: false, code: 'SYSTEM_VALUE_SET', message: `${vs.label} comes with VBA: how it is listed is set by the release. Make your own picklist to choose.` };
+  }
+  if (input.keeps_order !== undefined) {
+    if (input.keeps_order) vs.keeps_order = true;
+    else delete vs.keeps_order;
+  }
+  persistCatalog();
+  return { ok: true, value_set: vs, items: listValueSetItems(vs.id) };
 }
 
 export function addValueSetItem(

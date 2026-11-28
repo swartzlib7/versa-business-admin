@@ -4,6 +4,7 @@
  * Records Editor: settings of a Summary field (1.0.14). The lists are the
  * lines fields of the record type the field belongs to.
  */
+import { sortByLabel } from "@/lib/ui/sort-options";
 import { SUMMARY_AGGREGATES, type SummaryConfig } from "@/lib/records/summary-fields";
 
 type FieldOption = { api_name: string; label: string; data_type: string; zone_role?: "header" | "list" | null };
@@ -59,7 +60,7 @@ export function SummaryConfigEditor({
             onChange={(e) => set({ source_field: e.target.value || null })}
           >
             <option value="">{numbers.length ? "Select…" : "No Number fields on the lines yet"}</option>
-            {numbers.map((f) => (
+            {sortByLabel(numbers, (f) => f.label).map((f) => (
               <option key={f.api_name} value={f.api_name}>
                 {f.label}
               </option>
@@ -117,7 +118,7 @@ export function SummaryConfigEditor({
           onChange={(e) => set({ percent_of: e.target.value || null })}
         >
           <option value="">— (show the total)</option>
-          {summaries.map((f) => (
+          {sortByLabel(summaries, (f) => f.label).map((f) => (
             <option key={f.api_name} value={f.api_name}>
               {f.label}
             </option>

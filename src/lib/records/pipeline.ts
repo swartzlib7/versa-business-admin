@@ -189,6 +189,8 @@ export async function prepareRecordWrite(args: {
    * the sample pack.
    */
   checkFields?: boolean;
+  /** 1.0.31: fill a production run's materials from the Bill of Materials now (the button). */
+  refillMaterials?: boolean;
 }): Promise<PrepareResult> {
   const type = foldRecordTypeApiName(args.typeApiName);
   const object = objectFor(type);
@@ -288,6 +290,13 @@ export async function prepareRecordWrite(args: {
       const statusField = fields.find((f) => f.api_name === posting.status_field);
       data[posting.status_field] = statusField?.default_value ?? "";
     }
+    // 1.0.31: a production run's material lines follow its product's Bill of Materials (production.ts).
+    if (posting?.kind === "run") {
+      const { prefillRunLines } = await import("@/lib/stock/production");
+      const { isPostedStatus, postingStatus } = await import("@/lib/stock/ledger");
+      const posted = isPostedStatus(posting, postingStatus(posting, { data, status: args.current?.status ?? "" }));
+      lines = await prefillRunLines({ cfg: posting, fields, mainGroup: mainGroupKey(fields), data, lines, current: args.current, posted, force: args.refillMaterials });
+    }
     const { applyUnitFields } = await import("@/lib/stock/units");
     const unitProblem = await applyUnitFields({
       fields,
@@ -362,6 +371,12 @@ export async function prepareRecordWrite(args: {
       data = { ...data, ...computeSummaryValues(fields, effective.map((line) => line.data)) };
     }
     data = applyRowCalculations(fieldsForPlacement(fields, "header"), data, args.current?.data ?? null);
+  }
+
+  // 1.0.31: a production run's cost figures (an estimate while open, the posted ones once Done).
+  if (posting?.kind === "run") {
+    const { runCostsStep } = await import("@/lib/stock/posting");
+    await runCostsStep({ typeApiName: type, data, lines, current: args.current });
   }
 
   // 1.0.28: Required fields (after the calculations, which may fill them).
@@ -445,6 +460,12 @@ export async function afterRecordWrite(
       if (synced.posted > 0) {
         const { writeCostBack } = await import("@/lib/stock/cost-back");
         await writeCostBack(saved);
+        // 1.0.31: a run that posted gets the figures the ledger worked out.
+        const cfg = getRecordType(foldRecordTypeApiName(saved.type_api_name))?.stock_posting;
+        if (cfg?.kind === "run") {
+          const { writeRunCosts } = await import("@/lib/stock/production");
+          await writeRunCosts(saved, cfg);
+        }
       }
     } catch (err) {
       console.warn("Stock posting failed for", saved.id, err);

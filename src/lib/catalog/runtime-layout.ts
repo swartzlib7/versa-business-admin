@@ -28,6 +28,8 @@ export type RuntimeFieldSource = {
   lookup_object_api_name?: string | null;
   summary?: { percent_of?: string | null } | null;
   lookup_filter?: LookupFilter | null;
+  /** 1.0.31: a Unit field tied to a product (the Unit list offers that product's units). */
+  unit_of?: { product_field: string } | null;
   read_only?: boolean;
   /** 1.0.26: Number automatically - given by VBA, read-only on screen. */
   auto_number?: unknown;
@@ -51,6 +53,7 @@ function runtimeFieldToUi(field: RuntimeFieldSource, objectApiName: string): UiL
     readOnly: field.read_only === true || !!field.auto_number || isDriverCodeOwnedField(objectApiName, field.api_name),
     summaryPercent: !!field.summary?.percent_of,
     lookupFilter: field.lookup_filter ?? null,
+    unitOf: field.unit_of ?? null,
   };
 }
 

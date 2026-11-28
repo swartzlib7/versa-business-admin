@@ -1,6 +1,7 @@
 /**
  * ERD-C helpers: turn catalog field_definition + layout_definition into UI field lists.
  */
+import { sortOptionPairs } from "@/lib/ui/sort-options";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import {
   getDefaultLayout,
@@ -53,6 +54,8 @@ export type UiListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.31: a Unit tied to a product (a field of the same form): offers only that product's units. */
+  unitOf?: { product_field: string } | null;
   lookupObjectApiName?: string | null;
   /** Empty grid cell from the Layout Editor (`__blank__*`). */
   blank?: boolean;
@@ -126,16 +129,16 @@ export function optionsForField(fd: OptionsFieldSource): {
     const vs = getValueSetByApiName(fd.value_set_api_name);
     if (!vs) return {};
     const items = listValueSetItems(vs.id);
-    return {
-      options: items.map((i) => i.api_value),
-      optionLabels: items.map((i) => i.label),
-    };
+    const listed = { options: items.map((i) => i.api_value), optionLabels: items.map((i) => i.label) };
+    return vs.keeps_order ? listed : sortOptionPairs(listed.options, listed.optionLabels);
   }
   return {};
 }
 
 export type ValueSetOptionSource = {
   api_name: string;
+  /** 1.0.31: the values follow a process or sequence; otherwise they are listed alphabetically. */
+  keeps_order?: boolean;
   items?: { api_value: string; label: string; active?: boolean }[];
 };
 
@@ -148,10 +151,8 @@ export function optionsFromValueSets(
   const vs = name ? valueSets?.find((set) => set.api_name === name) : undefined;
   if (vs?.items) {
     const items = vs.items.filter((item) => item.active !== false);
-    return {
-      options: items.map((item) => item.api_value),
-      optionLabels: items.map((item) => item.label),
-    };
+    const listed = { options: items.map((item) => item.api_value), optionLabels: items.map((item) => item.label) };
+    return vs.keeps_order ? listed : sortOptionPairs(listed.options, listed.optionLabels);
   }
   return optionsForField(fd);
 }
