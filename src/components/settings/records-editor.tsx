@@ -17,7 +17,8 @@ import { theme } from "@/lib/theme";
 import { BooleanSwitch } from "@/components/ui/boolean-switch";
 import { cn } from "@/lib/utils";
 import { SummaryConfigEditor, summaryFieldOptions } from "@/components/settings/summary-config-editor";
-import { FieldCalcEditor } from "@/components/settings/field-calc-editor";
+import { FieldCalcEditor, type UnitOfRule } from "@/components/settings/field-calc-editor";
+import { TypeEngineEditor, type EngineDraft } from "@/components/settings/type-engine-editor";
 import { SUMMARY_AGGREGATES, type SummaryConfig } from "@/lib/records/summary-fields";
 import { CUSTOM_API_PREFIX, customApiBody, normalizeCustomApiName } from "@/lib/catalog/custom-namespace";
 import {
@@ -31,8 +32,8 @@ import {
 
 type Parent = { parent_kind: string; parent_api_name: string; label: string; group?: string; baked_in_tabs: string[] };
 type SelectOption = string | { value: string; label: string; group?: string };
-type RT = { id?: string; api_name: string; label: string; description?: string; parent_kind: string; parent_api_name: string; structure: string; object_api_name: string; is_system?: boolean; active?: boolean; show_as_tab?: boolean; sort_order?: number };
-type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null };
+type RT = { id?: string; api_name: string; label: string; description?: string; parent_kind: string; parent_api_name: string; structure: string; object_api_name: string; is_system?: boolean; active?: boolean; show_as_tab?: boolean; sort_order?: number } & EngineDraft;
+type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null };
 type VS = { id?: string; api_name: string; label: string; description?: string; is_system?: boolean };
 type VSI = { id: string; api_value: string; label: string; sort_order: number; active: boolean };
 
@@ -614,6 +615,14 @@ export function RecordsEditor() {
           active: patch.active,
           zone_role: patch.zone_role ?? null,
           show_in_column: patch.show_in_column,
+          // 1.0.30: these were shown in the form but never sent, so editing them changed nothing.
+          summary: patch.summary,
+          formula: patch.formula,
+          default_formula: patch.default_formula,
+          lookup_filter: patch.lookup_filter,
+          auto_number: patch.auto_number,
+          line_group: patch.line_group,
+          unit_of: patch.unit_of,
         }),
       });
       setStatus("Updated field " + apiName);
@@ -1203,6 +1212,17 @@ export function RecordsEditor() {
                                       onChange={(next) => setEditingType((s) => ({ ...s, [t.api_name]: { ...s[t.api_name], active: next } }))}
                                     />
                                   </div>
+                                  <TypeEngineEditor
+                                    isSystem={!!t.is_system}
+                                    structure={draft.structure ?? t.structure}
+                                    fields={allFields.filter((x) => x.object_api_name === t.object_api_name && x.active !== false)}
+                                    value={{
+                                      line_groups: draft.line_groups !== undefined ? draft.line_groups : t.line_groups ?? null,
+                                      stock_posting: draft.stock_posting !== undefined ? draft.stock_posting : t.stock_posting ?? null,
+                                      statistic_feed: draft.statistic_feed !== undefined ? draft.statistic_feed : t.statistic_feed ?? null,
+                                    }}
+                                    onChange={(patch) => setEditingType((s) => ({ ...s, [t.api_name]: { ...s[t.api_name], ...patch } }))}
+                                  />
                                   <div className="space-y-1 text-sm sm:col-span-2 lg:col-span-3">
                                     <p><span className="text-muted-foreground">API name:</span> <span className="font-mono text-xs">{t.api_name}</span></p>
                                     <p><span className="text-muted-foreground">Object:</span> <span className="font-mono text-xs">{t.object_api_name}</span></p>
@@ -1232,6 +1252,10 @@ export function RecordsEditor() {
                                       sort_order: draft.sort_order ?? t.sort_order ?? 0,
                                       show_as_tab: draft.show_as_tab ?? t.show_as_tab ?? true,
                                       active: draft.active ?? t.active ?? true,
+                                      // 1.0.30: sent only when changed here (built-in types never send them).
+                                      ...(draft.line_groups !== undefined ? { line_groups: (draft.line_groups ?? []).filter((g) => g.key || g.label) } : {}),
+                                      ...(draft.stock_posting !== undefined ? { stock_posting: draft.stock_posting } : {}),
+                                      ...(draft.statistic_feed !== undefined ? { statistic_feed: draft.statistic_feed } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"
@@ -1660,7 +1684,11 @@ export function RecordsEditor() {
                                       default_formula: draft.default_formula ?? f.default_formula ?? "",
                                       lookup_filter: draft.lookup_filter ?? f.lookup_filter ?? null,
                                       auto_number: draft.auto_number !== undefined ? draft.auto_number : f.auto_number ?? null,
+                                      line_group: draft.line_group !== undefined ? draft.line_group : f.line_group ?? null,
+                                      unit_of: draft.unit_of !== undefined ? draft.unit_of : f.unit_of ?? null,
                                     }}
+                                    lineGroups={types.find((t) => t.object_api_name === objectApi)?.line_groups ?? []}
+                                    typeFields={allFields.filter((x) => x.object_api_name === objectApi && x.active !== false)}
                                     placement={draft.zone_role ?? f.zone_role ?? null}
                                     onChange={(patch) => setEditingField((s) => ({ ...s, [fid]: { ...s[fid], ...patch } }))}
                                   />
@@ -1703,6 +1731,8 @@ export function RecordsEditor() {
                                         ? { lookup_filter: draft.lookup_filter?.field?.trim() ? draft.lookup_filter : null }
                                         : {}),
                                       ...(draft.auto_number !== undefined ? { auto_number: draft.auto_number } : {}),
+                                      ...(draft.line_group !== undefined ? { line_group: draft.line_group } : {}),
+                                      ...(draft.unit_of !== undefined ? { unit_of: draft.unit_of } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"

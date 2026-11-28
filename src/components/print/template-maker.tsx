@@ -96,10 +96,13 @@ function newBlock(type: Block["type"], fields: FieldMeta[]): Block {
 
 function starterLayout(fields: FieldMeta[], typeLabel: string): Layout {
   const hasLines = fields.some((f) => f.zone_role === "list");
+  // 1.0.30: a type with an Issuer prints that organization (yours when the record has none).
+  const issuer = fields.some((f) => f.api_name === "issuer_organization_id" && f.zone_role !== "list");
+  const letterhead: Block = issuer ? { type: "organization", source: "issuer_organization_id", or_own: true } : { type: "organization", source: "own" };
   return {
     bands: [{ id: "page-number", area: "footer", shows_on: "every", blocks: [{ type: "page_number", format: "Page {page} of {pages}", align: "right" }] }],
     body: [
-      { type: "columns", widths: [3, 2], columns: [[{ type: "organization", source: "own" }], [{ type: "text", text: typeLabel.toUpperCase(), size: 18, bold: true, align: "right" }]] },
+      { type: "columns", widths: [3, 2], columns: [[letterhead], [{ type: "text", text: typeLabel.toUpperCase(), size: 18, bold: true, align: "right" }]] },
       { type: "divider" },
       newBlock("fields", fields),
       ...(hasLines ? [newBlock("lines", fields)] : []),
@@ -828,6 +831,7 @@ function BlockSketch({ block, label }: { block: Block; label: (api: string) => s
         <span className="block">
           {block.title ? <b className="mr-1 text-[9px] uppercase">{block.title}</b> : null}
           {block.source === "own" ? "Your organization" : label(block.source)}
+          {block.source !== "own" && block.or_own ? " (else yours)" : ""}
           {block.location ? ` → ${block.location === "primary" ? "Primary address" : label(block.location)}` : ""}
         </span>
       );
@@ -1052,6 +1056,12 @@ function BlockSettings({
               ))}
             </select>
           </Labeled>
+          {block.source !== "own" ? (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={block.or_own === true} onChange={(e) => onChange({ or_own: e.target.checked || undefined })} />
+              Your organization when it is empty
+            </label>
+          ) : null}
           <Labeled label="Address from">
             <select className={input} value={block.location ?? "primary"} onChange={(e) => onChange({ location: e.target.value })} aria-label="Address from">
               <option value="primary">Its Primary address</option>

@@ -14,6 +14,10 @@
  *        fed from a type with a ready feed takes it when Date and Value are empty (1.0.26)
  *        Shipments: each line from an invoice gets its Shipped before (1.0.26, shipments.ts)
  *        Print templates: a real target type and a layout that names real fields (1.0.27)
+ *        Stock (1.0.29): posted records keep their stock lines (STOCK_POSTED); Unit fields take
+ *        the product's units and fill the stock quantity; records being posted are checked
+ *        (src/lib/stock/posting.ts). 1.0.30: Shipments post leniently (only stocked lines)
+ *        Transactions (1.0.30): a line a shipped shipment was made from stays (LINE_ON_SHIPMENT)
  *     2. Integrated-record rule: a record with an External ID keeps what the
  *        integration wrote - steps 3-5 are skipped
  *     3. Line Formula fields and calculated defaults, per line
@@ -23,7 +27,9 @@
  *        check (a save is refused when it would take a bill past its total)
  *   afterRecordWrite (after saving)
  *     7. Bills this record allocates to get their Allocated / Remaining again
- *     8. Statistics fed by this record type are recomputed
+ *     8. Records that move stock post or reverse their movements (src/lib/stock/ledger.ts);
+ *        lines that went out give their cost to the lines they came from (1.0.30, cost-back.ts);
+ *        statistics fed by this record type are recomputed
  *
  * Future triggers / flows plug in as more steps here.
  */
@@ -40,6 +46,7 @@ import { computeSummaryValues } from "@/lib/records/summary-fields";
 import { applyRowCalculations, fieldsForPlacement } from "@/lib/records/calculated-fields";
 import { refreshAfterRecordWrite } from "@/lib/statistics/record-source";
 import { isSampleExternalId } from "@/lib/sample-data/pack";
+import { groupFields, lineGroupKey, mainGroupKey, normaliseLineGroups } from "@/lib/records/line-groups";
 
 export type WriteLine = { id?: string; line_group?: string; data: Record<string, string> };
 
@@ -211,6 +218,22 @@ export async function prepareRecordWrite(args: {
     }
   }
 
+  // 1.0.29: several tables of lines (a Product's Units, Reorder Levels): each line in its group,
+  // holding only its group's fields (line-groups.ts).
+  const declaredGroups = getRecordType(type)?.line_groups ?? [];
+  if (lines && declaredGroups.length) {
+    const grouped = normaliseLineGroups({ fields, declared: declaredGroups, lines, stored: args.current?.lines ?? null });
+    if (!grouped.ok) {
+      if (args.checkFields !== false) return { ok: false, code: "LINE_GROUP_INVALID", message: grouped.message };
+    } else lines = grouped.lines;
+  }
+  const mainGroup = mainGroupKey(fields);
+  /** The lines fields of the line's own group (every lines field when the type has one group). */
+  const lineFieldsOf = <F extends { api_name: string; zone_role?: "header" | "list" | null; line_group?: string | null }>(
+    all: F[],
+    line: { line_group?: string },
+  ): F[] => (declaredGroups.length ? groupFields(all, lineGroupKey(line, mainGroup), mainGroup) : all);
+
   // Attachments (1.0.23): a changed Attachments field holds only files stored here, at most 10.
   if (fields.some((f) => f.data_type === "attachments")) {
     const { checkAttachmentFields } = await import("@/lib/records/record-files");
@@ -253,10 +276,43 @@ export async function prepareRecordWrite(args: {
     }
   }
 
+  // Stock (1.0.29, state_stock.md): a posted record keeps its stock lines (STOCK_POSTED); a copy of
+  // a record that moves stock starts unposted; Unit fields take the product's units and work out
+  // the quantity in its stock unit; a record being posted has what the ledger needs.
+  const posting = getRecordType(type)?.stock_posting;
+  if (posting || fields.some((f) => f.unit_of) || object === "production_product" || object === "location") {
+    const { stockLockProblem, stockPrepare } = await import("@/lib/stock/posting");
+    const locked = await stockLockProblem({ typeApiName: type, fields, data, lines, current: args.current });
+    if (locked) return { ok: false, ...locked };
+    if (posting && !args.current && args.checkFields === false) {
+      const statusField = fields.find((f) => f.api_name === posting.status_field);
+      data[posting.status_field] = statusField?.default_value ?? "";
+    }
+    const { applyUnitFields } = await import("@/lib/stock/units");
+    const unitProblem = await applyUnitFields({
+      fields,
+      data,
+      lines,
+      lineFields: (line) => new Set(lineFieldsOf(fields, line).map((f) => f.api_name)),
+    });
+    if (unitProblem && args.checkFields !== false) return { ok: false, code: "UNIT_NOT_FOR_PRODUCT", message: unitProblem };
+    if (args.checkFields !== false) {
+      const problem = await stockPrepare({ typeApiName: type, object, fields, data, lines, current: args.current });
+      if (problem) return { ok: false, ...problem };
+    }
+  }
+
   // Shipments (1.0.26): lines taken from an invoice count what earlier shipments sent.
   if (lines && object === "production_shipment") {
     const { withShippedBefore } = await import("@/lib/records/shipments");
     lines = await withShippedBefore(data, lines, args.current);
+  }
+  // 1.0.30: an invoice line a shipped shipment was made from stays (LINE_ON_SHIPMENT). Not for
+  // integrated invoices: the system they come from decides their lines, and the shipment says so.
+  if (lines && args.current && object === "treasury_transaction" && args.checkFields !== false && !isIntegrated(data)) {
+    const { removedLineOnShipment } = await import("@/lib/records/shipments");
+    const problem = await removedLineOnShipment(args.current, lines);
+    if (problem) return { ok: false, ...problem };
   }
 
   // Print templates (1.0.27): a template prints a real type and its layout names real fields.
@@ -298,7 +354,7 @@ export async function prepareRecordWrite(args: {
       const before = new Map((args.current?.lines ?? []).map((line) => [line.id, line.data ?? {}]));
       lines = lines.map((line) => ({
         ...line,
-        data: applyRowCalculations(lineFields, line.data, line.id ? before.get(line.id) ?? null : null),
+        data: applyRowCalculations(lineFieldsOf(lineFields, line), line.data, line.id ? before.get(line.id) ?? null : null),
       }));
     }
     const effective = lines ?? (args.current?.lines ?? []).map((line) => ({ data: line.data ?? {} }));
@@ -311,7 +367,13 @@ export async function prepareRecordWrite(args: {
   // 1.0.28: Required fields (after the calculations, which may fill them).
   if (args.checkFields !== false && fields.some((f) => f.is_required)) {
     const { requiredProblem } = await import("@/lib/records/required-check");
-    const problem = requiredProblem({ object, data, lines, current: args.current });
+    const problem = requiredProblem({
+      object,
+      data,
+      lines,
+      current: args.current,
+      lineFields: declaredGroups.length ? (line) => new Set(lineFieldsOf(fields, line).map((f) => f.api_name)) : undefined,
+    });
     if (problem) return { ok: false, code: "REQUIRED_FIELD", message: problem };
   }
 
@@ -374,7 +436,21 @@ export async function afterRecordWrite(
       console.warn("Allocation refresh failed for", id, err);
     }
   }
-  // 8. Statistics fed by this type (or this statistic itself)
+  // 8. 1.0.29: a record that moves stock brings the ledger in line with its status (ledger.ts).
+  if (getRecordType(foldRecordTypeApiName(saved.type_api_name))?.stock_posting) {
+    try {
+      const { syncStockPosting } = await import("@/lib/stock/ledger");
+      const synced = await syncStockPosting(saved, String(saved.data?.last_modified_by ?? "") || null);
+      // 1.0.30: lines that went out give their cost to the lines they came from (cost-back.ts).
+      if (synced.posted > 0) {
+        const { writeCostBack } = await import("@/lib/stock/cost-back");
+        await writeCostBack(saved);
+      }
+    } catch (err) {
+      console.warn("Stock posting failed for", saved.id, err);
+    }
+  }
+  // 8b. Statistics fed by this type (or this statistic itself)
   await refreshAfterRecordWrite(saved.type_api_name, saved.id);
   // 9. 1.0.20: integrations that send this record (state_integrations.md §3.5)
   await queueForIntegrations(saved, "upsert");

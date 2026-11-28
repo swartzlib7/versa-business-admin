@@ -176,6 +176,20 @@
       "when": 1789900000000,
       "tag": "0024_record_number_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1790000000000,
+      "tag": "0025_stock_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1790100000000,
+      "tag": "0026_stock_posting_skip",
+      "breakpoints": true
     }
   ]
 }

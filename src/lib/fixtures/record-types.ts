@@ -31,7 +31,77 @@ export interface RecordTypeDefinition {
    * empty (Shipments: units shipped by Ship date, Shipped or Delivered only).
    */
   statistic_feed?: StatisticFeed;
+  /**
+   * 1.0.29: more tables of lines on one record besides the main lines (line-groups.ts), e.g. a
+   * Product's Units and Reorder Levels. Their fields carry `line_group: key`.
+   */
+  line_groups?: Array<{ key: string; label: string }>;
+  /** 1.0.29: records of this type move stock when their status reaches a posting value (state_stock.md §6). */
+  stock_posting?: StockPosting;
+  /**
+   * 1.0.30 (state_stock.md §10.4): buttons on an open record of this type. Each calls
+   * `POST /api/records/<id>/<key>`.
+   */
+  actions?: RecordAction[];
 }
+
+/** 1.0.30: one condition on a header field. `value`: any of these (commas); empty = the field is empty. */
+export type ActionCondition = { field: string; value: string; not?: boolean };
+
+export type RecordAction = {
+  /** The route segment: `POST /api/records/<id>/<key>`. */
+  key: string;
+  label: string;
+  busy_label?: string;
+  hint?: string;
+  /** Shown only while every condition holds. */
+  when?: ActionCondition[];
+  /** After it worked: open the record it made, or show this record again. */
+  then: 'open' | 'reload';
+  /** Asked before it runs. */
+  confirm?: string;
+  /** Said after it worked. `{number}`: the made record's number; `{added}`: `meta.added`. */
+  message?: string;
+  /** Said when `meta.added` is 0. */
+  message_none?: string;
+};
+
+/**
+ * 1.0.29 (state_stock.md §6, §10.3). `receipt`: lines come in at their cost. `count`: lines set what
+ * is on hand (the difference moves). `out`: lines go out at average cost. `move`: out of one
+ * Location into another.
+ */
+export type StockPosting = {
+  kind: 'receipt' | 'count' | 'out' | 'move';
+  /** Header field holding the status; posting values (any of them) post the record. */
+  status_field: string;
+  post_values: string[];
+  /** Header lookup to a Location that holds stock (the From for a move). */
+  location_field: string;
+  /** Moves: the To Location. */
+  to_location_field?: string;
+  /** Lines: the product and the quantity in the product's stock unit. */
+  product_field: string;
+  qty_field: string;
+  /** Receipts: the line's total cost (cost per stock unit = value ÷ quantity). Counts: cost per stock unit for stock added with no average yet. */
+  value_field?: string;
+  unit_cost_field?: string;
+  /** Counts: a read-only line field the pipeline fills with what VBA has on hand while counting. */
+  on_hand_field?: string;
+  /** Lines group the stock lines are in (empty = the main lines). */
+  line_group?: string;
+  /**
+   * 1.0.30: only lines with a stocked product and a quantity above 0 post; other lines (freight,
+   * labour, a text-only line) are left alone, and a record with none of them posts nothing and
+   * needs no stock Location (Shipments).
+   */
+  lenient?: boolean;
+  /**
+   * 1.0.30 (decision 12): when a line goes out, the cost it went out at is written to the line it
+   * came from, if that line has no cost yet (a shipment line → its invoice line's Unit cost).
+   */
+  cost_back?: { record_field: string; line_field: string; unit_cost_field: string };
+};
 
 export type StatisticFeed = {
   read_from: 'lines' | 'records';
@@ -111,6 +181,11 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'production_product',
+    // 1.0.29 (state_stock.md §2): beside its variants, a product keeps its Units and Reorder Levels.
+    line_groups: [
+      { key: 'units', label: 'Units' },
+      { key: 'reorder', label: 'Reorder Levels' },
+    ],
   },
   {
     id: 'rt-production_service',
@@ -157,6 +232,77 @@ export const recordTypes: RecordTypeDefinition[] = [
     is_system: true,
     object_api_name: 'production_shipment',
     statistic_feed: { read_from: 'lines', date_field: 'ship_date', value_field: 'line_qty_shipped', filter_field: 'status', filter_value: 'shipped, delivered' },
+    // 1.0.30 (state_stock.md §6.5): Shipped or Delivered takes the stocked products out of Ship from.
+    stock_posting: {
+      kind: 'out', status_field: 'status', post_values: ['shipped', 'delivered'], location_field: 'ship_from_location_id',
+      product_field: 'line_product_id', qty_field: 'line_qty_shipped', lenient: true,
+      cost_back: { record_field: 'source_invoice_id', line_field: 'line_source_line_id', unit_cost_field: 'line_unit_cost' },
+    },
+    actions: [
+      {
+        key: 'lines-from-invoice', label: 'Take the lines from the invoice again', busy_label: 'Taking…', then: 'reload',
+        hint: "Replace this shipment's lines with what its invoice still owes (after the invoice was corrected)",
+        when: [{ field: 'status', value: 'draft, packed' }, { field: 'source_invoice_id', value: '', not: true }],
+        confirm: "Replace this shipment's lines with what the invoice still owes? Quantities and boxes typed on the lines are lost.",
+        message: 'Lines taken from the invoice: check Shipped and the boxes.',
+      },
+    ],
+  },
+  {
+    // 1.0.29: stock coming in (state_stock.md §6.1).
+    id: 'rt-production_stock_receipt',
+    api_name: 'production_stock_receipt',
+    label: 'Stock Receipts',
+    description: 'Stock coming in: from a vendor bill (Receive stock) or on its own. Status Received puts the lines into stock at the Location, at their cost.',
+    parent_kind: 'faculty',
+    parent_api_name: 'production',
+    structure: 'header_lines',
+    show_as_tab: true,
+    sort_order: 70,
+    active: true,
+    is_system: true,
+    object_api_name: 'production_stock_receipt',
+    stock_posting: { kind: 'receipt', status_field: 'status', post_values: ['received'], location_field: 'location_id', product_field: 'line_product_id', qty_field: 'line_stock_qty', value_field: 'line_cost' },
+  },
+  {
+    // 1.0.30: stock from one Location to another (state_stock.md §6.3).
+    id: 'rt-production_stock_move',
+    api_name: 'production_stock_move',
+    label: 'Stock Moves',
+    description: 'Stock taken from one Location to another. Status Moved takes the lines out of From and puts them into To, at the same cost.',
+    parent_kind: 'faculty',
+    parent_api_name: 'production',
+    structure: 'header_lines',
+    show_as_tab: true,
+    sort_order: 75,
+    active: true,
+    is_system: true,
+    object_api_name: 'production_stock_move',
+    stock_posting: { kind: 'move', status_field: 'status', post_values: ['moved'], location_field: 'from_location_id', to_location_field: 'to_location_id', product_field: 'line_product_id', qty_field: 'line_stock_qty' },
+  },
+  {
+    // 1.0.29: what is really there (state_stock.md §6.4). The first count at a Location is its opening stock.
+    id: 'rt-production_stock_count',
+    api_name: 'production_stock_count',
+    label: 'Stock Counts',
+    description: 'What was counted at a Location. Status Done writes each difference from what VBA has on hand as a correction. The first count at a Location enters its opening stock.',
+    parent_kind: 'faculty',
+    parent_api_name: 'production',
+    structure: 'header_lines',
+    show_as_tab: true,
+    sort_order: 80,
+    active: true,
+    is_system: true,
+    object_api_name: 'production_stock_count',
+    stock_posting: { kind: 'count', status_field: 'status', post_values: ['done'], location_field: 'location_id', product_field: 'line_product_id', qty_field: 'line_stock_qty', unit_cost_field: 'line_unit_cost', on_hand_field: 'line_on_hand' },
+    actions: [
+      {
+        key: 'fill-products', label: "Fill with this Location's products", busy_label: 'Adding…', then: 'reload',
+        hint: "Add a line for each product with stock or a reorder level at this count's Location",
+        when: [{ field: 'status', value: 'done', not: true }],
+        message: '{added} added: fill in Counted.', message_none: 'Every product at this Location is listed already.',
+      },
+    ],
   },
   // #246 Slice C (rev E section 3, 2026-08-31): 15 new system record types for
   // the locked element table - Communications (3), Dissemination (2), Treasury
@@ -336,6 +482,21 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'treasury_transaction',
+    // 1.0.30: these buttons were written into the screen before (1.0.26, 1.0.29).
+    actions: [
+      {
+        key: 'shipment', label: 'Create shipment', busy_label: 'Creating…', then: 'open',
+        hint: 'Make a Draft shipment (Production → Shipments) of what this invoice still owes',
+        when: [{ field: 'document_kind', value: 'invoice' }],
+        message: 'Shipment {number} created: Production → Shipments.',
+      },
+      {
+        key: 'receipt', label: 'Receive stock', busy_label: 'Creating…', then: 'open',
+        hint: "Make a Draft stock receipt (Production → Stock Receipts) of this bill's products not yet received",
+        when: [{ field: 'document_kind', value: 'bill' }],
+        message: 'Stock receipt {number} created: Production → Stock Receipts.',
+      },
+    ],
   },
   {
     id: 'rt-treasury_records_assets_materiel',
@@ -897,6 +1058,10 @@ export interface UpdateRecordTypeInput {
   show_as_tab?: boolean;
   sort_order?: number;
   active?: boolean;
+  /** 1.0.30 (type-properties.ts, checked by the route): null clears. Custom types only. */
+  line_groups?: Array<{ key: string; label: string }> | null;
+  stock_posting?: StockPosting | null;
+  statistic_feed?: StatisticFeed | null;
 }
 
 export function updateRecordType(
@@ -925,6 +1090,11 @@ export function updateRecordType(
     sort_order: input.sort_order !== undefined ? input.sort_order : cur.sort_order,
     active: input.active !== undefined ? input.active : cur.active,
   };
+  for (const key of ['line_groups', 'stock_posting', 'statistic_feed'] as const) {
+    if (input[key] === undefined) continue;
+    if (input[key] === null) delete next[key];
+    else (next as unknown as Record<string, unknown>)[key] = input[key];
+  }
   recordTypeLive()[idx] = next;
   persistRecordTypes();
   return { ok: true, type: next };

@@ -35,6 +35,8 @@ const BAKED_IN_CHILD_IDS = new Set([
   "integrations",
   "exchange",
   "statistics",
+  // 1.0.29: Production → Stock (state_stock.md §9), a screen of its own, shown after the record tabs.
+  "stock",
 ]);
 
 // #218 Zone Pages Live Dynamic Records (COA-locked slice, 2026-08-30):
@@ -216,12 +218,13 @@ export function applyRecordTypesToTab(
     return wiredTab;
   }
 
-  const baked = wiredChildren.filter((c) => BAKED_IN_CHILD_IDS.has(c.id));
+  const baked = wiredChildren.filter((c) => BAKED_IN_CHILD_IDS.has(c.id) && !c.customPanel);
+  const screens = wiredChildren.filter((c) => BAKED_IN_CHILD_IDS.has(c.id) && c.customPanel);
   const dynamicChildren: ZoneTab[] = types.map((t) => recordTypeTab(t, parentKind, tab.id, tab.relations ?? []));
 
   return {
     ...wiredTab,
-    children: [...baked, ...dynamicChildren],
+    children: [...baked, ...dynamicChildren, ...screens],
   };
 }
 

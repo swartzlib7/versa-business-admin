@@ -298,6 +298,15 @@ export async function DELETE(
       );
     }
   }
+  // 1.0.29 (state_stock.md §6): stock history stays whole. A record that moved stock, a product
+  // with movements and a Location with stock on hand are not deleted.
+  if (existing) {
+    const { stockDeleteProblem } = await import('@/lib/stock/posting');
+    const problem = await stockDeleteProblem(existing);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 409 });
+    }
+  }
   if (adapter.deleteRecord) {
     const deleted = await adapter.deleteRecord(id);
     if (!deleted) {

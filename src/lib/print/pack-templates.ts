@@ -100,7 +100,8 @@ function transactionTemplate(key: string, title: string, kind: string, order: nu
               type: "columns",
               widths: [3, 2],
               columns: [
-                [{ type: "organization", source: "own" }],
+                // 1.0.30: the invoice's Issuer, not always the Primary Org (state_printing.md).
+                [{ type: "organization", source: "issuer_organization_id", or_own: true }],
                 [
                   { type: "text", text: title.toUpperCase(), size: 20, bold: true, align: "right" },
                   { type: "fields", fields: ["document_number", ...dateFields], columns: 1 },
@@ -172,7 +173,8 @@ export const PRINT_PACK: PackTemplate[] = [
               type: "columns",
               widths: [3, 2],
               columns: [
-                [{ type: "organization", source: "own" }],
+                // 1.0.30: the organization the Ship from Location belongs to.
+                [{ type: "organization", source: "own", location: "ship_from_location_id" }],
                 [
                   { type: "text", text: "PACKING SLIP", size: 18, bold: true, align: "right" },
                   { type: "fields", fields: ["shipment_number", "ship_date", "source_invoice_id"], columns: 1 },

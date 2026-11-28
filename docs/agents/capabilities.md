@@ -1,12 +1,12 @@
 # What Versa - Business Admin can do
 
-This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.28.** It is updated with every release.
+This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.30.** It is updated with every release.
 
 **Rule:** before you build, propose or script anything new, search this page, then `GET /api/catalog/record-types`, then the state document for the area. Most things a business needs already exist as a record type, a field behaviour or a record action.
 
 ## Before you build
 
-- Search this page for the noun and the verb (shipment, number, print, total, filter, attach).
+- Search this page for the noun and the verb (shipment, number, print, total, filter, attach, stock, unit).
 - Read the type's fields: `GET /api/catalog/record-types/{api_name}` returns the type and its fields (data types, lookups, formulas, summaries, filters).
 - Check the live route list: `GET /api` (also Settings → API). A route not listed there does not exist on that install.
 - Read the state document for the area ([docs_manifest.md](../production/state/docs_manifest.md) lists them). Decisions there are senior to any brief.
@@ -26,7 +26,7 @@ Sidebar: Dashboard, Organization, Collaboration, Environment, Custom Records, Re
 | Communications | Messages `communication_message`, Inspections & Reports `inspection_report`, Staff `communication_staff` |
 | Dissemination | Sales `dissemination_sales`, Promotion & Marketing `dissemination_promotion_marketing` |
 | Treasury | Transactions `treasury_transaction`, Records, Assets and Materiel `treasury_records_assets_materiel` |
-| Production | Products `production_product`, Services `production_service`, Shipments `production_shipment` (1.0.26) |
+| Production | Products `production_product`, Services `production_service`, Shipments `production_shipment` (1.0.26), Stock Receipts, Stock Moves, Stock Counts and the Stock list (1.0.29, 1.0.30) |
 | Qualification | Examinations `qualification_examination`, Reviews `qualification_review`, Certifications & Awards `qualification_certifications_awards` |
 | Configuration | The Primary Org (your own organization) and each division's appointed head and deputy (`GET /api/element-config/{element}`) |
 
@@ -63,16 +63,19 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Promotion & Marketing | `dissemination_promotion_marketing` | Dissemination | list | Content field; up to 10 images |
 | Transactions | `treasury_transaction` | Treasury | header and lines | Document kind: transaction, quote, estimate, invoice, bill. Lines are a bill of materials |
 | Records, Assets and Materiel | `treasury_records_assets_materiel` | Treasury | list | Assets: category, VIN / serial, purchase, odometer, service due, documents (1.0.14) |
-| Products | `production_product` | Production | header and lines | Lines are variants (name, price) |
+| Products | `production_product` | Production | header and lines | Three tables of lines (1.0.29): variants (name, price), Units (`line_group: "units"`) and Reorder Levels (`"reorder"`). Sold, Made here, Used in production, Stock unit. [stock.md](stock.md) |
 | Services | `production_service` | Production | header and lines | Lines are rate items |
-| Shipments | `production_shipment` | Production | header and lines | 1.0.26. Numbered SH-0001; lines are products shipped. [shipments.md](shipments.md) |
+| Shipments | `production_shipment` | Production | header and lines | 1.0.26. Numbered SH-0001; lines are products shipped. Shipped or Delivered takes stocked products out of Ship from (1.0.30). [shipments.md](shipments.md) |
+| Stock Receipts | `production_stock_receipt` | Production | header and lines | 1.0.29. Numbered SR-0001; stock coming in at a Location; Received posts it. [stock.md](stock.md) |
+| Stock Moves | `production_stock_move` | Production | header and lines | 1.0.30. Numbered SM-0001; From and To Locations; Moved takes the lines out of From and into To at the same cost. [stock.md](stock.md) |
+| Stock Counts | `production_stock_count` | Production | header and lines | 1.0.29. Numbered SC-0001; what was counted at a Location; Done posts the differences. [stock.md](stock.md) |
 | Examinations | `qualification_examination` | Qualification | list | |
 | Reviews | `qualification_review` | Qualification | list | Raised when an examination does not pass |
 | Certifications & Awards | `qualification_certifications_awards` | Qualification | list | |
 | Credentials | `vendor_credential` | Collaboration → Vendor | header and lines | Secret Configuration (encrypted); lines are the Users list (1.0.20) |
 | Integrations | `vendor_integration` | Collaboration → Vendor | header and lines | Direction, mode; one flow line per record type (1.0.20) |
 | Exchange | `vendor_exchange` | Collaboration → Vendor | list | One row per item sent or received (1.0.20) |
-| Locations | `location` | Environment | list | Address, phone, email, Organization, Primary address |
+| Locations | `location` | Environment | list | Address, phone, email, Organization, Primary address, Holds stock (1.0.29) |
 | Events | `event` | Environment | list | |
 | Knowledge | `knowledge` | Environment | list | Documents, recordings, photos, research |
 | Schedules | `schedule` | Environment | list | Location lookup; shown as a calendar on the public site |
@@ -111,7 +114,10 @@ Set in Records Editor → Field, or through `POST /api/catalog/fields` and `PATC
 - **Show as column**: on a Lines field, Show as column in lines table (`show_in_column`). On a header field of a header-and-lines type, Show as column in the records list (1.0.26): the records list then shows only those fields.
 - **Allocation** (1.0.15): `allocation: { amount_field, target_total_field, target_allocated_field, target_remaining_field }` on a lines lookup. Each line takes a portion of the target's total (bill matching). Seed only.
 - **Required** (`is_required`): Records Editor → Required. Every save checks it (1.0.28): a new record or line must fill it, and an update may not empty one the record had (`400 REQUIRED_FIELD`, naming the field and line). Records saved before still save. A Required field with a default value takes it on a new record. Not asked: Summary, Formula, read-only, Number automatically and Yes/No fields; Configuration asks for the Record or Filter only when its Selection uses it.
-- **Hide, not delete** (`active: false`): `DELETE /api/catalog/fields/{object_api_name}/{api_name}` hides a system field and keeps its data. `DELETE /api/catalog/record-types/{api_name}` deactivates a type. Never delete a system field or give an old api_name a new meaning.
+- **Hide, not delete** (`active: false`): `DELETE /api/catalog/fields/{object_api_name}/{api_name}` hides a system field and keeps its data. `DELETE /api/catalog/record-types/{api_name}` deactivates a type. Never delete a system field or give an old api_name a new meaning. Deleting a Custom Record type that still has records answers `409 TYPE_HAS_RECORDS` (1.0.30).
+- **Line group** (1.0.29): `line_group` on a Lines field puts it in another table of lines than the main one; the type lists its extra tables in `line_groups: [{ key, label }]`. Each line is saved with its `line_group` (none = the main lines); a field of another group on a line answers `400 LINE_GROUP_INVALID`. A save that sends `lines` replaces every group's lines. API only for custom fields (`POST /api/catalog/fields` with `line_group`); the type's `line_groups` are seed only. Records Editor (1.0.30): the field's **Lines table**; the type's tables are set on the record type (Custom Record types only).
+- **Unit of** (1.0.29): `unit_of: { product_field, quantity_field, stock_qty_field }` on a Picklist field of units. The unit must be the product's Stock unit or one of its Units (empty = the Stock unit), else `400 UNIT_NOT_FOR_PRODUCT` listing them; the pipeline writes quantity × factor to `stock_qty_field`. Set through `POST /api/catalog/fields`. Records Editor (1.0.30): **This is the unit of a quantity** on a Picklist field.
+- **Record type properties** (1.0.30): on a Custom Record type, `PATCH /api/catalog/record-types/{api_name}` (Records Editor → the type) sets `line_groups: [{ key, label }]`, `stock_posting: { kind: receipt|count|out|move, status_field, post_values, location_field, to_location_field, product_field, qty_field, value_field, unit_cost_field, on_hand_field, line_group, lenient }` and `statistic_feed: { read_from, date_field, value_field, filter_field, filter_value }`; `null` clears one. Each name is checked against the type's fields (`INVALID_LINE_GROUPS`, `LINE_GROUP_IN_USE`, `INVALID_STOCK_POSTING`, `INVALID_STATISTIC_FEED`). Built-in types take theirs from the release: `400 SYSTEM_TYPE_PROPERTY`. A type's buttons (`actions`) come with the release only.
 - **Layouts**: Records Editor → Layout, or `/api/catalog/layouts` (`detail`, `edit`, `list`). Sections with 1 to 8 columns.
 
 ## The save pipeline
@@ -122,11 +128,11 @@ Every record write goes through one server pipeline: create, update, add lines, 
 2. **Lookup filters** (1.0.25): a changed filtered lookup must hold a record the filter offers, else `400 LOOKUP_NOT_OFFERED`.
 3. **Attachments** (1.0.23): only files stored on this install, at most 10.
 4. **New records** (1.0.26): an empty Status takes the Status field's default, else `active`. Number automatically fields refuse typed or changed values (`NUMBER_IS_AUTOMATIC`). **Required fields** (1.0.28) are checked after the calculations: `400 REQUIRED_FIELD`.
-5. **Type steps**: Shipments get Shipped before on each line; Statistics get their derived fields, their Time zone, and a ready feed when Source Date and Value are empty; Print Templates must print a real type with a layout that names real fields (`400 PRINT_TEMPLATE_INVALID`, 1.0.27).
+5. **Type steps**: Stock (1.0.29): a posted Stock Receipt or Stock Count keeps its stock lines and Location (`400 STOCK_POSTED`); a copy starts unposted; Unit fields take the product's units; a record being posted needs a Location that holds stock (`NO_STOCK_LOCATION`), stocked products and quantities (`STOCK_LINE_INVALID`), at least one product line (`NOTHING_TO_POST`); a count's lines show On hand; products refuse a changed Stock unit once they have movements (`STOCK_UNIT_IN_USE`) and bad Units or Reorder lines (`INVALID_STOCK_SETUP`); a Location with stock keeps Holds stock (`LOCATION_HAS_STOCK`). Shipments get Shipped before on each line; Statistics get their derived fields, their Time zone, and a ready feed when Source Date and Value are empty; Print Templates must print a real type with a layout that names real fields (`400 PRINT_TEMPLATE_INVALID`, 1.0.27). 1.0.30: Shipments post only lines with a stocked product and a quantity, need a stock Ship from only then, and keep those lines' product and quantity while they have stock out; Stock Moves need two different stock Locations (`SAME_LOCATION`); an invoice line that a Shipped or Delivered shipment was made from can't be removed (`400 LINE_ON_SHIPMENT`, not for records with an External ID).
 6. **Integrated-record rule** (1.0.15): a record with an External ID (from an outside system such as Wave, or a copy received through an Integration) keeps what was written; calculations are skipped.
 7. **Calculations**: line formulas and calculated defaults, then header Summary fields, then header formulas.
 8. **Allocation**: a save that takes a bill past its total is refused (`OVER_ALLOCATED`); a bill's Amount cannot drop below what is allocated (`BELOW_ALLOCATED`). One cent of rounding is allowed.
-9. **After the save**: bills the record points at are re-totalled; statistics fed by the type are recomputed; the record is queued for every Integration that sends its type (1.0.20). Deletes do the same.
+9. **After the save**: a record that moves stock posts its movements or, when its status went back, reverses them (1.0.29); lines that went out write their cost to the invoice lines they came from when those have no Unit cost (1.0.30); bills the record points at are re-totalled; statistics fed by the type are recomputed; the record is queued for every Integration that sends its type (1.0.20). Deletes do the same.
 
 Never send calculated fields (Summary, Formula, Allocated, Remaining, Shipped before, Backordered). Send a calculated default only to override it.
 
@@ -136,13 +142,17 @@ Never send calculated fields (Summary, Formula, Allocated, Remaining, Shipped be
 |---|---|---|---|
 | **Clone** (1.0.15) | Copies any record and its lines as "Copy of …": new ids, External ID cleared, bill links cleared, automatic number re-given | `POST /api/records/{id}/clone` | [records-and-lines.md](records-and-lines.md) |
 | **Convert to invoice** (1.0.15) | Turns a quote or estimate into a draft invoice (`converted_from_id`) and marks the source Converted. Refused for integrated records | `POST /api/records/{id}/convert` | [job-costing.md](job-costing.md) |
-| **Create shipment** (1.0.26) | From an invoice: a Draft shipment of what it still owes, line by line. `400 NOT_AN_INVOICE`, `409 NOTHING_TO_SHIP`. Integrated invoices can ship | `POST /api/records/{id}/shipment` | [shipments.md](shipments.md) |
+| **Create shipment** (1.0.26) | From an invoice: a Draft shipment of what it still owes, line by line. Lines ticked Information only (`line_info_only`) are never shipped (1.0.30). `400 NOT_AN_INVOICE`, `409 NOTHING_TO_SHIP`. Integrated invoices can ship | `POST /api/records/{id}/shipment` | [shipments.md](shipments.md) |
+| **Receive stock** (1.0.29) | From a vendor bill: a Draft Stock Receipt of its product lines not yet received, at the bill's prices, at the default stock Location. `400 NOT_A_BILL`, `409 NOTHING_TO_RECEIVE` | `POST /api/records/{id}/receipt` | [stock.md](stock.md) |
+| **Fill with this Location's products** (1.0.29) | A Stock Count gets a line for each product with stock or a reorder level at its Location, with On hand | `POST /api/records/{id}/fill-products` | [stock.md](stock.md) |
+| **Take the lines from the invoice again** (1.0.30) | A shipment not yet Shipped replaces its lines with what its invoice still owes, after the invoice was corrected. `409 SHIPMENT_SHIPPED` (set Status back to Draft first), `400 NO_INVOICE`, `409 NOTHING_TO_SHIP` | `POST /api/records/{id}/lines-from-invoice` | [shipments.md](shipments.md) |
+| **Notices** (1.0.30) | What to know about a record that its fields don't say, each with `code`, `level`, `message` and `steps`: a shipment whose invoice changed after it was made (`INVOICE_CHANGED`), one whose invoice is gone (`INVOICE_GONE`), one shipped before stock was kept (`SHIPPED_BEFORE_STOCK`). Empty for most records | `GET /api/records/{id}/notices` | [shipments.md](shipments.md) |
 | **Linked from** (1.0.15) | Every record whose lookup points at this one, grouped by type and field, with amounts and a total per group | `GET /api/records/{id}/linked` | [records-and-lines.md](records-and-lines.md) |
 | **Relations** | Explicit inbound and outbound relations with display names; `POST /api/records` can create them | `GET /api/records/{id}/relations` | — |
 | **Print** (1.0.27) | The record as a PDF with a print template (the one whose Use when fits, or one chosen); or kept in its Documents & Photos | `GET /api/records/{id}/print`, `POST /api/records/{id}/print`, `GET /api/records/{id}/print-templates` | [printing.md](printing.md) |
 | **Add lines** (1.0.14) | Appends lines without resending the list; totals and fed statistics update | `POST /api/records/{id}/lines` | [records-and-lines.md](records-and-lines.md) |
 
-On screen, Print, Clone, Convert to invoice and Create shipment are buttons on the open record. Linked from sits under every open record.
+On screen, Print, Clone and Convert to invoice are buttons on the open record; Create shipment, Receive stock, Fill with this Location's products and Take the lines from the invoice again are declared on their record types (`actions: [{ key, label, when, then }]`, 1.0.30) and call `POST /api/records/{id}/{key}`. Notices show in a box at the top of the open record. Linked from sits under every open record.
 
 ## Domain capabilities
 
@@ -160,7 +170,18 @@ On screen, Print, Clone, Convert to invoice and Create shipment are buttons on t
 - Lines: product, SKU / variant, Ordered, Shipped before, Shipped, Backordered, Box. Units shipped totals the Shipped column.
 - Create from an invoice; ship in parts; the next Create shipment offers only what is left.
 - Status Draft → Packed → Shipped → Delivered. Numbered SH-0001 automatically.
+- Stock (1.0.30): Shipped or Delivered takes each line's Shipped quantity of a stocked product out of Ship from at average cost; back to Draft or Packed returns it. Shipments shipped before 1.0.30 never post (`stock_posting_skip`). The invoice line a shipment line fills gets its Unit cost when empty.
+- Invoice what you ship. Parts listed on an assembled product's invoice at no charge are ticked **Information only (not shipped)** (`line_info_only`). Correcting an invoice that has shipped: set the shipment back to Draft, correct the invoice, `lines-from-invoice`, Shipped again.
 - Recipe: [shipments.md](shipments.md). Design: [state_shipments.md](../production/state/state_shipments.md).
+
+### Stock (1.0.29, 1.0.30)
+
+- Stock per product per Location, kept as a ledger of movements that are never changed (tables `stock_movement`, `stock_level`, `stock_cost`). A Location keeps stock when **Holds stock** is ticked. Stock is kept for products of Kind Product (or no Kind).
+- Products: Sold, Made here, Used in production, Stock unit; Units (what else it comes in: `uom_unit`, `uom_factor`); Reorder Levels per Location (`reorder_location_id`, `reorder_level`, `reorder_qty`). Each stocked size is its own product.
+- In: Stock Receipts (Received), from a vendor bill with Receive stock. Corrections and opening stock: Stock Counts (Done). Out: Shipments (Shipped or Delivered, 1.0.30). Between Locations: Stock Moves (Moved, 1.0.30). Setting the status back writes reversals. Stock may go below zero (flagged). Bills of materials and production runs: not yet (see Not built yet).
+- Value at average cost per product over all Locations. Flags: below_zero, low, no_cost, check_cost.
+- Read: `GET /api/stock` (list, filters, CSV), `GET /api/stock/movements`, `GET /api/stock/products/{id}`. Screens: a product's Stock section; Production → Stock.
+- Recipe: [stock.md](stock.md). Design: [state_stock.md](../production/state/state_stock.md). Staff: [User Manual §12](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 ### Statistics
 
@@ -206,6 +227,7 @@ On screen, Print, Clone, Convert to invoice and Create shipment are buttons on t
 - The Primary Org is your own organization (Organization → Configuration).
 - Locations belong to an organization (`organization_id`). Only one Location per organization has Primary address on (1.0.7); the Primary Org's primary Location feeds the public footer address, phone and email (1.0.6).
 - Create shipment uses the customer's and your own Primary address Locations.
+- **Holds stock** (1.0.29): stock is kept at Locations with it ticked; stock Location fields offer only those. On the first start of 1.0.29 the Primary Org's main Location gets it.
 
 ### Users and agents
 
@@ -254,6 +276,7 @@ On screen, Print, Clone, Convert to invoice and Create shipment are buttons on t
 
 Any record type can print to PDF, made on the server (no browser needed), so people and agents get the same file. Recipe: [printing.md](printing.md). Design: [state_printing.md](../production/state/state_printing.md).
 
+- 1.0.30: the shipped Invoice, Estimate and Quote templates print the transaction's **Issuer** (`issuer_organization_id`), or the Primary Org when it has none (`or_own: true` on the organization block); the Packing Slip prints the organization its Ship from Location belongs to. Templates edited on an install are kept as they are.
 - **The template maker** (1.0.28): Records Editor → **Print Templates**: a type's templates with Origin (Shipped, Edited, Own); New Template, Edit, Duplicate, Archive or Delete, Reset to shipped. The maker has a blocks palette (drag or click), the page with header bands, body and footer bands, settings for the selection (a band's Shows on), How it prints, and Preview PDF of the unsaved draft for a real record. `GET /api/print-templates?type=`, `POST /api/print-templates/{id}/reset`, `POST /api/print-templates/preview`.
 - **Print templates** are records of `print_template` (Records Editor → Print Templates, or Custom Records → Print Templates): Prints (the record type), Order, **Use when** (a field equals a value; commas match any), Paper (Letter, A4, Legal), Orientation, Margins, Font (Helvetica, Times, or Hack, which prints most scripts), and a **Layout** (JSON). Archived templates are not offered.
 - **Layout**: header and footer **bands**, each with **Shows on**: every page, first page, every page after the first, last page, or chosen pages (`"1, 3"`); and **body** blocks: text with `{field}`, `{page}`, `{pages}`, `{today}`; fields (label and value grid); organization (your own or a lookup's, with its Location address, phone, email and logo); lines table (chosen columns, totals); signature lines; page number; spacer; divider; columns side by side.
@@ -266,10 +289,12 @@ Any record type can print to PDF, made on the server (no browser needed), so peo
 
 ## Not built yet
 
-Do not assume these exist. Do not build them without the Primary User.
+Do not assume these exist. Do not build them without the Primary User. The full list of gaps, with ids and planned versions, is `docs/production/state/state_open_items.md` (in the GitLab checkout only).
 
-- **Stock levels / inventory**: planned after printing, with its own design round. Shipping does not reduce stock ([state_shipments.md](../production/state/state_shipments.md) §6).
-- **Shipments and print templates over Integrations**: they do not travel between installs. Integrations do not carry lookups, attachments, users or organizations ([state_integrations.md](../production/state/state_integrations.md) §3.9).
+- **Bills of materials and production runs** (1.0.31): a product's materials, runs that use them and make products, extra costs on runs; the Unit list next to a quantity offering only the product's units ([state_stock.md](../production/state/state_stock.md) §13).
+- **Stock extras not planned**: first in first out, lots, serial numbers, expiry, purchase orders, stock per variant, automatic reordering ([state_stock.md](../production/state/state_stock.md) §14).
+- **Units on shipment and invoice lines**: Shipped and invoice quantities are in the product's stock unit; a shipment line can't be entered in another of the product's units yet (open item OI-12).
+- **Shipments, stock and print templates over Integrations**: they do not travel between installs. Integrations do not carry lookups, attachments, users or organizations ([state_integrations.md](../production/state/state_integrations.md) §3.9).
 - **Integration extras**: a chain A → B → C, overlapping tokens during rotation, a held request for instant pulls, and adapters for third-party systems ([state_integrations.md](../production/state/state_integrations.md) §3.8, §3.9, §6).
 - **Job costing extras**: totals across linked records stored on the project; a line split across several bills; auto-creating vendor bills from the bill of materials; production costing (labour, machine time, electricity); flows and triggers as pipeline steps ([state_records_pipeline.md](../production/state/state_records_pipeline.md), L-1 to L-8).
 - **Linked from and Clone on screen for flat list types** such as Records, Assets and Materiel (L-7). The API clone works on any record.

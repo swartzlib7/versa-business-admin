@@ -690,6 +690,33 @@ Same steps as §5.2.1: no migrations, no new libraries. Catalog seed pack stays 
 
 Health reports `"version":"1.0.28"`.
 
+### 5.2.26 Existing install to 1.0.29 (stock: ledger, units, receipts, counts)
+
+Same steps as §5.2.1, **with a migration: run `npm run db:migrate`** before the restart (`0025_stock_ledger`: three new tables, `stock_movement`, `stock_level` and `stock_cost`; nothing existing changes). No new libraries. Catalog seed pack `1.0.29-r1`. Back up first (`npm run backup`). **Coming from 1.0.26 or older:** do §5.2.24 too (it needs `npm ci`).
+
+- Without the migration, setting a Stock Receipt to Received or a Stock Count to Done saves the record but moves no stock (the log says `Stock posting failed … relation "stock_movement" does not exist`); the next save after the migration posts it. Other saves are not affected.
+- The first start merges the new catalog seed: Stock Receipts and Stock Counts under Production, the product fields (Sold, Made here, Used in production, Stock unit) and its Units and Reorder Levels tables, Holds stock on Locations, and the Units of measure picklist. It then ticks **Holds stock** on the Primary Org's primary-address Location (else its only Location) once, while no Location has a Holds stock value yet: the log says `Stock: "<name>" holds stock (the Primary Org's main Location).` Untick it, or tick others, in Environment → Locations.
+- Existing products keep everything; Sold starts ticked for new products, and stock is kept for Kind Product (or no Kind). No stock exists until a receipt or a count is posted. To enter what is on the shelves today, make a Stock Count per Location (Fill with this Location's products, enter Counted and a cost for each product, set Done).
+- Shipments do not take stock out yet (1.0.30).
+- **Scripts and agents:** a Product save with lines now puts each line in a lines group: send Units lines with `"line_group": "units"` and Reorder Levels with `"line_group": "reorder"`; a line without one is a variant. A field of one group on a line of another answers `400 LINE_GROUP_INVALID`. As before, a save that sends `lines` replaces all of the record's lines, every group included.
+- Check after the restart: health shows `"version":"1.0.29"`; `npm run db:migrate` says the migrations are applied; Organization → Production shows **Stock Receipts**, **Stock Counts** and **Stock**; a product shows **Units** and **Reorder Levels** tables and a **Stock** section; a vendor bill shows **Receive stock**; `GET /api` lists `GET /api/stock`.
+
+Health reports `"version":"1.0.29"`.
+
+### 5.2.27 Existing install to 1.0.30 (shipments take stock out, Stock Moves, Issuer on print)
+
+Same steps as §5.2.1, **with a migration: run `npm run db:migrate`** before the restart (`0026_stock_posting_skip`: one new table; nothing existing changes). No new libraries. Catalog seed pack `1.0.30-r1`. Back up first (`npm run backup`). **Coming from 1.0.28 or older:** the same `npm run db:migrate` also runs `0025` (§5.2.26).
+
+- **Shipments already Shipped or Delivered never take stock out.** The migration lists them in `stock_posting_skip`; the first start of 1.0.30 lists any shipped since, and logs `Stock: N shipments shipped before this version will take nothing out of stock.` Opening one shows a note saying so. Draft and Packed shipments post when they are next set to Shipped.
+- **From now on, Shipped needs a Ship from that holds stock**, when the shipment has a line with a stocked product (Kind Product) and a quantity: otherwise the save answers `400 NO_STOCK_LOCATION`. Tick **Holds stock** on the Locations you ship from (Environment → Locations) before the first shipment. Shipments of services or text-only lines are not affected. Stock may go below zero: enter opening stock with a Stock Count (§5.2.26) so on-hand figures mean something.
+- Without the migration, a shipment set to Shipped saves but moves no stock (the log says `Stock posting failed … relation "stock_posting_skip" does not exist`); run the migration and restart.
+- The first start merges the new catalog seed: **Stock Moves** under Production, the **Information only (not shipped)** tick on Transaction lines, and the buttons declared on record types. It also updates the shipped print templates (the log says `Print templates: updated Invoice, Estimate, Quote, Packing Slip.`): they now print the transaction's **Issuer** (the Primary Org when it has none) and, on the packing slip, the organization of the Ship from Location. A template edited on the install is kept (`… edited on this install; left as is`): open it in Records Editor → Print Templates, click the top organization block, set Organization to **Issuer** and tick **Your organization when it is empty**.
+- **Records Editor:** a Custom Record type made there can now hold records (before, saving one answered "is not registered"), and deleting one that still has records answers `409 TYPE_HAS_RECORDS` (delete its records first, or retire it); a field's Formula, Calculated default, lookup filter, Summary and Number automatically now save when edited (before, only at creation). Nothing to do; check any field you thought you had changed.
+- **Scripts and agents:** `PATCH /api/records/<invoice>` that drops a line a Shipped or Delivered shipment was made from answers `400 LINE_ON_SHIPMENT` (not for invoices with an External ID). `PATCH` of a Shipped shipment that changes a line's product or Shipped quantity answers `400 STOCK_POSTED` once it has taken stock out: set Status back to `draft` first.
+- Check after the restart: health shows `"version":"1.0.30"`; Organization → Production shows **Stock Moves**; an invoice's lines have **Information only (not shipped)**; a shipment made from an invoice shows **Take the lines from the invoice again** while it is a Draft; `GET /api` lists `/api/records/{id}/notices`; an invoice with an Issuer prints that organization at the top.
+
+Health reports `"version":"1.0.30"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -797,6 +824,8 @@ npx next dev --port 3200
 
 | Date | Change |
 |------|--------|
+| 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-28 | §5.2.27: upgrade to 1.0.30 (migration 0026; shipments take stock out, older shipped shipments listed never to post; Stock Moves; Information only invoice lines; LINE_ON_SHIPMENT; Issuer on printed documents; Custom Record types hold records). |
 | 2026-11-27 | §5.2.25: upgrade to 1.0.28 (template maker in Records Editor; Required fields checked on every save, REQUIRED_FIELD). |
 | 2026-11-27 | §5.2.24: upgrade to 1.0.27 (`npm ci` for pdfkit; print templates and the shipped Invoice, Estimate, Quote and Packing Slip; Print menu; server PDF). |
 | 2026-11-27 | §5.2.23: upgrade to 1.0.26 (migration 0024, the number counter; Shipments under Production, Create shipment from an invoice, ready Units Shipped feed, Number automatically, a new record's Status takes its default). |

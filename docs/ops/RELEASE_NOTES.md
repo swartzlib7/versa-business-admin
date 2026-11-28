@@ -1,9 +1,45 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.28 (2026-11-27)
+**Current:** 1.0.30 (2026-11-28)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.30 — shipments take stock out, Stock Moves, and four gaps closed
+
+**One migration: run `npm run db:migrate`** (`0026_stock_posting_skip`). No new libraries. Catalog seed pack `1.0.30-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.27.
+
+The second stock release (design: `docs/production/state/state_stock.md`). Bills of materials and production runs follow in 1.0.31.
+
+- **Shipping takes stock out.** Setting a shipment to **Shipped** (or Delivered) takes each line's Shipped quantity of a stocked product out of its **Ship from** Location, at the product's average cost. Setting it back to Draft or Packed puts the stock back. Lines without a stocked product (a service, freight, a text-only line) move nothing, and a shipment of only such lines needs no stock Location. A shipment that would take stock out of a Location that doesn't hold stock is refused (`NO_STOCK_LOCATION`). Stock may go below zero; the product then shows **Below zero**. While a shipment has taken stock out, the products and quantities on its lines stay as they are; boxes, descriptions, tracking and dates can still change.
+- **Shipments shipped before this version take nothing out.** The upgrade lists every shipment already Shipped or Delivered, and they never touch stock, whatever is saved on them later. Each says so when opened.
+- **The invoice gets its cost.** When a shipment made from an invoice ships, each invoice line it fills that has no **Unit cost** gets the product's average cost, so the invoice's Cost total and Margin calculate. A Unit cost already there is never changed.
+- **Stock Moves** (Production → Stock Moves, numbered SM-0001): stock from one Location to another. Status **Moved** takes the lines out of From and into To at the same cost; back to Draft undoes it.
+- **Information only lines on an invoice.** A new tick on each line of a Transaction, **Information only (not shipped)**: the line prints on the document but never goes onto a shipment. Use it to list the parts of an assembled product at no charge beside the product that carries the price and ships.
+- **Correcting an invoice that has shipments.** An invoice line that a Shipped or Delivered shipment was made from can't be removed; the message names the shipment and gives the steps. A shipment whose lines no longer match its invoice shows a notice with the steps, and has a new button, **Take the lines from the invoice again** (while it is a Draft or Packed). User Manual, "Correcting an invoice after it has shipped".
+- **Printed documents show who issued them.** Invoices, estimates and quotes now print the transaction's **Issuer** at the top (name, address, logo), not always your Primary Org; a transaction with no Issuer prints the Primary Org as before. The packing slip prints the organization its Ship from Location belongs to. The shipped templates are updated on installs that have not edited them; in an edited template, set the top block's Organization to Issuer and tick **Your organization when it is empty**. A Location's **Address line 1** and **Address line 2** now print too (before, only its Address field did).
+- **Records Editor sets what a Custom Record type does.** On a Header-and-lines Custom Record type: **More tables of lines**, **Records of this type move stock** (in, out, move or count, with its Status, Location, Product and Quantity fields) and a **Ready feed for statistics**. On a lines field: **Lines table**; on a Picklist field: **This is the unit of a quantity**. Built-in types show what VBA set for them.
+- **Two faults fixed in Records Editor.** A Custom Record type made there could not hold records on a database install ("is not registered"); it can now, and deleting a Custom Record type that still has records is refused (delete the records first, or retire the type). Editing a field's Formula, Calculated default, lookup filter, Summary or Number automatically changed nothing, because the form never sent them; it does now.
+- **Buttons come from the record type.** Create shipment, Receive stock, Fill with this Location's products and the new Take the lines button are declared on their record types (`actions`), and what an action says after it ran now stays on screen.
+- **Over the API:** `POST /api/records/<shipment id>/lines-from-invoice`, `GET /api/records/<id>/notices`; `PATCH /api/catalog/record-types/<name>` takes `line_groups`, `stock_posting` and `statistic_feed` on Custom Record types. Recipes: `docs/agents/stock.md`, `docs/agents/shipments.md`.
+
+## 1.0.29 — stock: the ledger, units, receipts and counts
+
+**One migration: run `npm run db:migrate`** (`0025_stock_ledger`). No new libraries. Catalog seed pack `1.0.29-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.26.
+
+The first of three stock releases (design: `docs/production/state/state_stock.md`). This one keeps stock per product per Location and brings it in; shipments taking stock out and moving stock between Locations follow in 1.0.30, bills of materials and production runs in 1.0.31.
+
+- **Stock per product per Location, kept as a ledger.** Every change to stock is a movement that is never changed or deleted; on hand is their sum. A Location keeps stock when **Holds stock** is ticked on it. On the first start, your own organization's main Location gets the tick, so a business with one place can start at once.
+- **Products say what they are for and how they are counted.** New on a product: **Sold**, **Made here**, **Used in production**, and **Stock unit** (each, g, kg, m, spool and more; the list is in Records Editor → Picklist → Units of measure). Stock is kept for products of Kind Product. Each size you stock is its own product.
+- **Units that convert.** A product's **Units** table says what else it comes in: "spool = 1,000 g". Receipts and counts can then be entered in any of them ("2 spool", "1.5 kg") and are kept in the stock unit. A unit the product does not have is refused with the units it does have. Once a product has stock, its stock unit stays.
+- **Reorder levels.** A product's **Reorder Levels** table gives a level per Location; below it the product shows as **Low**.
+- **Stock Receipts** (Production → Stock Receipts, numbered SR-0001): stock coming in at a Location, each line a product, quantity, unit and unit cost. Setting Status to **Received** puts the lines into stock. A vendor bill has a **Receive stock** button that makes a Draft receipt of its product lines not yet received, at the bill's prices.
+- **Stock Counts** (Production → Stock Counts, SC-0001): what was counted at a Location. **Fill with this Location's products** lists what VBA has there with **On hand**; enter **Counted** and set Status to **Done**, and each difference is written as a correction. The first count at a Location is how you enter its opening stock (with a cost per stock unit for products that have none yet).
+- **Value at average cost.** Each receipt blends its cost into the product's average; stock going out takes the average. On hand × average cost is the stock value.
+- **Posted means posted.** A Received receipt or a Done count cannot have its lines or Location changed, and cannot be deleted. Set its Status back first: that writes the opposite movements, and you can change it and set it again. A copy (Clone) starts as a Draft. A product with stock movements, or a Location with stock on hand, is not deleted.
+- **See it.** A product shows its **Stock**: on hand, average cost and value, each Location with its reorder level and flag, and its movements with the documents that made them. Production → **Stock** lists every product at every Location, filters by Location, **Below zero** or **Low**, and exports CSV.
+- **Several tables of lines on one record.** A product now has its variants, its Units and its Reorder Levels as three separate tables. Any Header-and-lines type can have more tables of lines (the record type's `line_groups`, a field's **Line group**); a save through the API sends each line with its `line_group`.
+- **Over the API:** `GET /api/stock`, `GET /api/stock/movements`, `GET /api/stock/products/<id>`, `POST /api/records/<bill id>/receipt`, `POST /api/records/<count id>/fill-products`. Recipe: `docs/agents/stock.md`.
 
 ## 1.0.28 — the print template maker; Required fields on every save
 

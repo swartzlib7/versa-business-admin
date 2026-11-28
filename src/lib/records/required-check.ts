@@ -45,8 +45,10 @@ export function fillRequiredDefaults(object: string, values: Record<string, stri
 export function requiredProblem(args: {
   object: string;
   data: Record<string, string>;
-  lines?: Array<{ id?: string; data: Record<string, string> }>;
+  lines?: Array<{ id?: string; line_group?: string; data: Record<string, string> }>;
   current?: { data?: Values | null; lines?: Array<{ id: string; data?: Values | null }> } | null;
+  /** 1.0.29: the lines fields of a line's own group (types with several tables of lines). */
+  lineFields?: (line: { id?: string; line_group?: string; data: Record<string, string> }) => Set<string>;
 }): string | null {
   const fields = requiredFields(args.object);
   if (!fields.length) return null;
@@ -63,7 +65,11 @@ export function requiredProblem(args: {
     const before = new Map((args.current?.lines ?? []).map((l) => [l.id, l.data ?? {}]));
     args.lines.forEach((line, i) => {
       const old = line.id ? before.get(line.id) : undefined;
-      const empty = lineFields.filter((f) => missing(f, line.data, old)).map((f) => f.label);
+      const own = args.lineFields?.(line);
+      const empty = lineFields
+        .filter((f) => !own || own.has(f.api_name))
+        .filter((f) => missing(f, line.data, old))
+        .map((f) => f.label);
       if (empty.length) lineProblems.push(`line ${i + 1}: ${empty.join(", ")}`);
     });
   }

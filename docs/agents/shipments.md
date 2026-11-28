@@ -1,4 +1,4 @@
-# Shipments: invoice → shipment → delivered (1.0.26)
+# Shipments: invoice → shipment → delivered (1.0.26, stock 1.0.30)
 
 A shipment is a `production_shipment` record (parent `faculty` / `production`), header and lines. Read its fields with `GET /api/catalog/record-types/production_shipment`.
 
@@ -8,7 +8,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 | `status` | `draft` (the default) · `packed` · `shipped` · `delivered` |
 | `customer_org_id` | The customer organization |
 | `ship_to_location_id` | A Location whose `organization_id` is the Customer; anything else answers `400 LOOKUP_NOT_OFFERED` |
-| `ship_from_location_id` | Your own Location |
+| `ship_from_location_id` | The Location it leaves from. From 1.0.30 the stock goes out of it, so it must hold stock (`holds_stock`) when the shipment has stocked products |
 | `source_invoice_id` | The invoice (`treasury_transaction` with `document_kind = invoice`) |
 | `project_id`, `ship_date`, `delivered_date`, `carrier`, `tracking_number`, `box_count`, `received_by`, `packing_notes`, `notes`, `documents` | As named. `documents` is Documents & Photos ([attachments.md](attachments.md)) |
 | `units_shipped` | Summary of the lines' `line_qty_shipped`. Don't send it |
@@ -31,3 +31,29 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 Shipped before counts every earlier shipment of the invoice, whatever its status, so a Draft already holds its quantities. Delete a shipment that will not go, rather than leaving it in Draft.
 
 **Units Shipped statistic:** create or update the statistic with `source_record_type: "production_shipment"` and leave `source_date_field` and `source_value_field` empty: the save fills the ready feed (`lines`, `ship_date`, `line_qty_shipped`, only `status` = `shipped, delivered`). See [statistics.md](statistics.md).
+
+## Shipping takes stock out (1.0.30)
+
+`status` `shipped` or `delivered` takes each line's `line_qty_shipped` of a stocked product (`product_kind` `product` or empty) out of `ship_from_location_id`, at the product's average cost, in the product's stock unit. Stock detail: [stock.md](stock.md).
+
+- Lines with a service, with no product, or with no quantity move nothing. A shipment with no stocked line needs no stock Location.
+- `400 NO_STOCK_LOCATION`: it has stocked lines and Ship from is empty or doesn't hold stock. Stock may go below zero: shipping is never refused for lack of stock.
+- Back to `draft` or `packed` returns the stock (reversal movements). Shipped ↔ Delivered posts nothing more.
+- While it has stock out, a line's `line_product_id` and `line_qty_shipped` can't change and lines can't be added or removed (`400 STOCK_POSTED`), and the shipment can't be deleted (`409 STOCK_POSTED`). Set `status` back to `draft` first. Box, description, tracking and dates still save.
+- The invoice line a shipment line fills (`line_source_line_id`) gets `line_unit_cost` = the cost it went out at, when that field is empty. A cost already there is never changed, and reversing the shipment doesn't clear it.
+- Shipments Shipped or Delivered before the upgrade to 1.0.30 never post; `GET /api/records/<id>/notices` answers `SHIPPED_BEFORE_STOCK` for them.
+
+## Invoice what you ship; Information only lines (1.0.30)
+
+Put on the invoice what the customer receives. An assembled product is one invoice line of that product; its parts are used up by production, not by the shipment. To list the parts on the invoice anyway, add them as lines at price 0 with `line_info_only: "true"`: they print, and Create shipment never ships them.
+
+## Correcting an invoice that has shipments (1.0.30)
+
+`PATCH` of an invoice that drops a line a Shipped or Delivered shipment was made from answers `400 LINE_ON_SHIPMENT` naming the shipment (invoices with an External ID are not checked). Do this:
+
+1. `PATCH` the shipment with `status: "draft"` (returns its stock).
+2. `PATCH` the invoice with the corrected lines.
+3. `POST /api/records/<shipment id>/lines-from-invoice`: its lines are replaced with what the invoice still owes (other shipments of the invoice counted). `409 SHIPMENT_SHIPPED` when it is not a Draft or Packed; `400 NO_INVOICE`; `409 NOTHING_TO_SHIP`.
+4. `PATCH` the lines (`line_qty_shipped`, `line_box`), then `status: "shipped"`.
+
+`GET /api/records/<shipment id>/notices` tells you when a shipment no longer matches its invoice: `[{ code: "INVOICE_CHANGED", level: "warning", message, steps: [...] }]`. An empty list means it matches. Check it before shipping a shipment made earlier.

@@ -345,6 +345,60 @@ export const recordNumberCounter = pgTable(
   ],
 );
 
+// 1.0.29 (migration 0025, state_stock.md §4): the stock ledger. Movements are never changed or
+// deleted; stock_level and stock_cost are kept with them in one transaction (src/lib/stock/ledger.ts).
+export const stockMovement = pgTable(
+  'stock_movement',
+  {
+    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+    productId: text('product_id').notNull(),
+    locationId: text('location_id').notNull(),
+    qty: numeric('qty', { precision: 20, scale: 6 }).notNull(),
+    unitCost: numeric('unit_cost', { precision: 20, scale: 8 }).notNull().default('0'),
+    value: numeric('value', { precision: 20, scale: 6 }).notNull().default('0'),
+    costUnknown: boolean('cost_unknown').notNull().default(false),
+    kind: text('kind').notNull(),
+    sourceRecordId: text('source_record_id'),
+    sourceType: text('source_type'),
+    sourceLineId: text('source_line_id'),
+    reversesId: text('reverses_id'),
+    postedAt: timestamp('posted_at', { withTimezone: true }).notNull().defaultNow(),
+    postedBy: text('posted_by'),
+  },
+  (table) => [
+    index('stock_movement_product_idx').on(table.productId, table.postedAt),
+    index('stock_movement_source_idx').on(table.sourceRecordId),
+    index('stock_movement_reverses_idx').on(table.reversesId),
+  ],
+);
+
+export const stockLevel = pgTable(
+  'stock_level',
+  {
+    productId: text('product_id').notNull(),
+    locationId: text('location_id').notNull(),
+    qty: numeric('qty', { precision: 20, scale: 6 }).notNull().default('0'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ name: 'stock_level_pk', columns: [table.productId, table.locationId] })],
+);
+
+export const stockCost = pgTable('stock_cost', {
+  productId: text('product_id').primaryKey(),
+  qty: numeric('qty', { precision: 20, scale: 6 }).notNull().default('0'),
+  avgCost: numeric('avg_cost', { precision: 20, scale: 8 }).notNull().default('0'),
+  hasCost: boolean('has_cost').notNull().default(false),
+  checkCost: boolean('check_cost').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// 1.0.30: records the stock ledger never posts (shipments shipped before stock was kept).
+export const stockPostingSkip = pgTable('stock_posting_skip', {
+  recordId: text('record_id').primaryKey(),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Record line - lines under a record (structural, always cascade). #245 E1
 // design note (C3 vendor integrations): the parent may alternatively be an
 // organization - exactly one of record_id / organization_id is set. line_group

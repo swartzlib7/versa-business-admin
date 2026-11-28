@@ -193,7 +193,7 @@ class Pages {
   }
 
   organization(block: OrganizationBlock, x: number, y: number, width: number, draw: boolean) {
-    const org = this.ctx.organization(block.source, block.location);
+    const org = this.ctx.organization(block.source, block.location, block.or_own === true);
     if (!org) return 0;
     const show = new Set(block.show ?? ["logo", "name", "address", "phone", "email"]);
     const align = block.align ?? "left";

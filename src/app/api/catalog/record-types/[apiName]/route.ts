@@ -7,6 +7,8 @@ import {
   deleteRecordType,
   type RecordStructure,
 } from '@/lib/fixtures/record-types';
+import { cleanTypeProperties } from '@/lib/catalog/type-properties';
+import { adapter } from '@/lib/data/adapter';
 import {
   listAllFieldDefinitions,
   getObjectSchema,
@@ -81,7 +83,19 @@ export async function PATCH(
     );
   }
 
+  // 1.0.30: lines tables, stock posting and the statistics feed of a Custom Record type.
+  const current = getRecordType(apiName);
+  let properties = {};
+  if (current) {
+    const cleaned = cleanTypeProperties(current, listAllFieldDefinitions(current.object_api_name), body);
+    if (!cleaned.ok) {
+      return NextResponse.json({ error: { code: cleaned.code, message: cleaned.message } }, { status: 400 });
+    }
+    properties = cleaned.value;
+  }
+
   const result = updateRecordType(apiName, {
+    ...properties,
     label: body.label != null ? String(body.label) : undefined,
     description: body.description != null ? String(body.description) : undefined,
     structure: body.structure as RecordStructure | undefined,
@@ -140,6 +154,24 @@ export async function DELETE(
       );
     }
     return NextResponse.json({ data: result.type, meta: { retired: true } });
+  }
+
+  // 1.0.30: a Custom Record type can hold records in the database now; deleting the type would
+  // leave them there, hidden (and a new type of the same name would show them again). Refuse.
+  const doomed = getRecordType(apiName);
+  if (doomed && !doomed.is_system && adapter.listRecords) {
+    const held = await adapter.listRecords({ type_api_name: doomed.api_name });
+    if (held.length) {
+      return NextResponse.json(
+        {
+          error: {
+            code: 'TYPE_HAS_RECORDS',
+            message: `${doomed.label} has ${held.length} record${held.length === 1 ? '' : 's'}. Delete them first, or retire the type (it is hidden and keeps its records).`,
+          },
+        },
+        { status: 409 },
+      );
+    }
   }
 
   const result = deleteRecordType(apiName);

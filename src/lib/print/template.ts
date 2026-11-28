@@ -18,6 +18,8 @@ export type OrganizationBlock = {
   source: string;
   /** A lookup field holding a Location; "primary" = the organization's Primary address. */
   location?: string;
+  /** 1.0.30: when `source` is a field and the record has no value there, print the Primary Org. */
+  or_own?: boolean;
   title?: string;
   show?: Array<"logo" | "name" | "address" | "phone" | "email">;
   align?: Align;

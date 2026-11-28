@@ -21,7 +21,7 @@ Host install/orient: Versa AGi skill **`business_admin`** (`coa_only`). Host API
 | Forms, listings, Spatial Twin, stale UI | `docs/ops/WORKING_WITH_VBA.md` |
 | Staff how-to | `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` |
 | HTTP API catalog | `GET /api` (open) and Settings → API |
-| Doing work over the API (records, lines, job costing, shipments, printing, attachments, statistics) | `docs/agents/README.md` |
+| Doing work over the API (records, lines, job costing, shipments, stock, printing, attachments, statistics) | `docs/agents/README.md` |
 | Integrations between installs, access tokens (1.0.20) | `docs/agents/integrations.md` |
 | Designing a change or a new capability (a brief, a spec) | `docs/agents/extending.md` — the state docs in `docs/production/state/` are senior to any brief |
 

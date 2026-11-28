@@ -9,6 +9,7 @@ import { adapter } from "@/lib/data/adapter";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { createInstance, getInstance, updateInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
+import { getRecordType } from "@/lib/fixtures/record-types";
 import { afterRecordWrite, isIntegrated, objectFor, prepareRecordWrite, type WriteLine } from "@/lib/records/pipeline";
 
 export type ActionResult =
@@ -101,6 +102,14 @@ export async function cloneRecord(id: string, userId: string | null): Promise<Ac
     data.status = "draft";
     status = "draft";
   }
+  // 1.0.29: a copy of a record that moves stock (a receipt, a count) starts unposted.
+  const posting = getRecordType(foldRecordTypeApiName(source.type_api_name))?.stock_posting;
+  if (posting) {
+    const statusField = listFieldDefinitions(objectFor(source.type_api_name)).find((f) => f.api_name === posting.status_field);
+    const start = statusField?.default_value ?? "";
+    data[posting.status_field] = start;
+    if (posting.status_field === "status") status = start;
+  }
   const name = `Copy of ${source.name || "record"}`;
   data.name = name;
   return createThroughPipeline(source, name, status, data, lines, userId);
@@ -167,4 +176,37 @@ export async function createShipmentFromInvoice(id: string, userId: string | nul
   if (!built.ok) return built;
   const target = { type_api_name: SHIPMENT_TYPE, parent_kind: "faculty", parent_api_name: "production", org_id: source.org_id };
   return createThroughPipeline(target, built.name, "draft", built.data, built.lines, userId, true);
+}
+
+/** Vendor bill -> Stock Receipt (1.0.29, state_stock.md §6.1): a Draft receipt of what the bill still has to receive. */
+export async function receiveStockFromBill(id: string, userId: string | null): Promise<ActionResult> {
+  const source = await getRecord(id);
+  if (!source) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
+  const { RECEIPT_TYPE, buildReceiptFromBill } = await import("@/lib/stock/actions");
+  const built = await buildReceiptFromBill(source);
+  if (!built.ok) return built;
+  const target = { type_api_name: RECEIPT_TYPE, parent_kind: "faculty", parent_api_name: "production", org_id: source.org_id };
+  return createThroughPipeline(target, built.name, "draft", built.data, built.lines, userId, true);
+}
+
+/**
+ * 1.0.30 (state_shipments.md §8): a shipment not yet shipped takes its lines from its invoice again,
+ * after the invoice was corrected. Saved through the pipeline like any other change.
+ */
+export async function shipmentLinesFromInvoice(id: string, userId: string | null): Promise<ActionResult> {
+  const current = await getRecord(id);
+  if (!current || !adapter.updateRecord) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
+  const { retakeLinesFromInvoice } = await import("@/lib/records/shipments");
+  const built = await retakeLinesFromInvoice(current);
+  if (!built.ok) return built;
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries(current.data ?? {})) data[k] = v === null || v === undefined ? "" : String(v);
+  if (userId) data.last_modified_by = userId;
+  data.updated_at = new Date().toISOString();
+  const prepared = await prepareRecordWrite({ typeApiName: current.type_api_name, data, lines: built.lines, current });
+  if (!prepared.ok) return { ok: false, status: 400, code: prepared.code, message: prepared.message };
+  const result = await adapter.updateRecord(id, { data: prepared.data, lines: prepared.lines ?? built.lines });
+  if (!result.ok) return { ok: false, status: 400, code: result.code, message: result.message };
+  await afterRecordWrite(result.instance, current);
+  return { ok: true, instance: result.instance };
 }

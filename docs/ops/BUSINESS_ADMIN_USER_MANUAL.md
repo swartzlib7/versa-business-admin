@@ -2,7 +2,7 @@
 
 **Product:** Versa - Business Admin (VBA)  
 **Audience:** Staff who **use** VBA after it is installed — Administrators and members working in Records, Organization, Environment, Statistics, Settings, and the public site.  
-**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, and §9 Jobs, estimates, invoices and bills are written. Sections 1–3, 5 and 6 stay planned.  
+**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, §9 Jobs, estimates, invoices and bills, §10 Integrations, §11 Printing and §12 Stock are written. Sections 1–3, 5 and 6 stay planned.  
 **Ops (install / configure / maintain / enhance):** [`BUSINESS_ADMIN_OPS_MANUAL.md`](BUSINESS_ADMIN_OPS_MANUAL.md)  
 **Implement / enhance (forms, listings, twin, deploy):** [`WORKING_WITH_VBA.md`](WORKING_WITH_VBA.md)
 
@@ -310,7 +310,7 @@ Organization → Production → **Shipments** records what left in boxes for a c
 - **Customer** from the invoice, **Ship to** its Primary address, **Ship from** your own address, and the invoice's **Project**
 - a **Shipment number** (SH-0001, SH-0002 …), given by VBA and never typed or changed
 
-Lines without a product (freight, labour) are left out; if no line has a product, every line with a quantity is shipped.
+Lines without a product (freight, labour) are left out; if no line has a product, every line with a quantity is shipped. A line ticked **Information only (not shipped)** is never shipped (see below).
 
 **Shipping in parts:** lower **Shipped** on the lines that don't fit, and put each line's **Box** number. Backordered shows what is left. The next **Create shipment** on the invoice offers only that. When every line is on a shipment, VBA says there is nothing left to ship. Shipped before counts the invoice's earlier shipments, whatever their status, and is worked out again each time a shipment is saved.
 
@@ -319,6 +319,25 @@ Lines without a product (freight, labour) are left out; if no line has a product
 **Packing slip:** on the shipment, **Print ▾** → Packing Slip → Open PDF, or Save PDF to Documents & Photos to keep the copy that went in the box (§11).
 
 A shipment can also be made by hand (**New Record**). The invoice lists its shipments under **Linked from**, and a Units Shipped statistic can follow them (§4, Fed from records).
+
+**Shipping takes stock out (1.0.30):** setting a shipment to **Shipped** takes its stocked products out of the **Ship from** Location (§12, Stock going out).
+
+### Invoice what you ship
+
+Put on the invoice what the customer receives: parts sold as parts are lines of parts; an assembled product is one line of that product, and its parts are used up by the production that made it, not by the shipment. Then Create shipment, the packing slip, Units Shipped and stock all count the same thing.
+
+**To show the parts of an assembled product on its invoice,** add a line per part with its quantity at a price of 0 and tick **Information only (not shipped)** on it. The line prints on the invoice; it never goes onto a shipment and never takes stock out. The line of the assembled product carries the price and ships.
+
+### Correcting an invoice after it has shipped
+
+When an invoice turns out to list the wrong things (parts where the assembled product shipped, say), correct the invoice and let the shipment follow it:
+
+1. **Set the shipment's Status back to Draft.** That puts its stock back.
+2. **Correct the invoice:** replace the wrong lines with the right ones (for an assembled product, one line at the sum of the part prices, so the total stays the same). If the invoice came from another system (it has an External ID), correct it there and let it come across.
+3. **On the shipment, click Take the lines from the invoice again.** Its lines are replaced with what the invoice now owes. Check **Shipped** and the **Box** on each line.
+4. **Set the shipment to Shipped again.**
+
+VBA guides you: removing an invoice line that a Shipped or Delivered shipment was made from is refused, with these steps in the message; and a shipment whose lines no longer match its invoice shows a notice at the top with the steps. If the customer already has the invoice, send the corrected one under the same number.
 
 ### Formulas and calculated defaults
 
@@ -413,7 +432,7 @@ The Print button only shows on record types that have a template.
 | Quote | Transactions | Document kind Quote |
 | Packing Slip | Shipments | Every shipment |
 
-Each has your organization's name, address and logo at the top of page 1, the customer's address, the lines and totals, and Page n of N at the bottom. When the lines run past one page they carry on, with the column headings repeated and "(continued)" at the top. The packing slip ends with a **Received by** signature line on its last page.
+Each has the name, address and logo of the organization that issued it at the top of page 1 (1.0.30: the transaction's **Issuer**, or your Primary Org when it has none; on a packing slip, the organization the **Ship from** Location belongs to), the customer's address, the lines and totals, and Page n of N at the bottom. When the lines run past one page they carry on, with the column headings repeated and "(continued)" at the top. The packing slip ends with a **Received by** signature line on its last page.
 
 Your logo prints when it was uploaded to VBA as PNG or JPEG.
 
@@ -458,3 +477,73 @@ Templates are also records in **Custom Records → Print Templates**. Each one h
 | **Status** | Archived stops offering it |
 
 If you edit a ready-made template, later releases leave your version alone. To stop using one, archive it; deleting a ready-made template brings it back at the next restart.
+
+## 12. Stock (1.0.29, 1.0.30)
+
+VBA keeps how much of each product you have at each of your Locations, and what it is worth. Every change is written down as a **movement** that is never changed afterwards: stock received, counted, moved, shipped. What is on hand is the sum of the movements, so every figure can be traced to the receipt or count that made it.
+
+Stock comes **in** with receipts, is **corrected** with counts, goes **out** with shipments and **moves** between Locations (1.0.30). Bills of materials and production runs come in 1.0.31.
+
+### Set up
+
+1. **Locations:** Environment → Locations. Tick **Holds stock** on each place you keep stock (a workshop, a warehouse, a shop). Your own main Location is ticked for you on the first start. A Location with stock on hand keeps the tick.
+2. **Products:** Organization → Production → Products. Stock is kept for products of **Kind** Product. On each one:
+   - **Sold** (on invoices), **Made here**, **Used in production** (a material or part). Filament is Used in production; a boot is Sold and Made here.
+   - **Stock unit:** what you count it in (each, g, kg, m, spool …). Once the product has stock, its stock unit stays.
+   - **Units:** what else it comes in, and what that equals in the stock unit. Filament counted in g: `spool` = 1000, `kg` = 1000. You can then enter "2 spool" and VBA keeps 2,000 g.
+   - **Reorder Levels:** for a Location, the level below which the product shows as **Low**. Nothing is ordered automatically.
+   - Each size you stock is its own product (its own SKU, stock and cost).
+3. **More units:** Records Editor → Picklist → **Units of measure**.
+
+### Opening stock: count it
+
+Production → **Stock Counts** → **New Record**: a name and the **Location**. Save, then **Fill with this Location's products** lists every product with stock or a reorder level there, with **On hand**. Add lines for anything else. Enter **Counted** (in any of the product's units) and, for a product with no cost yet, **Cost per stock unit (new stock)**. Set **Status** to **Done**: each difference from On hand is written as a correction.
+
+Count again whenever you check the shelves; the count fixes the figures and shows the difference.
+
+### Stock coming in: receipts
+
+Production → **Stock Receipts**: the **Location**, the **Vendor**, the **Vendor bill**, and a line per product with **Quantity**, **Unit** (empty = the stock unit), and **Unit cost** (per that unit). Set **Status** to **Received** to put it into stock.
+
+**From a vendor bill:** open the bill (Treasury → Transactions, Document kind Bill) and click **Receive stock**. VBA makes a Draft receipt of the bill's product lines not yet received, at the bill's prices, at your stock Location. Check it, then set it to Received. Receive part now and the rest later: the next **Receive stock** offers only what is left.
+
+### Stock going out: shipments (1.0.30)
+
+Setting a shipment's **Status** to **Shipped** (or Delivered) takes each line's **Shipped** quantity of a stocked product out of its **Ship from** Location, at the product's average cost. Shipped quantities are in the product's stock unit.
+
+- **Ship from must hold stock** when the shipment has stocked products; otherwise the save is refused. Lines with a service, or with no product, move nothing, and a shipment of only those needs no stock Location.
+- **Stock may go below zero.** Shipping is never blocked; the product shows **Below zero** until the missing receipt or a count is entered.
+- **The invoice gets its cost:** each invoice line the shipment fills that has no **Unit cost** gets the average cost, so the invoice's Cost total and Margin calculate. A Unit cost you typed is never changed.
+- **To change what shipped,** set Status back to Draft (the stock comes back), change the lines, and set Shipped again. While it has taken stock out, a shipment's products and quantities stay; boxes, tracking and dates can still change.
+- **Shipments shipped before version 1.0.30** left before stock was kept: they take nothing out, and say so when opened.
+
+### Moving stock between Locations (1.0.30)
+
+Production → **Stock Moves** → **New Record**: **From** and **To** (both hold stock), and a line per product with **Quantity** and **Unit**. Set **Status** to **Moved**: the lines leave From and arrive at To at the same cost, so the product's value does not change. Back to Draft undoes it.
+
+### Posted is posted
+
+A Received receipt, a Done count or a Moved move has moved stock: its lines and Locations can't change, and it can't be deleted. To correct it, set its **Status** back (Draft or Counting). That writes the opposite movements; change it and set it again. A **Clone** starts as a Draft.
+
+### Cost
+
+VBA values stock at **average cost**. A receipt at a new price blends into the average: 2,000 g at $0.025 and 1,000 g at $0.027 make 3,000 g at $0.02567. Stock going out takes the average. Value = on hand × average cost.
+
+### See it
+
+- **A product** shows **Stock**: on hand, average cost and value; each Location with its reorder level and flag; and the movements with the receipt, count, move or shipment that made each one.
+- Production → **Stock** lists every product at every Location: On hand, Unit, Reorder level, Average cost, Value. Filter by Location, **Below zero** or **Low**, and by Sold, Made here or Used in production. **Export CSV** saves the list.
+
+Flags: **Low** (under the reorder level), **Below zero** (more went out than VBA saw come in: enter the missing receipt, or count), **No cost yet** (stock with no cost entered), **Check cost** (a reversal left the average unclear: count the product with a cost).
+
+### Your own record types (1.0.30)
+
+An admin can give a **Custom Record type** (Header and lines) the same abilities in **Records Editor**, on the record type:
+
+- **More tables of lines:** add a table with a label and a key. Then, on a lines field (Fields → the field), choose its **Lines table**.
+- **Records of this type move stock:** choose how (in, out, move, count), the Status field and the value that moves stock, the Location, and the Product and Quantity fields on the lines.
+- **Ready feed for statistics:** a statistic that names this type with Date and Value left empty takes it.
+- On a Picklist field of units: **This is the unit of a quantity** ties it to a Product field and a Quantity field, so it offers that product's units and VBA keeps the quantity in the stock unit.
+
+Built-in types (Shipments, Stock Receipts …) show what VBA set for them; those are not changed here.
+

@@ -114,6 +114,9 @@ export async function POST(request: Request) {
     lookup_filter: body.lookup_filter,
     // 1.0.26: Number automatically (text fields).
     auto_number: body.auto_number,
+    // 1.0.29: lines group of a lines field; a Unit field tied to a product and a quantity.
+    line_group: body.line_group,
+    unit_of: body.unit_of,
   });
 
   if (!result.ok) {

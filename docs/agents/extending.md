@@ -23,6 +23,7 @@ VBA's design documents ship in this repo, so they are on disk next to the code. 
 ## 2. Use what exists before adding
 
 - **When it ships, update [capabilities.md](capabilities.md)** in the same change, like the release notes: the type, field behaviour, route or action, its version and links. Move a "Not built yet" line out when it is built.
+- **Track what you leave out.** Anything a release leaves out, builds differently from its design, or finds missing gets a row in `docs/production/state/state_open_items.md` in the same change; mark it done when it ships.
 
 - **Record types first.** Look for a record type that already fits (`GET /api/catalog/record-types`, or `src/lib/fixtures/record-types.ts` and `catalog.ts`). Many exist with no engine yet. Example: Collaboration → Vendor already has Credentials, Integrations and Exchange.
 - **A new table is the last resort.** New fields and value sets ship as catalog seed: the feature is built generically and the specific fields come pre-configured.

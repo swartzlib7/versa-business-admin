@@ -78,7 +78,7 @@ async function scheduleIntegrationTaken(integrationId: string, exceptId?: string
     return String(header.integration_id ?? '') === integrationId && row.id !== exceptId;
   });
 }
-import { recordTypes } from '@/lib/fixtures/record-types';
+import { listRecordTypes } from '@/lib/fixtures/record-types';
 import { listFieldDefinitions } from '@/lib/fixtures/catalog';
 import type {
   CreateInstanceInput,
@@ -184,8 +184,10 @@ export async function ensureRecordTypesFromRegistry(): Promise<void> {
   const byApiName = new Map(existing.map((r) => [r.apiName, r]));
   const byId = new Map(existing.map((r) => [r.id, r]));
 
-  for (const t of recordTypes) {
-    if (!t.active) continue;
+  // 1.0.30: the live registry (seed and the install's own types), not the seed alone. Before, a
+  // Custom Record type made in Records Editor never got its row here, so its records were refused
+  // ("is not registered").
+  for (const t of listRecordTypes()) {
     const cur = byApiName.get(t.api_name) ?? byId.get(t.id);
     if (!cur) {
       await db

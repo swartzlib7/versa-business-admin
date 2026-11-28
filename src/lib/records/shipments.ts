@@ -10,6 +10,11 @@
  *
  * "Earlier" means created before this one; every status counts, so a Draft shipment already
  * holds its quantities and a second shipment never offers them again.
+ *
+ * 1.0.30: an invoice line ticked Information only is never shipped. An invoice line that a Shipped
+ * or Delivered shipment was made from can't be removed (LINE_ON_SHIPMENT); a shipment whose lines
+ * no longer match its invoice says so (shipmentNotices) and can take the lines again
+ * (retakeLinesFromInvoice) while it is not shipped.
  */
 import { adapter } from "@/lib/data/adapter";
 import { listInstances, getInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
@@ -99,21 +104,30 @@ function skuOf(product: RecordInstance | null): string {
   return [text(variants[0].data?.variant_name), text(variants[0].data?.sku)].filter(Boolean).join(" · ");
 }
 
+const truthy = (v: unknown) => /^(true|1|yes)$/i.test(text(v));
+const SHIPPED = new Set(["shipped", "delivered"]);
+const isInvoice = (r: RecordInstance) =>
+  foldRecordTypeApiName(r.type_api_name) === "treasury_transaction" && text(r.data?.document_kind) === "invoice";
+
 /**
- * A new shipment for what an invoice still owes. The invoice's lines with a Product are shipped
- * (if none has a Product, every line with a quantity); lines already fully shipped are left out.
+ * The invoice lines that ship: those with a Product (if none has one, every line), with a
+ * quantity, and not ticked Information only (1.0.30).
  */
-export async function buildShipmentFromInvoice(invoice: RecordInstance): Promise<Built> {
-  if (foldRecordTypeApiName(invoice.type_api_name) !== "treasury_transaction" || text(invoice.data?.document_kind) !== "invoice") {
-    return { ok: false, status: 400, code: "NOT_AN_INVOICE", message: "Only an invoice (a Transaction with Document kind Invoice) can be shipped." };
-  }
-  const invoiceLines = invoice.lines ?? [];
-  const withProduct = invoiceLines.filter((line) => text(line.data?.line_product_id));
-  const candidates = (withProduct.length ? withProduct : invoiceLines).filter((line) => num(line.data?.line_quantity) > 0);
+export function shippableInvoiceLines(invoice: RecordInstance): NonNullable<RecordInstance["lines"]> {
+  const lines = (invoice.lines ?? []).filter((line) => !truthy(line.data?.line_info_only));
+  const withProduct = lines.filter((line) => text(line.data?.line_product_id));
+  return (withProduct.length ? withProduct : lines).filter((line) => num(line.data?.line_quantity) > 0);
+}
+
+type OwedLines = { ok: true; lines: WriteLine[] } | { ok: false; status: number; code: string; message: string };
+
+/** Shipment lines for what the invoice still owes, not counting shipment `exceptId`. */
+async function owedLines(invoice: RecordInstance, exceptId?: string): Promise<OwedLines> {
+  const candidates = shippableInvoiceLines(invoice);
   if (!candidates.length) {
     return { ok: false, status: 409, code: "NOTHING_TO_SHIP", message: "This invoice has no lines with a quantity to ship." };
   }
-  const earlier = await shippedBefore(invoice.id);
+  const earlier = await shippedBefore(invoice.id, { exceptId });
   const products = new Map<string, RecordInstance | null>();
   const lines: WriteLine[] = [];
   for (const line of candidates) {
@@ -139,6 +153,20 @@ export async function buildShipmentFromInvoice(invoice: RecordInstance): Promise
   if (!lines.length) {
     return { ok: false, status: 409, code: "NOTHING_TO_SHIP", message: "Every line of this invoice is already on a shipment. Nothing is left to ship." };
   }
+  return { ok: true, lines };
+}
+
+/**
+ * A new shipment for what an invoice still owes. The invoice's lines with a Product are shipped
+ * (if none has a Product, every line with a quantity); lines already fully shipped are left out.
+ */
+export async function buildShipmentFromInvoice(invoice: RecordInstance): Promise<Built> {
+  if (!isInvoice(invoice)) {
+    return { ok: false, status: 400, code: "NOT_AN_INVOICE", message: "Only an invoice (a Transaction with Document kind Invoice) can be shipped." };
+  }
+  const owed = await owedLines(invoice);
+  if (!owed.ok) return owed;
+  const lines = owed.lines;
   const customer = text(invoice.data?.counterparty_organization_id);
   let issuer = text(invoice.data?.issuer_organization_id);
   if (!issuer && adapter.listOrganizations) issuer = primaryOrganization(await adapter.listOrganizations())?.id ?? "";
@@ -156,4 +184,102 @@ export async function buildShipmentFromInvoice(invoice: RecordInstance): Promise
   if (project) data.project_id = project;
   for (const [k, v] of Object.entries(data)) if (!v) delete data[k];
   return { ok: true, name, data, lines };
+}
+
+// ── 1.0.30: correcting an invoice that has shipments ────────────────────────
+
+const numberOf = (shipment: RecordInstance) => text(shipment.data?.shipment_number) || shipment.name || "a shipment";
+
+/**
+ * LINE_ON_SHIPMENT: an invoice line that a Shipped or Delivered shipment was made from can't be
+ * removed (the shipment would point at nothing). Lines on a Draft or Packed shipment may go: that
+ * shipment then shows a notice and takes its lines again.
+ */
+export async function removedLineOnShipment(
+  invoice: RecordInstance,
+  sentLines: WriteLine[],
+): Promise<{ code: string; message: string } | null> {
+  if (!isInvoice(invoice)) return null;
+  const kept = new Set(sentLines.map((line) => text(line.id)).filter(Boolean));
+  const removed = new Map((invoice.lines ?? []).filter((line) => !kept.has(line.id)).map((line) => [line.id, line]));
+  if (!removed.size) return null;
+  const hits: string[] = [];
+  for (const shipment of await listRecords(SHIPMENT_TYPE)) {
+    if (text(shipment.data?.source_invoice_id) !== invoice.id) continue;
+    if (!SHIPPED.has(text(shipment.data?.status) || text(shipment.status))) continue;
+    if ((shipment.lines ?? []).some((line) => removed.has(text(line.data?.line_source_line_id)))) hits.push(numberOf(shipment));
+  }
+  if (!hits.length) return null;
+  const list = [...new Set(hits)].join(", ");
+  return {
+    code: "LINE_ON_SHIPMENT",
+    message:
+      `A line you removed was shipped on ${list}. To correct this invoice: 1) set ${hits.length === 1 ? "that shipment" : "those shipments"} back to Draft ` +
+      `(that returns the stock); 2) change the invoice; 3) on the shipment, click "Take the lines from the invoice again" and check Shipped; ` +
+      `4) set it to Shipped again. Nothing was saved.`,
+  };
+}
+
+export type RecordNotice = { code: string; level: "warning" | "info"; message: string; steps?: string[] };
+
+/** What staff should know about an open shipment: does it still match its invoice? */
+export async function shipmentNotices(shipment: RecordInstance): Promise<RecordNotice[]> {
+  const invoiceId = text(shipment.data?.source_invoice_id);
+  if (!invoiceId) return [];
+  const fromInvoice = (shipment.lines ?? []).filter((line) => text(line.data?.line_source_line_id));
+  if (!fromInvoice.length) return [];
+  const invoice = await getRecord(invoiceId);
+  const shipped = SHIPPED.has(text(shipment.data?.status) || text(shipment.status));
+  const steps = shipped
+    ? [
+        "Set this shipment's Status back to Draft (that returns its stock).",
+        'Click "Take the lines from the invoice again".',
+        "Check Shipped and the boxes on each line.",
+        "Set Status to Shipped again.",
+      ]
+    : ['Click "Take the lines from the invoice again".', "Check Shipped and the boxes on each line."];
+  if (!invoice) {
+    return [{ code: "INVOICE_GONE", level: "warning", message: "The invoice this shipment was made from no longer exists. Its lines stay as they are; Shipped before is no longer worked out." }];
+  }
+  const byId = new Map((invoice.lines ?? []).map((line) => [line.id, line]));
+  const ships = new Set(shippableInvoiceLines(invoice).map((line) => line.id));
+  let gone = 0;
+  let changed = 0;
+  for (const line of fromInvoice) {
+    const source = byId.get(text(line.data?.line_source_line_id));
+    if (!source || !ships.has(source.id)) gone++;
+    else if (text(source.data?.line_product_id) !== text(line.data?.line_product_id) || num(source.data?.line_quantity) !== num(line.data?.line_qty_ordered)) changed++;
+  }
+  if (!gone && !changed) return [];
+  const number = text(invoice.data?.document_number) || invoice.name;
+  const parts = [
+    gone ? `${gone} line${gone === 1 ? "" : "s"} no longer on the invoice (removed, or marked Information only)` : "",
+    changed ? `${changed} line${changed === 1 ? "" : "s"} with another product or quantity there` : "",
+  ].filter(Boolean);
+  return [
+    {
+      code: "INVOICE_CHANGED",
+      level: "warning",
+      message: `Invoice ${number} changed after this shipment was made: ${parts.join("; ")}.`,
+      steps,
+    },
+  ];
+}
+
+/** A shipment not yet shipped takes its lines from its invoice again (what the invoice still owes). */
+export async function retakeLinesFromInvoice(shipment: RecordInstance): Promise<OwedLines> {
+  if (foldRecordTypeApiName(shipment.type_api_name) !== SHIPMENT_TYPE) {
+    return { ok: false, status: 400, code: "NOT_A_SHIPMENT", message: "Only a shipment takes lines from an invoice." };
+  }
+  const invoiceId = text(shipment.data?.source_invoice_id);
+  if (!invoiceId) return { ok: false, status: 400, code: "NO_INVOICE", message: "This shipment has no Invoice. Choose its Invoice first." };
+  const status = text(shipment.data?.status) || text(shipment.status);
+  if (SHIPPED.has(status)) {
+    return { ok: false, status: 409, code: "SHIPMENT_SHIPPED", message: `This shipment is ${status}. Set its Status back to Draft first (that returns its stock), then take the lines again.` };
+  }
+  const invoice = await getRecord(invoiceId);
+  if (!invoice || !isInvoice(invoice)) {
+    return { ok: false, status: 409, code: "NO_INVOICE", message: "The invoice this shipment was made from no longer exists." };
+  }
+  return owedLines(invoice, shipment.id);
 }

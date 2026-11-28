@@ -149,6 +149,16 @@ export function ensureDurableCatalog(): void {
   void import("@/lib/print/pack")
     .then((mod) => mod.ensurePrintTemplates())
     .catch((err) => console.error("Print templates failed:", err));
+  // 1.0.29: the Primary Org's main Location holds stock until Locations say otherwise (stock/setup.ts).
+  if (isPostgresDataSource()) {
+    void import("@/lib/stock/setup")
+      .then(async (mod) => {
+        await mod.ensureStockLocation();
+        // 1.0.30: shipments shipped before this version never take stock out.
+        await mod.ensureShipmentsStamped().catch((err) => console.error("Stock: listing shipments shipped before 1.0.30 failed (run npm run db:migrate):", err?.message ?? err));
+      })
+      .catch((err) => console.error("Stock Location set-up failed:", err));
+  }
 }
 
 function persistHook(): void {

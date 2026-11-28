@@ -11,6 +11,7 @@ import { listFieldDefinitions, getValueSetByApiNameLive, listValueSetItemsLive, 
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { objectFor } from "@/lib/records/pipeline";
+import { lineGroupKey, mainGroupKey } from "@/lib/records/line-groups";
 import { isPrimaryAddress } from "@/lib/records/location-primary";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
 import { parseRecordFiles } from "@/lib/records/record-file-refs";
@@ -32,7 +33,7 @@ export type PrintContext = {
   label: (field: string) => string;
   isNumeric: (field: string) => boolean;
   lines: (group?: string) => Array<Record<string, string>>;
-  organization: (source: string, location?: string) => OrgView | null;
+  organization: (source: string, location?: string, orOwn?: boolean) => OrgView | null;
   today: string;
 };
 
@@ -63,7 +64,10 @@ export function formatNumber(raw: string): string {
 /** Address lines of a Location: street (as typed), "City, ST 12345", country. */
 export function addressLines(data: Record<string, unknown> | undefined | null): string[] {
   if (!data) return [];
-  const street = text(data.address).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  // 1.0.30: a Location has Address and also Address line 1 and 2; print whichever are filled.
+  const street = [...text(data.address).split(/\r?\n/), text(data.line_1), text(data.line_2)]
+    .map((s) => s.trim())
+    .filter((s, i, all) => s && all.indexOf(s) === i);
   const cityLine = [text(data.city), [text(data.state), text(data.postal_code)].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return [...street, cityLine, text(data.country)].filter(Boolean);
 }
@@ -218,9 +222,11 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
   };
   const ownOrg = primaryOrganization(orgs);
 
+  // 1.0.29: the main lines are those of the main group (a line saved without a group is in it).
+  const mainGroup = mainGroupKey(fields);
   const lineGroups = (group?: string) =>
     (record.lines ?? [])
-      .filter((l) => (group ? l.line_group === group : !l.line_group || l.line_group === "default"))
+      .filter((l) => lineGroupKey(l, mainGroup) === (group || mainGroup))
       .map((l) => l.data ?? {});
 
   return {
@@ -235,12 +241,20 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
     label: (field) => (field === "name" ? byName.get("name")?.label ?? "Name" : byName.get(field)?.label ?? field),
     isNumeric: (field) => ["number", "currency", "summary", "formula"].includes(byName.get(field)?.data_type ?? ""),
     lines: lineGroups,
-    organization: (source, location) => {
+    organization: (source, location, orOwn) => {
       // `location` names a lookup field of the record (its value is the Location), or "primary".
       const loc = location && location !== "primary" ? text(record.data?.[location]) || undefined : undefined;
-      if (source === "own") return orgView(ownOrg, loc, true);
+      // 1.0.30: "Your organization" with a Location of another organization prints that one (an
+      // install that works for several businesses ships from the one the Location belongs to).
+      const own = () => {
+        const owner = loc ? orgById.get(text(locById.get(loc)?.data?.organization_id)) : undefined;
+        return owner && owner.id !== ownOrg?.id ? orgView(owner, loc, false) : orgView(ownOrg, loc, true);
+      };
+      if (source === "own") return own();
       const id = text(record.data?.[source]);
       if (id) return orgView(orgById.get(id), loc, false);
+      // 1.0.30: an empty field falls back to the Primary Org when the block says so.
+      if (orOwn) return own();
       return loc ? orgView(undefined, loc, true) : null;
     },
     today: formatDate(new Date().toISOString().slice(0, 10)),

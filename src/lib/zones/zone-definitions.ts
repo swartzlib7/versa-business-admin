@@ -405,6 +405,15 @@ export const organizationZone: ZoneConfig = {
             { zone: "Environment", label: "Delivery events", hint: "Engagements scheduled as Events." },
           ],
         },
+        {
+          // 1.0.29 (state_stock.md §9): on hand per product per Location, after the record tabs.
+          id: "stock",
+          label: "Stock",
+          summary: "What is on hand at each Location, its value at average cost, and what is below zero or low.",
+          customPanel: "stock",
+          fields: [],
+          relations: [],
+        },
       ],
     },
     {

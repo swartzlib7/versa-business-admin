@@ -73,6 +73,9 @@ import { StatGraphPanel } from "@/components/statistics/stat-graph-panel";
 import type { StatGraphLine } from "@/components/statistics/stat-graph";
 import { hasCalculatedFields, previewCalculations, type CalcFieldLike } from "@/lib/records/calculated-fields";
 import { LinkedFromPanel } from "@/components/zones/linked-from-panel";
+import { ProductStockPanel } from "@/components/stock/product-stock-panel";
+import { StockListPanel } from "@/components/stock/stock-list-panel";
+import { fieldGroup, lineGroupKey, mainGroupKey } from "@/lib/records/line-groups";
 import { PrintMenu } from "@/components/print/print-menu";
 import {
   StatValueCell,
@@ -178,6 +181,8 @@ export type ZoneTab = {
   listingOnTab?: boolean;
   /** #248 Slice D (C6): collaboration tabs render organizations of this type. */
   orgTypePanel?: "vendor" | "customer" | "partner" | "branch";
+  /** 1.0.29: a screen of its own instead of a record listing (Production → Stock). */
+  customPanel?: "stock";
 };
 
 export type ZoneId = "organization" | "collaboration" | "environment";
@@ -391,6 +396,7 @@ function ListingPanel({
   onRowSelect,
   suppressTwinPreview = false,
   allowCreate = true,
+  lineGroup,
 }: {
   panel: ZoneTab;
   accent: string;
@@ -413,6 +419,8 @@ function ListingPanel({
   /** When a header form is also publishing the twin preview, skip this listing. */
   suppressTwinPreview?: boolean;
   allowCreate?: boolean;
+  /** 1.0.29: the lines group this table shows (an extra group, e.g. a Product's Units); empty = the main lines. */
+  lineGroup?: string;
 }) {
   const installZone = useInstallTimeZone();
   const { preview, setPreview, bumpLines, linesEpoch } = useTwinSlot();
@@ -441,9 +449,45 @@ function ListingPanel({
     is_secret?: boolean;
     lookup_object_api_name?: string | null;
     default_value?: string | null;
+    line_group?: string | null;
   };
 
   const isDynamic = !!panel.recordTypeApiName;
+  // 1.0.29 (line-groups.ts): on a type with several tables of lines, the main group's key (null =
+  // one table only). This table shows and edits its own group's lines; the others are kept and
+  // sent back unchanged with every save (a save replaces all of a record's lines).
+  const [groupMain, setGroupMain] = useState<string | null>(null);
+  const otherLinesRef = useRef<Array<{ id: string; line_group?: string; data: Record<string, string> }>>([]);
+  const splitLines = useCallback(
+    <L extends { id: string; line_group?: string | null; data?: Record<string, string> }>(lines: L[]): L[] => {
+      if (groupMain === null) {
+        otherLinesRef.current = [];
+        return lines;
+      }
+      const mine = lineGroup || groupMain;
+      const own: L[] = [];
+      const other: Array<{ id: string; line_group?: string; data: Record<string, string> }> = [];
+      for (const ln of lines) {
+        if (lineGroupKey({ line_group: ln.line_group ?? undefined }, groupMain) === mine) own.push(ln);
+        else other.push({ id: ln.id, line_group: ln.line_group ?? undefined, data: ln.data ?? {} });
+      }
+      otherLinesRef.current = other;
+      return own;
+    },
+    [groupMain, lineGroup],
+  );
+  /** The other groups' lines as stored now (another table on the page may have just saved them). */
+  const freshOtherLines = useCallback(
+    async (recordId: string): Promise<Array<{ id: string; line_group?: string; data: Record<string, string> }>> => {
+      if (groupMain === null) return [];
+      const res = await fetch("/api/records/" + recordId, { credentials: "include" });
+      if (!res.ok) return otherLinesRef.current;
+      const json = await res.json();
+      splitLines(((json.data?.lines ?? []) as Array<{ id: string; line_group?: string; data?: Record<string, string> }>));
+      return otherLinesRef.current;
+    },
+    [groupMain, splitLines],
+  );
   const objectApiName = panel.objectApiName || panel.recordTypeApiName || "";
   const [catalogFields, setCatalogFields] = useState<CatalogField[]>([]);
   const [valueSets, setValueSets] = useState<ValueSetOptionSource[]>([]);
@@ -507,11 +551,18 @@ function ListingPanel({
         if (!response.ok) throw new Error("Failed to load field definitions");
         return response.json();
       })
-      .then((payload: { data?: { fields?: CatalogField[]; schema?: { value_sets?: ValueSetOptionSource[] } | null } }) => {
-        const next = filterLiveCatalogFields(
+      .then((payload: { data?: { type?: { line_groups?: Array<{ key: string; label: string }> } | null; fields?: CatalogField[]; schema?: { value_sets?: ValueSetOptionSource[] } | null } }) => {
+        const all = filterLiveCatalogFields(
           objectApiName,
           (payload.data?.fields ?? []).filter((f) => f.active !== false),
         );
+        // 1.0.29: a type with several tables of lines - this table's lines fields only.
+        const groups = payload.data?.type?.line_groups ?? [];
+        const main = mainGroupKey(all);
+        const next = groups.length
+          ? all.filter((f) => f.zone_role !== "list" || fieldGroup(f, main) === (lineGroup || main))
+          : all;
+        setGroupMain(groups.length ? main : null);
         setCatalogFields(next);
         setValueSets(payload.data?.schema?.value_sets ?? []);
         setFieldsLoading(false);
@@ -524,7 +575,7 @@ function ListingPanel({
         }
       });
     return () => controller.abort();
-  }, [isDynamic, panel.recordTypeApiName, objectApiName]);
+  }, [isDynamic, panel.recordTypeApiName, objectApiName, lineGroup]);
 
   const columns = useMemo(() => {
     if (isDynamic && catalogFields.length > 0) {
@@ -958,11 +1009,13 @@ function ListingPanel({
   // list-zone field's api_name prefix (milestone_/subtask_/variant_/rate_)
   // names the group; policy keeps its legacy default group.
   const linesGroupApiName = useMemo(() => {
+    if (lineGroup) return lineGroup;
+    if (groupMain !== null) return groupMain || undefined;
     const firstList = catalogFields.find((f) => f.zone_role === "list" && f.active !== false);
     if (!firstList) return undefined;
     const prefix = firstList.api_name.split("_")[0];
     return prefix === "line" ? undefined : prefix + "s";
-  }, [catalogFields]);
+  }, [catalogFields, lineGroup, groupMain]);
 
   const showProjectTasks =
     panel.recordTypeApiName === "executive_project" && viewMode !== "instances" && !!headerRecordId;
@@ -1162,7 +1215,7 @@ function ListingPanel({
         })
         .then((json) => {
           const inst = json.data as { id: string; lines?: Array<{ id: string; data?: Record<string, string> }> } | null;
-          const lineRows: ZoneListRow[] = (inst?.lines ?? []).map((ln) => ({
+          const lineRows: ZoneListRow[] = splitLines(inst?.lines ?? []).map((ln) => ({
             id: ln.id,
             cells: toCells({ id: ln.id, data: ln.data ?? {} }),
           }));
@@ -1196,7 +1249,7 @@ function ListingPanel({
           // surface the header itself as a line row.
           const header = all[0];
           onHeaderRecord?.(header?.id ?? null);
-          const lineRows: ZoneListRow[] = (header?.lines ?? []).map((ln) => ({
+          const lineRows: ZoneListRow[] = splitLines(header?.lines ?? []).map((ln) => ({
             id: ln.id,
             cells: toCells({ id: ln.id, data: ln.data ?? {} }),
           }));
@@ -1211,7 +1264,7 @@ function ListingPanel({
         setError(e.message);
         setLoading(false);
       });
-  }, [isDynamic, panel.recordTypeApiName, panel.parentKind, panel.parentApiName, seedRows, catalogFields, isHeaderLines, toCells, onHeaderRecord, viewMode, headerRecordId]);
+  }, [isDynamic, panel.recordTypeApiName, panel.parentKind, panel.parentApiName, seedRows, catalogFields, isHeaderLines, toCells, onHeaderRecord, viewMode, headerRecordId, splitLines]);
 
   // New statistic: the Spatial Twin draws the graph live while the header is
   // filled in. Closing the new-record form gives the twin back to the selected
@@ -1307,7 +1360,8 @@ function ListingPanel({
         // #185 Slice A (rev E section 4.2): lines carry their group api_name.
         const nextLines = rows
           .filter((r) => r.id !== id)
-          .map((r) => ({ id: r.id, line_group: linesGroupApiName, data: r.cells }));
+          .map((r): { id: string; line_group?: string; data: Record<string, string> } => ({ id: r.id, line_group: linesGroupApiName, data: r.cells }))
+          .concat(await freshOtherLines(headerRecordId));
         const res = await fetch("/api/records/" + headerRecordId, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -1317,7 +1371,7 @@ function ListingPanel({
         if (!res.ok) throw new Error("Failed to delete line");
         const json = await res.json();
         const inst = json.data;
-        const lineRows: ZoneListRow[] = (inst.lines ?? []).map((ln: { id: string; data?: Record<string, string> }) => ({
+        const lineRows: ZoneListRow[] = splitLines((inst.lines ?? []) as Array<{ id: string; line_group?: string; data?: Record<string, string> }>).map((ln) => ({
           id: ln.id,
           cells: toCells({ id: ln.id, data: ln.data ?? {} }),
         }));
@@ -1486,13 +1540,14 @@ function ListingPanel({
             lines: [
               ...rows.map((r) => ({ id: r.id, line_group: linesGroupApiName, data: r.cells })),
               { line_group: linesGroupApiName, data },
+              ...(await freshOtherLines(headerRecordId)),
             ],
           }),
         });
         if (!res.ok) throw new Error("Failed to add line");
         const json = await res.json();
         const inst = json.data;
-        const lineRows: ZoneListRow[] = (inst.lines ?? []).map((ln: { id: string; data?: Record<string, string> }) => ({
+        const lineRows: ZoneListRow[] = splitLines((inst.lines ?? []) as Array<{ id: string; line_group?: string; data?: Record<string, string> }>).map((ln) => ({
           id: ln.id,
           cells: toCells({ id: ln.id, data: ln.data ?? {} }),
         }));
@@ -1662,11 +1717,11 @@ function ListingPanel({
         // J2: update a line within the header record's lines array.
         if (!headerRecordId) return false;
         // #185 Slice A (rev E section 4.2): lines carry their group api_name.
-        const nextLines = rows.map((r) =>
+        const nextLines = rows.map((r): { id: string; line_group?: string; data: Record<string, string> } =>
           r.id === id
             ? { id, line_group: linesGroupApiName, data }
             : { id: r.id, line_group: linesGroupApiName, data: r.cells },
-        );
+        ).concat(await freshOtherLines(headerRecordId));
         const res = await fetch("/api/records/" + headerRecordId, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -1676,7 +1731,7 @@ function ListingPanel({
         if (!res.ok) throw new Error("Failed to update line");
         const json = await res.json();
         const inst = json.data;
-        const lineRows: ZoneListRow[] = (inst.lines ?? []).map((ln: { id: string; data?: Record<string, string> }) => ({
+        const lineRows: ZoneListRow[] = splitLines((inst.lines ?? []) as Array<{ id: string; line_group?: string; data?: Record<string, string> }>).map((ln) => ({
           id: ln.id,
           cells: toCells({ id: ln.id, data: ln.data ?? {} }),
         }));
@@ -2022,6 +2077,7 @@ function FormPanel({
   onEditingChange,
   publishTwin = true,
   onRecordCreated,
+  flashMessage = "",
 }: {
   panel: ZoneTab;
   accent: string;
@@ -2035,7 +2091,9 @@ function FormPanel({
   /** When false, do not overwrite Spatial Twin (another header is the graph target). */
   publishTwin?: boolean;
   /** 1.0.15: Clone / Convert made a new record - reload the list and open it. */
-  onRecordCreated?: (id: string) => void;
+  onRecordCreated?: (id: string, message?: string) => void;
+  /** 1.0.30: what the action that reopened this record said (the list reloads, so the form is new). */
+  flashMessage?: string;
 }) {
   const installZone = useInstallTimeZone();
   type CatalogField = { api_name: string; label: string; data_type: string; value_set_api_name?: string | null; active?: boolean; is_required?: boolean; is_secret?: boolean; zone_role?: "header" | "list" | null; lookup_object_api_name?: string | null };
@@ -2052,7 +2110,7 @@ function FormPanel({
   const [instanceId, setInstanceId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [saveStatus, setSaveStatus] = useState("");
+  const [saveStatus, setSaveStatus] = useState(flashMessage);
   // N3: view/edit/save-cancel for field-bearing surfaces.
   const [editing, setEditing] = useState(!!startEditing);
   useEffect(() => {
@@ -2500,6 +2558,9 @@ function FormPanel({
           <p className="text-sm text-muted-foreground">Loading fields...</p>
         ) : (
           <>
+            {isDynamic && (instanceId ?? detailRecordId) ? (
+              <RecordNoticesBox recordId={(instanceId ?? detailRecordId) as string} refreshKey={`${savedValues.status ?? ""}|${saveStatus}`} />
+            ) : null}
             <LayoutDrivenForm
               sections={sections}
               values={values}
@@ -2552,7 +2613,7 @@ function FormPanel({
                   typeApiName={panel.recordTypeApiName ?? ""}
                   onCreated={(id, message) => {
                     setSaveStatus(message);
-                    onRecordCreated?.(id);
+                    onRecordCreated?.(id, message);
                   }}
                   onShipment={setSaveStatus}
                   onError={setSaveError}
@@ -2660,7 +2721,16 @@ function TabPanel({
   const [graphRecordId, setGraphRecordId] = useState<string | null>(openRecordId ?? null);
   // 1.0.15: Clone / Convert made a new record - remount the list (refetch) and open it.
   const [listReloadKey, setListReloadKey] = useState(0);
-  const openCreatedRecord = (id: string) => {
+  // 1.0.30: the message of the action that reopened a record survives the list reload.
+  const [flash, setFlash] = useState<{ id: string; message: string } | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    // Only for the reload that follows: a record opened again later starts without it.
+    const timer = setTimeout(() => setFlash(null), 8000);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  const openCreatedRecord = (id: string, message?: string) => {
+    setFlash(message ? { id, message } : null);
     setListReloadKey((k) => k + 1);
     setDetailRecordId(id);
     setDetailEditing(false);
@@ -2689,6 +2759,8 @@ function TabPanel({
             embedded
           />
         </PrimaryOrgPanel>
+      ) : panel.customPanel === "stock" ? (
+        <StockListPanel />
       ) : panel.orgTypePanel ? (
         <OrgTypeListingPanel orgType={panel.orgTypePanel} accent={accent} summary={panel.summary} />
       ) : isOrganizationsSelf ? (
@@ -2729,6 +2801,7 @@ function TabPanel({
                 onEditingChange={setDetailEditing}
                 publishTwin={graphRecordId === recordId}
                 onRecordCreated={openCreatedRecord}
+                flashMessage={flash?.id === recordId ? flash.message : ""}
               />
               <RecordRelationsPanel key={"relations-" + recordId} recordId={recordId} accent={accent} />
               <LinkedFromPanel key={"linked-" + recordId} recordId={recordId} accent={accent} />
@@ -2738,6 +2811,8 @@ function TabPanel({
                 headerRecordId={recordId}
                 suppressTwinPreview
               />
+              <ExtraLineGroups panel={{ ...panel, id: panel.id + "-detail" }} accent={accent} headerRecordId={recordId} />
+              {panel.recordTypeApiName === "production_product" ? <ProductStockPanel productId={recordId} /> : null}
             </div>
           )}
         />
@@ -2757,6 +2832,7 @@ function TabPanel({
             headerRecordId={headerRecordId}
             onHeaderRecord={setHeaderRecordId}
           />
+          <ExtraLineGroups panel={panel} accent={accent} headerRecordId={headerRecordId} />
         </div>
       ) : panel.recordTypeApiName === "driver_pairing" || panel.recordTypeApiName === "executive_hat" ? (
         <ListingPanel
@@ -2794,6 +2870,7 @@ function TabPanel({
                 onEditingChange={setDetailEditing}
                 publishTwin={graphRecordId === recordId}
                 onRecordCreated={openCreatedRecord}
+                flashMessage={flash?.id === recordId ? flash.message : ""}
               />
             </div>
           )}
@@ -3058,10 +3135,100 @@ function ZoneConfigViewBody({
 }
 
 /**
+ * 1.0.29 (line-groups.ts): a record's extra tables of lines, such as a Product's Units and Reorder
+ * Levels, each shown as its own lines table under the main one.
+ */
+function ExtraLineGroups({ panel, accent, headerRecordId }: { panel: ZoneTab; accent: string; headerRecordId: string | null }) {
+  const [groups, setGroups] = useState<Array<{ key: string; label: string }>>([]);
+  useEffect(() => {
+    if (!panel.recordTypeApiName || panel.structure !== "header_lines") return;
+    const controller = new AbortController();
+    void fetch("/api/catalog/record-types/" + encodeURIComponent(panel.recordTypeApiName), { credentials: "include", signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setGroups((json?.data?.type?.line_groups as Array<{ key: string; label: string }> | undefined) ?? []))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [panel.recordTypeApiName, panel.structure]);
+  if (!groups.length || !headerRecordId) return null;
+  return (
+    <>
+      {groups.map((g) => (
+        <section key={g.key} className="space-y-2" aria-label={g.label}>
+          <h3 className="text-sm font-semibold">{g.label}</h3>
+          <ListingPanel
+            panel={{ ...panel, id: panel.id + "-group-" + g.key, summary: "" }}
+            accent={accent}
+            headerRecordId={headerRecordId}
+            suppressTwinPreview
+            lineGroup={g.key}
+          />
+        </section>
+      ))}
+    </>
+  );
+}
+
+/**
  * 1.0.15 record actions beside Edit: Clone (any record) and Convert to invoice
  * (a quote or estimate made in VBA; integrated records convert in their own
  * system). Both go through the save pipeline on the server.
  */
+type TypeAction = {
+  key: string;
+  label: string;
+  busy_label?: string;
+  hint?: string;
+  when?: Array<{ field: string; value: string; not?: boolean }>;
+  then: "open" | "reload";
+  confirm?: string;
+  message?: string;
+  message_none?: string;
+};
+
+/**
+ * 1.0.30 (notices.ts): what to know about the open record that its fields don't say, with the
+ * steps to put it right (a shipment whose invoice changed after it was made).
+ */
+function RecordNoticesBox({ recordId, refreshKey }: { recordId: string; refreshKey: string }) {
+  const [notices, setNotices] = useState<Array<{ code: string; level: string; message: string; steps?: string[] }>>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/api/records/${recordId}/notices`, { credentials: "include", signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setNotices(Array.isArray(json?.data) ? json.data : []))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [recordId, refreshKey]);
+  if (!notices.length) return null;
+  return (
+    <div className="mb-5 space-y-2" data-record-notices>
+      {notices.map((n) => (
+        <div
+          key={n.code}
+          role={n.level === "warning" ? "alert" : "note"}
+          className={
+            n.level === "warning"
+              ? "rounded-md border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm"
+              : "rounded-md border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+          }
+        >
+          <p className={n.level === "warning" ? "font-medium" : undefined}>{n.message}</p>
+          {n.steps?.length ? (
+            <>
+              <p className="mt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">To put it right</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                {n.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RecordActions({
   recordId,
   values,
@@ -3079,7 +3246,7 @@ function RecordActions({
 }) {
   const [busy, setBusy] = useState("");
   const openRecord = useContext(OpenRecordContext);
-  const run = async (action: "clone" | "convert" | "shipment") => {
+  const run = async (action: "clone" | "convert") => {
     setBusy(action);
     onError("");
     try {
@@ -3089,15 +3256,55 @@ function RecordActions({
         onError(json?.error?.message ?? "That did not work.");
         return;
       }
-      if (action === "shipment") {
-        // 1.0.26: the shipment lives under Production → Shipments; this invoice lists it under Linked from.
-        const number = json.data?.data?.shipment_number ?? "";
-        if (!openRecord?.("production_shipment", json.data.id)) {
-          onShipment?.(`Shipment ${number} created: Production → Shipments.`.replace("  ", " "));
-        }
+      onCreated(json.data.id, action === "clone" ? "Copy created" : "Invoice created");
+    } finally {
+      setBusy("");
+    }
+  };
+  // 1.0.30 (state_stock.md §10.4): the record type's own buttons (Create shipment, Receive stock,
+  // Fill with this Location's products, Take the lines from the invoice again …). Each calls
+  // POST /api/records/<id>/<key>.
+  const [typeActions, setTypeActions] = useState<TypeAction[]>([]);
+  useEffect(() => {
+    if (!typeApiName) return;
+    const controller = new AbortController();
+    void fetch("/api/catalog/record-types/" + encodeURIComponent(typeApiName), { credentials: "include", signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setTypeActions((json?.data?.type?.actions as TypeAction[] | undefined) ?? []))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [typeApiName]);
+  const holds = (c: { field: string; value: string; not?: boolean }) => {
+    const have = String(values[c.field] ?? "").trim();
+    const want = String(c.value ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+    const hit = want.length ? want.includes(have) : have === "";
+    return c.not ? !hit : hit;
+  };
+  const runTypeAction = async (action: TypeAction) => {
+    if (action.confirm && !window.confirm(action.confirm)) return;
+    setBusy(action.key);
+    onError("");
+    try {
+      const res = await fetch(`/api/records/${recordId}/${action.key}`, { method: "POST", credentials: "include" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        onError(json?.error?.message ?? "That did not work.");
         return;
       }
-      onCreated(json.data.id, action === "clone" ? "Copy created" : "Invoice created");
+      const made = (json?.data ?? {}) as { id?: string; type_api_name?: string; data?: Record<string, unknown> };
+      const number = String(Object.entries(made.data ?? {}).find(([k, v]) => /_number$/.test(k) && String(v ?? "").trim())?.[1] ?? "");
+      const hasAdded = json?.meta && "added" in json.meta;
+      const added = Number(json?.meta?.added ?? 0);
+      const say = (hasAdded && added === 0 && action.message_none ? action.message_none : action.message ?? "Done.")
+        .replace("{number}", number)
+        .replace("{added}", `${added} line${added === 1 ? "" : "s"}`)
+        .replace(/  +/g, " ");
+      if (action.then === "open" && made.id && made.type_api_name) {
+        // The new record lives on its own tab (Production → Shipments, say); this record lists it under Linked from.
+        if (!openRecord?.(made.type_api_name, made.id)) onShipment?.(say);
+        return;
+      }
+      onCreated(recordId, say);
     } finally {
       setBusy("");
     }
@@ -3129,7 +3336,6 @@ function RecordActions({
   const puller = isIntegration && values.direction === "receive" && values.mode === "pull";
   const copyOf = /^[0-9a-f-]{36}:/.test(String(values.external_id ?? ""));
   const integrated = String(values.external_id ?? "").trim() !== "";
-  const shippable = typeApiName === "treasury_transaction" && values.document_kind === "invoice";
   const convertible =
     typeApiName === "treasury_transaction" &&
     (values.document_kind === "quote" || values.document_kind === "estimate") &&
@@ -3148,17 +3354,13 @@ function RecordActions({
           {busy === "convert" ? "Converting…" : "Convert to invoice"}
         </button>
       ) : null}
-      {shippable ? (
-        <button
-          type="button"
-          className={cls}
-          disabled={!!busy}
-          title="Make a Draft shipment (Production → Shipments) of what this invoice still owes"
-          onClick={() => void run("shipment")}
-        >
-          {busy === "shipment" ? "Creating…" : "Create shipment"}
-        </button>
-      ) : null}
+      {typeActions
+        .filter((action) => (action.when ?? []).every(holds))
+        .map((action) => (
+          <button key={action.key} type="button" className={cls} disabled={!!busy} title={action.hint} onClick={() => void runTypeAction(action)}>
+            {busy === action.key ? action.busy_label ?? "Working…" : action.label}
+          </button>
+        ))}
       {copyOf ? (
         <span className="text-xs text-muted-foreground" title="This record was received from an integration.">
           {values.source_deleted_at

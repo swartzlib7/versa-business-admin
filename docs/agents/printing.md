@@ -65,7 +65,7 @@ The save is checked: a type that doesn't exist, a Use when field the type lacks,
 |---|---|---|
 | `text` | `text`, `size` (9.5), `bold`, `align` (`left`/`center`/`right`), `muted` | The text; `{field}` is the record's value as shown (lookups as names, picklists as labels, dates, money), `{page}` `{pages}` `{today}` |
 | `fields` | `fields` (api names), `columns` (1–4, default 2), `labels` (true) | Label and value per field; empty fields are left out |
-| `organization` | `source` (`"own"` or a lookup field holding an organization), `location` (a lookup field holding a Location, or `"primary"`), `title`, `show` (`logo`, `name`, `address`, `phone`, `email`), `align` | Name, address lines from the Location, phone, email, logo (PNG or JPEG stored on this install) |
+| `organization` | `source` (`"own"` or a lookup field holding an organization), `or_own` (1.0.30: `true` prints your Primary Org when that field is empty), `location` (a lookup field holding a Location, or `"primary"`; with `"own"`, a Location that belongs to another organization prints that organization), `title`, `show` (`logo`, `name`, `address`, `phone`, `email`), `align` | Name, address lines from the Location, phone, email, logo (PNG or JPEG stored on this install) |
 | `lines` | `columns: [{ field, label?, width?, align? }]`, `totals: [{ field, label?, bold? }]`, `group`, `only_with` | The lines table; numbers right-aligned; flows onto more pages and repeats its headings; totals (header fields) right-aligned under it |
 | `signature` | `label`, `lines` (captions, default Signature / Printed name / Date) | Lines to sign on |
 | `page_number` | `format` ("Page {page} of {pages}"), `align` | The page number |
@@ -74,3 +74,5 @@ The save is checked: a type that doesn't exist, a Use when field the type lacks,
 | `columns` | `columns` (a list of block lists), `widths` (relative, e.g. `[3, 2]`) | Blocks side by side |
 
 Read a shipped template (`GET /api/records?type=print_template`, then its `layout`) for complete examples.
+
+**Who the document is from (1.0.30):** the shipped Invoice, Estimate and Quote templates print the transaction's Issuer (`issuer_organization_id`) at the top, and your Primary Org when it has none. Set `issuer_organization_id` on the transaction when it is issued by another of your businesses. The Packing Slip prints the organization its `ship_from_location_id` belongs to.
