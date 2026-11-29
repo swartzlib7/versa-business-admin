@@ -96,3 +96,22 @@ test("a filter with several values separated by commas matches any of them (1.0.
   ]);
   assert.equal(steps.get(9), 10);
 });
+
+test("1.0.32: two filters, both must hold", () => {
+  const boots = statSourceFromData({
+    source_record_type: "production_shipment",
+    source_date_field: "ship_date",
+    source_value_field: "line_qty_shipped",
+    source_filter_field: "status",
+    source_filter_value: "shipped, delivered",
+    source_filter_field_2: "line_product_id",
+    source_filter_value_2: "boot",
+  })!;
+  const lines = withRecordFields([
+    { name: "SH-1", data: { ship_date: "2026-09-03", status: "shipped" }, lines: [{ data: { line_qty_shipped: "6", line_product_id: "boot" } }, { data: { line_qty_shipped: "2", line_product_id: "lace" } }] },
+    { name: "SH-2", data: { ship_date: "2026-09-12", status: "delivered" }, lines: [{ data: { line_qty_shipped: "10", line_product_id: "boot" } }] },
+    { name: "SH-3", data: { ship_date: "2026-09-20", status: "draft" }, lines: [{ data: { line_qty_shipped: "99", line_product_id: "boot" } }] },
+  ]);
+  assert.equal(computeSourceSteps(config, boots, lines).get(8), 16, "September: boots on shipped or delivered shipments only");
+});
+

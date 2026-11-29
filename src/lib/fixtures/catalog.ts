@@ -115,6 +115,11 @@ export interface FieldDefinition {
    */
   auto_number?: AutoNumber | null;
   /**
+   * 1.0.32: a Formula field that works out an amount of money (Line cost, Margin). It prints with
+   * the currency sign, and a Summary of it does too. A formula has no type of its own to tell.
+   */
+  is_money?: boolean;
+  /**
    * 1.0.29: lines fields - the lines group this field belongs to (declared on the record type's
    * `line_groups`). Empty = the type's main lines. line-groups.ts.
    */
@@ -2518,7 +2523,7 @@ export const layoutDefinitions: LayoutDefinition[] = [
           id: 'sec-stat-source',
           label: 'Source',
           columns: 2,
-          fields: ['source_record_type', 'source_read_from', 'source_record_id', 'source_date_field', 'source_value_field', 'source_filter_field', 'source_filter_value'],
+          fields: ['source_record_type', 'source_read_from', 'source_record_id', 'source_date_field', 'source_value_field', 'source_filter_field', 'source_filter_value', 'source_filter_field_2', 'source_filter_value_2'],
         },
         {
           id: 'sec-stat-audit',
@@ -2561,7 +2566,7 @@ export const layoutDefinitions: LayoutDefinition[] = [
           id: 'sec-stat-source',
           label: 'Source',
           columns: 2,
-          fields: ['source_record_type', 'source_read_from', 'source_record_id', 'source_date_field', 'source_value_field', 'source_filter_field', 'source_filter_value'],
+          fields: ['source_record_type', 'source_read_from', 'source_record_id', 'source_date_field', 'source_value_field', 'source_filter_field', 'source_filter_value', 'source_filter_field_2', 'source_filter_value_2'],
         },
         {
           id: 'sec-stat-audit',
@@ -2797,23 +2802,26 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-treasury_transaction-external_id', object_api_name: 'treasury_transaction', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-line_description', object_api_name: 'treasury_transaction', api_name: 'line_description', label: 'Line description', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-treasury_transaction-line_quantity', object_api_name: 'treasury_transaction', api_name: 'line_quantity', label: 'Quantity', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 71, active: true, zone_role: 'list', show_in_column: true },
+  // 1.0.32 (open item OI-12): a line's quantity can be in any of its product's units; VBA keeps it in the stock unit too.
+  { id: 'fld-treasury_transaction-line_uom', object_api_name: 'treasury_transaction', api_name: 'line_uom', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 71, active: true, zone_role: 'list', show_in_column: true, unit_of: { product_field: 'line_product_id', quantity_field: 'line_quantity', stock_qty_field: 'line_stock_qty' } },
+  { id: 'fld-treasury_transaction-line_stock_qty', object_api_name: 'treasury_transaction', api_name: 'line_stock_qty', label: 'Quantity (stock unit)', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 83, active: true, zone_role: 'list', read_only: true },
   { id: 'fld-treasury_transaction-line_unit_price', object_api_name: 'treasury_transaction', api_name: 'line_unit_price', label: 'Unit price', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 72, active: true, zone_role: 'list', show_in_column: true, default_formula: 'line_unit_cost * (1 + line_markup_pct / 100)' },
   { id: 'fld-treasury_transaction-line_total', object_api_name: 'treasury_transaction', api_name: 'line_total', label: 'Line total', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 73, active: true, zone_role: 'list', show_in_column: true, default_formula: 'line_quantity * line_unit_price' },
   { id: 'fld-treasury_transaction-line_product_id', object_api_name: 'treasury_transaction', api_name: 'line_product_id', label: 'Product', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'production_product', sort_order: 74, active: true, zone_role: 'list', show_in_column: true },
   // 1.0.15: project link, BOM costing and vendor-bill matching (state_records_pipeline.md).
   { id: 'fld-treasury_transaction-project_id', object_api_name: 'treasury_transaction', api_name: 'project_id', label: 'Project', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'executive_project', sort_order: 46, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-cost_total', object_api_name: 'treasury_transaction', api_name: 'cost_total', label: 'Cost total', data_type: 'summary', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 33, active: true, zone_role: 'header', summary: { aggregate: 'sum', source_field: 'line_cost' } },
-  { id: 'fld-treasury_transaction-margin', object_api_name: 'treasury_transaction', api_name: 'margin', label: 'Margin', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 34, active: true, zone_role: 'header', formula: 'subtotal - cost_total' },
+  { id: 'fld-treasury_transaction-margin', object_api_name: 'treasury_transaction', api_name: 'margin', label: 'Margin', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 34, active: true, zone_role: 'header', is_money: true, formula: 'subtotal - cost_total' },
   { id: 'fld-treasury_transaction-margin_pct', object_api_name: 'treasury_transaction', api_name: 'margin_pct', label: 'Margin %', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 35, active: true, zone_role: 'header', formula: 'IF(subtotal > 0, ROUND(margin / subtotal * 100, 1), 0)' },
   { id: 'fld-treasury_transaction-allocated_total', object_api_name: 'treasury_transaction', api_name: 'allocated_total', label: 'Allocated', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 36, active: true, zone_role: 'header', read_only: true },
   { id: 'fld-treasury_transaction-allocated_remaining', object_api_name: 'treasury_transaction', api_name: 'allocated_remaining', label: 'Remaining', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 37, active: true, zone_role: 'header', read_only: true },
   { id: 'fld-treasury_transaction-line_vendor_org_id', object_api_name: 'treasury_transaction', api_name: 'line_vendor_org_id', label: 'Vendor', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 75, active: true, zone_role: 'list', show_in_column: true, lookup_filter: { field: 'org_type', value: 'vendor' } },
   { id: 'fld-treasury_transaction-line_unit_cost', object_api_name: 'treasury_transaction', api_name: 'line_unit_cost', label: 'Unit cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 76, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-treasury_transaction-line_markup_pct', object_api_name: 'treasury_transaction', api_name: 'line_markup_pct', label: 'Markup %', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 77, active: true, zone_role: 'list' },
-  { id: 'fld-treasury_transaction-line_cost', object_api_name: 'treasury_transaction', api_name: 'line_cost', label: 'Line cost', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 78, active: true, zone_role: 'list', formula: 'line_quantity * line_unit_cost' },
+  { id: 'fld-treasury_transaction-line_cost', object_api_name: 'treasury_transaction', api_name: 'line_cost', label: 'Line cost', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 78, active: true, zone_role: 'list', is_money: true, formula: 'line_quantity * line_unit_cost' },
   { id: 'fld-treasury_transaction-line_vendor_bill_id', object_api_name: 'treasury_transaction', api_name: 'line_vendor_bill_id', label: 'Vendor bill', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'treasury_transaction', sort_order: 79, active: true, zone_role: 'list', lookup_filter: { field: 'document_kind', value: 'bill' }, allocation: { amount_field: 'line_actual_cost', target_total_field: 'amount', target_allocated_field: 'allocated_total', target_remaining_field: 'allocated_remaining' } },
   { id: 'fld-treasury_transaction-line_actual_cost', object_api_name: 'treasury_transaction', api_name: 'line_actual_cost', label: 'Actual cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 80, active: true, zone_role: 'list', default_formula: 'line_cost' },
-  { id: 'fld-treasury_transaction-line_variance', object_api_name: 'treasury_transaction', api_name: 'line_variance', label: 'Variance', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 81, active: true, zone_role: 'list', formula: 'line_actual_cost - line_cost' },
+  { id: 'fld-treasury_transaction-line_variance', object_api_name: 'treasury_transaction', api_name: 'line_variance', label: 'Variance', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 81, active: true, zone_role: 'list', is_money: true, formula: 'line_actual_cost - line_cost' },
   // 1.0.30: a line that prints on the document but is never shipped (e.g. the parts of an assembled product listed at no charge).
   { id: 'fld-treasury_transaction-line_info_only', object_api_name: 'treasury_transaction', api_name: 'line_info_only', label: 'Information only (not shipped)', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 82, active: true, zone_role: 'list' },
   { id: 'fld-treasury_records_assets_materiel-name', object_api_name: 'treasury_records_assets_materiel', api_name: 'name', label: 'Item', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
@@ -2871,10 +2879,13 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_shipment-line_product_id', object_api_name: 'production_shipment', api_name: 'line_product_id', label: 'Product', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'production_product', sort_order: 100, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_sku', object_api_name: 'production_shipment', api_name: 'line_sku', label: 'SKU / variant', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 105, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_description', object_api_name: 'production_shipment', api_name: 'line_description', label: 'Description', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true },
-  { id: 'fld-production_shipment-line_unit', object_api_name: 'production_shipment', api_name: 'line_unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: true, zone_role: 'list' },
+  // 1.0.32: hidden (free text). The unit of a shipment line is line_uom, tied to its product.
+  { id: 'fld-production_shipment-line_unit', object_api_name: 'production_shipment', api_name: 'line_unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: false, zone_role: 'list' },
   { id: 'fld-production_shipment-line_qty_ordered', object_api_name: 'production_shipment', api_name: 'line_qty_ordered', label: 'Ordered', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 120, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_qty_previous', object_api_name: 'production_shipment', api_name: 'line_qty_previous', label: 'Shipped before', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 125, active: true, zone_role: 'list', show_in_column: true, read_only: true },
   { id: 'fld-production_shipment-line_qty_shipped', object_api_name: 'production_shipment', api_name: 'line_qty_shipped', label: 'Shipped', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 130, active: true, zone_role: 'list', show_in_column: true },
+  { id: 'fld-production_shipment-line_uom', object_api_name: 'production_shipment', api_name: 'line_uom', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 131, active: true, zone_role: 'list', show_in_column: true, unit_of: { product_field: 'line_product_id', quantity_field: 'line_qty_shipped', stock_qty_field: 'line_stock_qty' } },
+  { id: 'fld-production_shipment-line_stock_qty', object_api_name: 'production_shipment', api_name: 'line_stock_qty', label: 'Shipped (stock unit)', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 132, active: true, zone_role: 'list', read_only: true },
   { id: 'fld-production_shipment-line_qty_backordered', object_api_name: 'production_shipment', api_name: 'line_qty_backordered', label: 'Backordered', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 135, active: true, zone_role: 'list', show_in_column: true, formula: 'MAX(0, line_qty_ordered - line_qty_previous - line_qty_shipped)' },
   { id: 'fld-production_shipment-line_box', object_api_name: 'production_shipment', api_name: 'line_box', label: 'Box', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 140, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_source_line_id', object_api_name: 'production_shipment', api_name: 'line_source_line_id', label: 'Invoice line', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 150, active: true, zone_role: 'list', read_only: true },
@@ -2893,7 +2904,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_stock_receipt-line_qty', object_api_name: 'production_stock_receipt', api_name: 'line_qty', label: 'Quantity', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 102, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_stock_receipt-line_unit', object_api_name: 'production_stock_receipt', api_name: 'line_unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 104, active: true, zone_role: 'list', show_in_column: true, unit_of: { product_field: 'line_product_id', quantity_field: 'line_qty', stock_qty_field: 'line_stock_qty' } },
   { id: 'fld-production_stock_receipt-line_unit_cost', object_api_name: 'production_stock_receipt', api_name: 'line_unit_cost', label: 'Unit cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 106, active: true, zone_role: 'list', show_in_column: true },
-  { id: 'fld-production_stock_receipt-line_cost', object_api_name: 'production_stock_receipt', api_name: 'line_cost', label: 'Line cost', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 108, active: true, zone_role: 'list', show_in_column: true, formula: 'line_qty * line_unit_cost' },
+  { id: 'fld-production_stock_receipt-line_cost', object_api_name: 'production_stock_receipt', api_name: 'line_cost', label: 'Line cost', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 108, active: true, zone_role: 'list', show_in_column: true, is_money: true, formula: 'line_qty * line_unit_cost' },
   { id: 'fld-production_stock_receipt-line_stock_qty', object_api_name: 'production_stock_receipt', api_name: 'line_stock_qty', label: 'In stock unit', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true, read_only: true },
   { id: 'fld-production_stock_receipt-line_source_line_id', object_api_name: 'production_stock_receipt', api_name: 'line_source_line_id', label: 'Bill line', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 112, active: true, zone_role: 'list', read_only: true },
   // 1.0.29: Stock Counts (state_stock.md §6.4).
@@ -2938,7 +2949,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_run-cost_qty', object_api_name: 'production_run', api_name: 'cost_qty', label: 'Quantity', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 202, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
   { id: 'fld-production_run-cost_unit', object_api_name: 'production_run', api_name: 'cost_unit', label: 'Unit', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'unit_of_measure', lookup_object_api_name: null, sort_order: 204, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
   { id: 'fld-production_run-cost_rate', object_api_name: 'production_run', api_name: 'cost_rate', label: 'Rate', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 206, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs' },
-  { id: 'fld-production_run-cost_amount', object_api_name: 'production_run', api_name: 'cost_amount', label: 'Amount', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 208, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs', formula: 'cost_qty * cost_rate' },
+  { id: 'fld-production_run-cost_amount', object_api_name: 'production_run', api_name: 'cost_amount', label: 'Amount', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 208, active: true, zone_role: 'list', show_in_column: true, line_group: 'costs', is_money: true, formula: 'cost_qty * cost_rate' },
   // 1.0.30: Stock Moves (state_stock.md §6.3).
   { id: 'fld-production_stock_move-name', object_api_name: 'production_stock_move', api_name: 'name', label: 'Move', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_stock_move-move_number', object_api_name: 'production_stock_move', api_name: 'move_number', label: 'Move number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 12, active: true, zone_role: 'header', auto_number: { prefix: 'SM-', digits: 4 }, show_in_column: true },
@@ -3068,6 +3079,9 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-environment_stat-source_value_field', object_api_name: 'statistics', api_name: 'source_value_field', label: 'Value field', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 85, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-source_filter_field', object_api_name: 'statistics', api_name: 'source_filter_field', label: 'Only lines where', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 86, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-source_filter_value', object_api_name: 'statistics', api_name: 'source_filter_value', label: 'equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 87, active: true, zone_role: 'header' },
+  // 1.0.32: a second filter (both must hold).
+  { id: 'fld-environment_stat-source_filter_field_2', object_api_name: 'statistics', api_name: 'source_filter_field_2', label: 'And only where', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 88, active: true, zone_role: 'header' },
+  { id: 'fld-environment_stat-source_filter_value_2', object_api_name: 'statistics', api_name: 'source_filter_value_2', label: 'equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 89, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-status', object_api_name: 'statistics', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 90, active: false, zone_role: 'header' },
   { id: 'fld-environment_stat-line_value', object_api_name: 'statistics', api_name: 'line_value', label: 'Line value', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-environment_stat-line_slot', object_api_name: 'statistics', api_name: 'line_slot', label: 'Line slot', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true },
@@ -3424,6 +3438,14 @@ export function listValueSetItems(valueSetId: string): ValueSetItem[] {
     .sort((a, b) => a.sort_order - b.sort_order);
 }
 
+/** 1.0.32: every value, hidden ones too (`active: false`): records may still hold them. */
+export function listValueSetItemsAll(valueSetId: string): ValueSetItem[] {
+  ensureCatalogHydrated();
+  return catalogLive().valueSetItems
+    .filter((i) => i.value_set_id === valueSetId)
+    .sort((a, b) => a.sort_order - b.sort_order);
+}
+
 export function listFieldDefinitions(objectApiName: string): FieldDefinition[] {
   ensureCatalogHydrated();
   const object = foldRecordTypeApiName(objectApiName);
@@ -3463,6 +3485,12 @@ export function listAllFieldDefinitions(objectApiName?: string): FieldDefinition
   return rows.sort((a, b) => a.sort_order - b.sort_order || a.api_name.localeCompare(b.api_name));
 }
 
+
+/** 1.0.32: every field of every object, hidden ones too (records may hold values in them). */
+export function listAllFieldDefinitionsEverywhere(): FieldDefinition[] {
+  ensureCatalogHydrated();
+  return [...catalogLive().fields];
+}
 
 /** L2: normalize zone_role so every field on a header_lines object is exactly header or list (never null/both). */
 export function normalizeZoneRoles(objectApiName: string): void {
@@ -3514,7 +3542,8 @@ export function getObjectSchema(objectApiName: string) {
   const value_sets = valueSetNames.map((name) => {
     const vs = getValueSetByApiName(name);
     if (!vs) return { api_name: name, items: [] as ValueSetItem[] };
-    return { ...vs, items: listValueSetItems(vs.id) };
+    // 1.0.32: hidden values come too (active: false), so forms can label records that hold them.
+    return { ...vs, items: listValueSetItemsAll(vs.id) };
   });
   return { object, fields, layouts, value_sets };
 }
@@ -3568,6 +3597,8 @@ export interface ExtendFieldInput {
   line_group?: string | null;
   /** 1.0.29: a Unit field tied to a product and a quantity. */
   unit_of?: UnitOf | null;
+  /** 1.0.32: a Formula field that is an amount of money. */
+  is_money?: boolean;
 }
 
 export type ExtendFieldResult =
@@ -3646,6 +3677,19 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
       };
     }
   }
+  // 1.0.32: a record type's catalog object is made the first time the type is opened, so a lookup
+  // to a type nobody had opened yet (Locations, Products on a new install) was refused as unknown.
+  if (input.lookup_object_api_name && !getObject(input.lookup_object_api_name)) {
+    const target = getRecordType(input.lookup_object_api_name);
+    if (target && (target.object_api_name || target.api_name) === input.lookup_object_api_name) {
+      ensureObjectForRecordType({
+        api_name: input.lookup_object_api_name,
+        label: target.label,
+        description: target.description,
+        faculty: target.parent_kind === 'faculty' ? target.parent_api_name : undefined,
+      });
+    }
+  }
   if (input.lookup_object_api_name && !getObject(input.lookup_object_api_name)) {
     return {
       ok: false,
@@ -3712,6 +3756,7 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
     ...(autoNumber ? { auto_number: autoNumber } : {}),
     ...(input.line_group?.trim() ? { line_group: input.line_group.trim() } : {}),
     ...(unitOf ? { unit_of: unitOf } : {}),
+    ...(input.data_type === 'formula' && input.is_money === true ? { is_money: true } : {}),
     active: true,
   };
   catalogLive().fields.push(field);
@@ -3841,7 +3886,7 @@ export type UpdateFieldInput = Partial<Pick<FieldDefinition,
   'label' | 'is_required' | 'default_value' | 'value_set_api_name' |
   'lookup_object_api_name' | 'lookup_delete_rule' | 'sort_order' | 'active' | 'zone_role' |
   'show_in_column' | 'summary' | 'formula' | 'default_formula' | 'lookup_filter' | 'auto_number' |
-  'line_group' | 'unit_of'
+  'line_group' | 'unit_of' | 'is_money'
 >>;
 
 export type FieldMutationResult =
@@ -3923,6 +3968,7 @@ export function updateFieldDefinition(
     ...autoPatch,
     ...unitPatch,
     ...(input.line_group !== undefined ? { line_group: input.line_group?.trim() || null } : {}),
+    ...(input.is_money !== undefined ? { is_money: current.data_type === 'formula' && input.is_money === true } : {}),
     label: input.label !== undefined ? input.label.trim() : current.label,
   };
   catalogLive().fields[index] = next;
@@ -4009,21 +4055,80 @@ export function createValueSet(input: CreateValueSetInput): ValueSetMutResult {
   return { ok: true, value_set: vs, items };
 }
 
-/** 1.0.31: change how a picklist is listed (its own order, or alphabetical). */
-export function updateValueSet(apiName: string, input: { keeps_order?: boolean }): ValueSetMutResult {
+/** 1.0.32: does this value ship with VBA (the catalog seed)? A new seed pack puts shipped values back. */
+export function isSeedValueSetItem(valueSetApiName: string, apiValue: string): boolean {
+  const vs = valueSets.find((v) => v.api_name === valueSetApiName);
+  return !!vs && valueSetItems.some((i) => i.value_set_id === vs.id && i.api_value === apiValue);
+}
+
+/**
+ * Change a picklist: how it is listed (1.0.31: its own order, or alphabetical), and its label and
+ * description (1.0.32). One that ships with VBA takes all three from the release.
+ */
+export function updateValueSet(apiName: string, input: { keeps_order?: boolean; label?: string; description?: string }): ValueSetMutResult {
   ensureCatalogHydrated();
   const vs = catalogLive().valueSets.find((v) => v.api_name === apiName);
   if (!vs) return { ok: false, code: 'NOT_FOUND', message: `Unknown value set '${apiName}'.` };
-  // A picklist that ships with VBA takes its order from the release (a new seed pack puts it back).
-  if (input.keeps_order !== undefined && valueSets.some((v) => v.api_name === apiName)) {
-    return { ok: false, code: 'SYSTEM_VALUE_SET', message: `${vs.label} comes with VBA: how it is listed is set by the release. Make your own picklist to choose.` };
+  const sent = (['keeps_order', 'label', 'description'] as const).filter((k) => input[k] !== undefined);
+  // A picklist that ships with VBA takes these from the release (a new seed pack puts them back).
+  if (sent.length && valueSets.some((v) => v.api_name === apiName)) {
+    return { ok: false, code: 'SYSTEM_VALUE_SET', message: `${vs.label} comes with VBA: its name and how it is listed are set by the release. Make your own picklist to choose.` };
   }
+  if (input.label !== undefined) {
+    const label = input.label.trim();
+    if (!label) return { ok: false, code: 'VALIDATION', message: 'A picklist needs a label.' };
+    vs.label = label;
+  }
+  if (input.description !== undefined) vs.description = input.description.trim();
   if (input.keeps_order !== undefined) {
     if (input.keeps_order) vs.keeps_order = true;
     else delete vs.keeps_order;
   }
   persistCatalog();
   return { ok: true, value_set: vs, items: listValueSetItems(vs.id) };
+}
+
+/**
+ * 1.0.32: change one value of a picklist: its label, its place in the order, whether it is offered
+ * (`active`), or its developer value (`new_api_value`). Renaming rewrites the fields that default to
+ * it here; the caller rewrites the records (src/lib/catalog/value-usage.ts). A value that ships
+ * with VBA is not changed (SYSTEM_VALUE): the next seed pack would put it back.
+ */
+export function updateValueSetItem(
+  valueSetApiName: string,
+  apiValue: string,
+  input: { label?: string; sort_order?: number; active?: boolean; new_api_value?: string },
+): ValueSetMutResult & { renamed_to?: string } {
+  ensureCatalogHydrated();
+  const vs = catalogLive().valueSets.find((v) => v.api_name === valueSetApiName);
+  if (!vs) return { ok: false, code: 'NOT_FOUND', message: `Unknown value set '${valueSetApiName}'.` };
+  const item = catalogLive().valueSetItems.find((i) => i.value_set_id === vs.id && i.api_value === apiValue);
+  if (!item) return { ok: false, code: 'ITEM_NOT_FOUND', message: `Option '${apiValue}' not found on ${vs.label}.` };
+  if (isSeedValueSetItem(valueSetApiName, apiValue)) {
+    return { ok: false, code: 'SYSTEM_VALUE', message: `"${item.label}" comes with VBA and stays as the release has it. Values you added to this picklist can be changed.` };
+  }
+  let renamedTo: string | undefined;
+  if (input.new_api_value !== undefined && input.new_api_value.trim() !== apiValue) {
+    const next = input.new_api_value.trim();
+    if (!/^[a-z0-9][a-z0-9_]{0,63}$/.test(next)) {
+      return { ok: false, code: 'INVALID_API_VALUE', message: 'A developer value is lower-case letters, digits and _ (e.g. in_review).' };
+    }
+    if (catalogLive().valueSetItems.some((i) => i.value_set_id === vs.id && i.api_value === next)) {
+      return { ok: false, code: 'EXISTS', message: `${vs.label} already has a value "${next}". To merge the two, delete this one with that as its replacement.` };
+    }
+    remapValueSetItemReferences(valueSetApiName, apiValue, next);
+    item.api_value = next;
+    renamedTo = next;
+  }
+  if (input.label !== undefined) {
+    const label = input.label.trim();
+    if (!label) return { ok: false, code: 'VALIDATION', message: 'A value needs a label.' };
+    item.label = label;
+  }
+  if (input.sort_order !== undefined && Number.isFinite(input.sort_order)) item.sort_order = input.sort_order;
+  if (input.active !== undefined) item.active = input.active;
+  persistCatalog();
+  return { ok: true, value_set: vs, items: listValueSetItemsAll(vs.id), ...(renamedTo ? { renamed_to: renamedTo } : {}) };
 }
 
 export function addValueSetItem(

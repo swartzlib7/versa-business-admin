@@ -11,6 +11,8 @@ export const STAT_SOURCE_FIELDS = [
   "source_value_field",
   "source_filter_field",
   "source_filter_value",
+  "source_filter_field_2",
+  "source_filter_value_2",
 ] as const;
 
 /** At most this many items per push request or pull page (§3.9). */

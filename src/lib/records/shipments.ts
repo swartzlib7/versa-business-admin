@@ -146,6 +146,8 @@ async function owedLines(invoice: RecordInstance, exceptId?: string): Promise<Ow
         line_qty_ordered: qty(ordered),
         line_qty_previous: qty(before),
         line_qty_shipped: qty(owed),
+        // 1.0.32: the invoice line's unit (quantities on the shipment line are in it too).
+        ...(text(line.data?.line_uom) ? { line_uom: text(line.data?.line_uom) } : {}),
         line_source_line_id: line.id,
       },
     });
@@ -282,4 +284,16 @@ export async function retakeLinesFromInvoice(shipment: RecordInstance): Promise<
     return { ok: false, status: 409, code: "NO_INVOICE", message: "The invoice this shipment was made from no longer exists." };
   }
   return owedLines(invoice, shipment.id);
+}
+
+/** 1.0.32: an invoice with shipments is not deleted (409 INVOICE_HAS_SHIPMENTS): delete or re-point them first. */
+export async function invoiceDeleteProblem(record: RecordInstance): Promise<{ code: string; message: string } | null> {
+  if (!isInvoice(record)) return null;
+  const mine = (await listRecords(SHIPMENT_TYPE)).filter((s) => text(s.data?.source_invoice_id) === record.id);
+  if (!mine.length) return null;
+  const list = mine.map(numberOf).slice(0, 6).join(", ");
+  return {
+    code: "INVOICE_HAS_SHIPMENTS",
+    message: `${record.name || "This invoice"} has ${mine.length} shipment${mine.length === 1 ? "" : "s"} (${list}). Delete ${mine.length === 1 ? "it" : "them"} first, or set the invoice's Status to show it is no longer wanted and keep it.`,
+  };
 }

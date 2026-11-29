@@ -101,6 +101,7 @@ A statistic can fill its own values from other records, for example **monthly bu
 | **Date field** | The field with the date: a lines field, or a field of the record itself (listed under **Record fields**), which every line of that record shares. Each line counts in the step its date falls in |
 | **Value field** | The lines field to total per step, e.g. Miles. Empty counts the lines instead |
 | **Only lines where** / **equals** | Optional. Only lines where this field matches, e.g. Business use is ticked (`true`). It can be a field of the record, e.g. only lines of records whose Status is `shipped`. Several values separated by commas match any of them: `shipped, delivered` |
+| **And only where** / **equals** (1.0.32) | Optional. A second condition; a line counts only when both hold, e.g. Status is `shipped, delivered` **and** Product is the boot |
 
 **Units shipped, ready-made:** choose Source record type **Shipments** and leave Date field and Value field empty. On save they fill in: the Shipped quantities, dated by each shipment's Ship date, only for shipments that are Shipped or Delivered (§9, Shipments).
 
@@ -510,11 +511,12 @@ Production → **Stock Receipts**: the **Location**, the **Vendor**, the **Vendo
 
 ### Stock going out: shipments (1.0.30)
 
-Setting a shipment's **Status** to **Shipped** (or Delivered) takes each line's **Shipped** quantity of a stocked product out of its **Ship from** Location, at the product's average cost. Shipped quantities are in the product's stock unit.
+Setting a shipment's **Status** to **Shipped** (or Delivered) takes each line's **Shipped** quantity of a stocked product out of its **Ship from** Location, at the product's average cost.
 
 - **Ship from must hold stock** when the shipment has stocked products; otherwise the save is refused. Lines with a service, or with no product, move nothing, and a shipment of only those needs no stock Location.
 - **Stock may go below zero.** Shipping is never blocked; the product shows **Below zero** until the missing receipt or a count is entered.
 - **The invoice gets its cost:** each invoice line the shipment fills that has no **Unit cost** gets the average cost, so the invoice's Cost total and Margin calculate. A Unit cost you typed is never changed.
+- **Units (1.0.32):** each line has a **Unit** from the product's units. "2 box" of a product that comes in boxes of 10 takes 20 out. An invoice line has a Unit too, Create shipment carries it across, and the invoice's Unit cost is filled per that unit.
 - **To change what shipped,** set Status back to Draft (the stock comes back), change the lines, and set Shipped again. While it has taken stock out, a shipment's products and quantities stay; boxes, tracking and dates can still change.
 - **Shipments shipped before version 1.0.30** left before stock was kept: they take nothing out, and say so when opened.
 
@@ -564,13 +566,27 @@ Every list you pick from is in order of its names: organizations, Locations, pro
 
 **Quote and Estimate** were the same thing, so Document kind now offers Estimate only. Transactions saved as Quote before stay as they are and still convert to an invoice.
 
-### Your own record types (1.0.30)
+### Changing a pick list (1.0.32)
+
+Records Editor → **Picklist** → **Expand** a picklist. Each value has a **Label** (what people see) and a **Developer value** (what records store, and what scripts send).
+
+- **The picklist's own label and description:** type them and **Save name**.
+- **A value:** click **Edit** beside it.
+  - Change the **Label** freely: nothing on the records changes.
+  - Untick **Offered in lists** to hide a value. Records that hold it keep it and show it as "(no longer offered)".
+  - Change the **Developer value** to rename it. VBA shows how many records and lines use it and, when you save, rewrites every one. Scripts that send the old value must be changed too.
+- **Delete** a value (the × beside it): if records use it, choose the value that replaces it; VBA rewrites them.
+
+Picklists and values that come with VBA are shown but not changed here; values you add to them are yours.
+
+### Your own record types (1.0.30, buttons 1.0.32)
 
 An admin can give a **Custom Record type** (Header and lines) the same abilities in **Records Editor**, on the record type:
 
 - **More tables of lines:** add a table with a label and a key. Then, on a lines field (Fields → the field), choose its **Lines table**.
 - **Records of this type move stock:** choose how (in, out, move, count), the Status field and the value that moves stock, the Location, and the Product and Quantity fields on the lines.
 - **Ready feed for statistics:** a statistic that names this type with Date and Value left empty takes it.
+- **Buttons on an open record** (1.0.32): a button sets one field and saves. Give it a label ("Mark received"), the field it sets (Status) and the value (received), and optionally when to show it (only while Status is draft). With "Records of this type move stock", one click posts the record.
 - On a Picklist field of units: **This is the unit of a quantity** ties it to a Product field and a Quantity field, so it offers that product's units and VBA keeps the quantity in the stock unit.
 
 Built-in types (Shipments, Stock Receipts …) show what VBA set for them; those are not changed here.

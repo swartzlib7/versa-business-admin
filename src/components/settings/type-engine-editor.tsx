@@ -25,7 +25,8 @@ type Posting = {
   lenient?: boolean;
 };
 type Feed = { read_from: string; date_field: string; value_field: string; filter_field?: string; filter_value?: string };
-export type EngineDraft = { line_groups?: LineGroup[] | null; stock_posting?: Posting | null; statistic_feed?: Feed | null };
+type SetAction = { key?: string; label: string; set?: { field: string; value: string }; when?: Array<{ field: string; value: string; not?: boolean }>; then?: string; message?: string };
+export type EngineDraft = { line_groups?: LineGroup[] | null; stock_posting?: Posting | null; statistic_feed?: Feed | null; actions?: SetAction[] | null };
 
 const inputCls = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 const KIND_LABEL: Record<string, string> = {
@@ -67,6 +68,7 @@ export function TypeEngineEditor({
   const groups = value.line_groups ?? [];
   const posting = value.stock_posting ?? null;
   const feed = value.statistic_feed ?? null;
+  const buttons = value.actions ?? [];
   const header = fields.filter((f) => f.zone_role !== "list");
   const lines = fields.filter((f) => f.zone_role === "list");
   const numeric = (list: Field[]) => list.filter((f) => ["number", "currency", "formula", "summary"].includes(f.data_type));
@@ -74,7 +76,7 @@ export function TypeEngineEditor({
   const headerLines = structure === "header_lines";
 
   if (isSystem) {
-    if (!groups.length && !posting && !feed) return null;
+    if (!groups.length && !posting && !feed && !buttons.length) return null;
     return (
       <div className="space-y-1 rounded-md border border-border bg-muted/30 p-3 text-sm sm:col-span-2 lg:col-span-3" data-type-engine="built-in">
         <p className="text-xs font-medium text-muted-foreground">Set by VBA for this built-in type (a Custom Record type sets its own)</p>
@@ -92,9 +94,11 @@ export function TypeEngineEditor({
             {feed.filter_field ? `, only where ${feed.filter_field} is ${feed.filter_value}` : ""}.
           </p>
         ) : null}
+        {buttons.length ? <p>Buttons: {buttons.map((b) => b.label).join(", ")}</p> : null}
       </div>
     );
   }
+  const setButton = (i: number, patch: Partial<SetAction>) => onChange({ actions: buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
 
   const setGroup = (i: number, patch: Partial<LineGroup>) => onChange({ line_groups: groups.map((g, j) => (j === i ? { ...g, ...patch } : g)) });
   const setPosting = (patch: Partial<Posting>) =>
@@ -184,6 +188,37 @@ export function TypeEngineEditor({
           ) : null}
         </div>
       ) : null}
+
+      <div className="space-y-2" data-type-buttons>
+        <p className="text-xs font-medium text-muted-foreground">Buttons on an open record</p>
+        <p className="text-[11px] text-muted-foreground">
+          Each button sets one header field and saves, for example &ldquo;Mark received&rdquo; sets Status to received. Show it only while a field has a value, if you like.
+        </p>
+        {buttons.map((b, i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1.2fr_1fr_auto] lg:items-end">
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Button label</span>
+              <input className={inputCls} value={b.label} placeholder="e.g. Mark received" aria-label="Button label" onChange={(e) => setButton(i, { label: e.target.value })} />
+            </label>
+            <Pick label="Sets" value={b.set?.field ?? ""} options={header.filter((f) => !["formula", "summary"].includes(f.data_type))} onChange={(v) => setButton(i, { set: { field: v, value: b.set?.value ?? "" } })} />
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">to</span>
+              <input className={inputCls} value={b.set?.value ?? ""} placeholder="e.g. received" aria-label="Button value" onChange={(e) => setButton(i, { set: { field: b.set?.field ?? "", value: e.target.value } })} />
+            </label>
+            <Pick label="Show only while (optional)" value={b.when?.[0]?.field ?? ""} options={header} optional onChange={(v) => setButton(i, { when: v ? [{ field: v, value: b.when?.[0]?.value ?? "" }] : [] })} />
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">is (commas = any)</span>
+              <input className={inputCls} value={b.when?.[0]?.value ?? ""} disabled={!b.when?.[0]?.field} aria-label="Button condition value" onChange={(e) => setButton(i, { when: [{ field: b.when?.[0]?.field ?? "", value: e.target.value }] })} />
+            </label>
+            <button type="button" className="rounded-md border border-border px-3 py-2 text-sm hover:bg-muted" onClick={() => onChange({ actions: buttons.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted" onClick={() => onChange({ actions: [...buttons, { label: "", set: { field: "", value: "" } }] })}>
+          Add a button
+        </button>
+      </div>
 
       <div className="space-y-2">
         <label className="flex items-center gap-2 text-sm">

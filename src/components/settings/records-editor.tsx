@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { SummaryConfigEditor, summaryFieldOptions } from "@/components/settings/summary-config-editor";
 import { FieldCalcEditor, type UnitOfRule } from "@/components/settings/field-calc-editor";
 import { TypeEngineEditor, type EngineDraft } from "@/components/settings/type-engine-editor";
+import { PicklistEditor } from "@/components/settings/picklist-editor";
 import { SUMMARY_AGGREGATES, type SummaryConfig } from "@/lib/records/summary-fields";
 import { CUSTOM_API_PREFIX, customApiBody, normalizeCustomApiName } from "@/lib/catalog/custom-namespace";
 import {
@@ -34,7 +35,7 @@ import {
 type Parent = { parent_kind: string; parent_api_name: string; label: string; group?: string; baked_in_tabs: string[] };
 type SelectOption = string | { value: string; label: string; group?: string };
 type RT = { id?: string; api_name: string; label: string; description?: string; parent_kind: string; parent_api_name: string; structure: string; object_api_name: string; is_system?: boolean; active?: boolean; show_as_tab?: boolean; sort_order?: number } & EngineDraft;
-type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null };
+type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null; is_money?: boolean };
 type VS = { id?: string; api_name: string; label: string; description?: string; is_system?: boolean; keeps_order?: boolean };
 type VSI = { id: string; api_value: string; label: string; sort_order: number; active: boolean };
 
@@ -624,6 +625,7 @@ export function RecordsEditor() {
           auto_number: patch.auto_number,
           line_group: patch.line_group,
           unit_of: patch.unit_of,
+          is_money: patch.is_money,
         }),
       });
       setStatus("Updated field " + apiName);
@@ -1221,6 +1223,7 @@ export function RecordsEditor() {
                                       line_groups: draft.line_groups !== undefined ? draft.line_groups : t.line_groups ?? null,
                                       stock_posting: draft.stock_posting !== undefined ? draft.stock_posting : t.stock_posting ?? null,
                                       statistic_feed: draft.statistic_feed !== undefined ? draft.statistic_feed : t.statistic_feed ?? null,
+                                      actions: draft.actions !== undefined ? draft.actions : t.actions ?? null,
                                     }}
                                     onChange={(patch) => setEditingType((s) => ({ ...s, [t.api_name]: { ...s[t.api_name], ...patch } }))}
                                   />
@@ -1257,6 +1260,7 @@ export function RecordsEditor() {
                                       ...(draft.line_groups !== undefined ? { line_groups: (draft.line_groups ?? []).filter((g) => g.key || g.label) } : {}),
                                       ...(draft.stock_posting !== undefined ? { stock_posting: draft.stock_posting } : {}),
                                       ...(draft.statistic_feed !== undefined ? { statistic_feed: draft.statistic_feed } : {}),
+                                      ...(draft.actions !== undefined ? { actions: (draft.actions ?? []).filter((b) => b.label || b.set?.field) } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"
@@ -1687,6 +1691,7 @@ export function RecordsEditor() {
                                       auto_number: draft.auto_number !== undefined ? draft.auto_number : f.auto_number ?? null,
                                       line_group: draft.line_group !== undefined ? draft.line_group : f.line_group ?? null,
                                       unit_of: draft.unit_of !== undefined ? draft.unit_of : f.unit_of ?? null,
+                                      is_money: draft.is_money !== undefined ? draft.is_money : f.is_money ?? false,
                                     }}
                                     lineGroups={types.find((t) => t.object_api_name === objectApi)?.line_groups ?? []}
                                     typeFields={allFields.filter((x) => x.object_api_name === objectApi && x.active !== false)}
@@ -1734,6 +1739,7 @@ export function RecordsEditor() {
                                       ...(draft.auto_number !== undefined ? { auto_number: draft.auto_number } : {}),
                                       ...(draft.line_group !== undefined ? { line_group: draft.line_group } : {}),
                                       ...(draft.unit_of !== undefined ? { unit_of: draft.unit_of } : {}),
+                                      ...(draft.is_money !== undefined ? { is_money: draft.is_money } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"
@@ -1975,6 +1981,7 @@ export function RecordsEditor() {
                                     {vs.is_system ? " This picklist comes with VBA; its order is set by the release." : ""}
                                   </p>
                                 </div>
+                                <PicklistEditor apiName={vs.api_name} onChanged={() => { void load(); void loadVsItems(vs.api_name); }} />
                                 <div className="mb-3">
                                   <p className="mb-2 text-sm font-medium">Existing options</p>
                                   {items.length === 0 ? (

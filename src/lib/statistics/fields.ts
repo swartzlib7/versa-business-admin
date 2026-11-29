@@ -26,6 +26,8 @@ export const STAT_HEADER_FIELD_APIS = [
   "source_value_field",
   "source_filter_field",
   "source_filter_value",
+  "source_filter_field_2",
+  "source_filter_value_2",
   "created_by",
   "last_modified_by",
 ] as const;

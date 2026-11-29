@@ -19,6 +19,9 @@ export type StatSource = {
   valueField: string | null;
   filterField: string | null;
   filterValue: string | null;
+  /** 1.0.32: a second filter; a line counts only when it passes both. */
+  filterField2?: string | null;
+  filterValue2?: string | null;
 };
 
 export const STAT_SOURCE_FIELD_APIS = [
@@ -29,6 +32,8 @@ export const STAT_SOURCE_FIELD_APIS = [
   "source_value_field",
   "source_filter_field",
   "source_filter_value",
+  "source_filter_field_2",
+  "source_filter_value_2",
 ] as const;
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -46,6 +51,8 @@ export function statSourceFromData(data: Record<string, unknown>): StatSource | 
     valueField: text(data.source_value_field) || null,
     filterField: text(data.source_filter_field) || null,
     filterValue: typeof data.source_filter_value === "string" ? data.source_filter_value : null,
+    filterField2: text(data.source_filter_field_2) || null,
+    filterValue2: typeof data.source_filter_value_2 === "string" ? data.source_filter_value_2 : null,
   };
 }
 
@@ -55,9 +62,14 @@ export function parseLineDate(raw: unknown, timeZone: string): Date | null {
 }
 
 function lineMatches(line: Record<string, unknown>, source: StatSource): boolean {
-  if (!source.filterField) return true;
-  const raw = text(line[source.filterField]);
-  const want = (source.filterValue ?? "").trim();
+  // 1.0.32: two filters, both must hold ("Status is Shipped or Delivered" and "Product is the boot").
+  return filterHolds(line, source.filterField, source.filterValue) && filterHolds(line, source.filterField2 ?? null, source.filterValue2 ?? null);
+}
+
+function filterHolds(line: Record<string, unknown>, field: string | null, value: string | null): boolean {
+  if (!field) return true;
+  const raw = text(line[field]);
+  const want = (value ?? "").trim();
   if (want === "true" || want === "false") {
     const on = raw === "true" || raw === "1";
     return want === "true" ? on : !on;

@@ -221,6 +221,7 @@ export const PRINT_PACK: PackTemplate[] = [
             { field: "line_description", label: "Description", width: 2.6 },
             { field: "line_qty_ordered", label: "Ordered", width: 1 },
             { field: "line_qty_shipped", label: "Shipped", width: 1 },
+            { field: "line_uom", label: "Unit", width: 0.8 },
             { field: "line_qty_backordered", label: "Backordered", width: 1.2 },
             { field: "line_box", label: "Box", width: 0.8 },
           ],

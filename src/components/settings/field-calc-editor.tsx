@@ -20,6 +20,8 @@ type Draft = {
   line_group?: string | null;
   /** 1.0.30: a Picklist of units tied to a product and a quantity (state_stock.md §7). */
   unit_of?: UnitOfRule | null;
+  /** 1.0.32: a Formula that works out an amount of money. */
+  is_money?: boolean;
 };
 type TypeField = { api_name: string; label: string; data_type: string; zone_role?: "header" | "list" | null; lookup_object_api_name?: string | null };
 
@@ -182,6 +184,10 @@ export function FieldCalcEditor({
           <span className="text-xs font-medium text-muted-foreground">Formula</span>
           <input className={inputCls} value={value.formula ?? ""} onChange={(e) => onChange({ formula: e.target.value })} />
           <span className="block text-[11px] text-muted-foreground">{FORMULA_HELP}</span>
+          <span className="flex items-center gap-2 pt-1 text-sm">
+            <input type="checkbox" checked={!!value.is_money} onChange={(e) => onChange({ is_money: e.target.checked })} aria-label="An amount of money" />
+            <span>An amount of money (prints with the currency sign; a Summary of it does too)</span>
+          </span>
         </label>
       ) : null}
       {isNumber ? (

@@ -7,13 +7,15 @@
  * Pure checks against the type's fields; `PATCH /api/catalog/record-types/<name>` calls them.
  */
 import type { FieldDefinition } from "@/lib/fixtures/catalog";
-import type { RecordTypeDefinition, StatisticFeed, StockPosting } from "@/lib/fixtures/record-types";
+import type { RecordAction, RecordTypeDefinition, StatisticFeed, StockPosting } from "@/lib/fixtures/record-types";
 import { mainGroupKey } from "@/lib/records/line-groups";
 
 export type TypeProperties = {
   line_groups?: Array<{ key: string; label: string }> | null;
   stock_posting?: StockPosting | null;
   statistic_feed?: StatisticFeed | null;
+  /** 1.0.32: buttons that set one header field (the only kind a Custom Record type declares). */
+  actions?: RecordAction[] | null;
 };
 
 type Problem = { code: string; message: string };
@@ -23,7 +25,7 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).tr
 // `run` (production runs) comes with the release: its output fields are not set here.
 const KINDS = ["receipt", "count", "out", "move"] as const;
 
-export const TYPE_PROPERTY_KEYS = ["line_groups", "stock_posting", "statistic_feed"] as const;
+export const TYPE_PROPERTY_KEYS = ["line_groups", "stock_posting", "statistic_feed", "actions"] as const;
 
 /** Check and tidy the properties sent. `undefined` = not sent; `null` (or an empty list) = clear. */
 export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDefinition[], body: Record<string, unknown>): Cleaned {
@@ -37,7 +39,7 @@ export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDef
       message: `${type.label} is a built-in type: its ${sent.join(", ")} come with the release and can't be changed. Make a Custom Record type to set your own.`,
     };
   }
-  if (type.structure !== "header_lines" && (body.line_groups || body.stock_posting)) {
+  if (type.structure !== "header_lines" && ((Array.isArray(body.line_groups) && body.line_groups.length) || body.stock_posting)) {
     return { ok: false, code: "INVALID_TYPE_PROPERTY", message: "Lines tables and stock posting need a Header and lines type." };
   }
   const live = fields.filter((f) => f.active !== false);
@@ -138,6 +140,47 @@ export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDef
       }
       out.statistic_feed = feed;
     }
+  }
+  if (body.actions !== undefined) {
+    const raw = Array.isArray(body.actions) ? (body.actions as Array<Record<string, unknown>>) : [];
+    const any = new Map(live.map((f) => [f.api_name, f]));
+    const seen = new Set<string>();
+    const actions: RecordAction[] = [];
+    const conditions = (list: unknown, what: string): Array<{ field: string; value: string; not?: boolean }> | Problem => {
+      const out: Array<{ field: string; value: string; not?: boolean }> = [];
+      for (const c of Array.isArray(list) ? (list as Array<Record<string, unknown>>) : []) {
+        const field = text(c?.field);
+        if (!field) continue;
+        if (!header.has(field)) return { code: "INVALID_ACTIONS", message: `Button ${what}: no header field "${field}".` };
+        out.push({ field, value: text(c?.value), ...(c?.not === true || text(c?.not) === "true" ? { not: true } : {}) });
+      }
+      return out;
+    };
+    for (const a of raw) {
+      const label = text(a?.label);
+      const key = text(a?.key) || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const set = (a?.set ?? {}) as Record<string, unknown>;
+      const field = text(set.field);
+      if (!label) return bad("INVALID_ACTIONS", "A button needs a label.");
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(key)) return bad("INVALID_ACTIONS", `Button "${label}": its key must be lower-case letters, digits and - .`);
+      if (seen.has(key)) return bad("INVALID_ACTIONS", `Two buttons have the key "${key}".`);
+      if (!field || !header.has(field)) return bad("INVALID_ACTIONS", `Button "${label}" must set a header field of this type${field ? ` ("${field}" is not one)` : ""}.`);
+      const target = any.get(field)!;
+      if (target.read_only || target.auto_number || ["formula", "summary"].includes(target.data_type)) return bad("INVALID_ACTIONS", `Button "${label}": ${target.label} is worked out by VBA and can't be set.`);
+      const when = conditions(a?.when, `"${label}"`);
+      if (!Array.isArray(when)) return { ok: false, ...when };
+      seen.add(key);
+      actions.push({
+        key,
+        label,
+        set: { field, value: text(set.value) },
+        then: "reload",
+        ...(when.length ? { when } : {}),
+        ...(text(a?.confirm) ? { confirm: text(a?.confirm) } : {}),
+        message: text(a?.message) || `${label}: done.`,
+      });
+    }
+    out.actions = actions.length ? actions : null;
   }
   return { ok: true, value: out };
 }

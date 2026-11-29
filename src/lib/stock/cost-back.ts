@@ -26,11 +26,19 @@ export async function writeCostBack(record: RecordInstance): Promise<number> {
     if (m.kind === "reversal" || reversed.has(m.id) || m.cost_unknown || !(m.qty < 0)) continue;
     if (m.source_line_id) costOfLine.set(m.source_line_id, m.unit_cost);
   }
+  // 1.0.32: the movement's cost is per stock unit; the source line's cost is per ITS unit. A line
+  // shipped as "2 box" of 10 each went out as 20: the cost of one box is 10 × the unit cost.
+  const posting = stockPostingOf(record.type_api_name);
+  const typedQty = posting?.qty_fallback_field;
   const costOfSource = new Map<string, number>();
   for (const line of record.lines ?? []) {
     const from = text(line.data?.[cfg.line_field]);
     const cost = costOfLine.get(line.id);
-    if (from && cost !== undefined && !costOfSource.has(from)) costOfSource.set(from, cost);
+    if (!from || cost === undefined || costOfSource.has(from)) continue;
+    const stockQty = Number(text(line.data?.[posting?.qty_field ?? ""]));
+    const typed = typedQty ? Number(text(line.data?.[typedQty])) : NaN;
+    const factor = stockQty > 0 && typed > 0 ? stockQty / typed : 1;
+    costOfSource.set(from, cost * factor);
   }
   if (!costOfSource.size) return 0;
   const source = await adapter.getRecord(sourceId);

@@ -306,6 +306,12 @@ export async function DELETE(
     if (problem) {
       return NextResponse.json({ error: problem }, { status: 409 });
     }
+    // 1.0.32: an invoice that shipments were made from stays, or they would point at nothing.
+    const { invoiceDeleteProblem } = await import('@/lib/records/shipments');
+    const held = await invoiceDeleteProblem(existing);
+    if (held) {
+      return NextResponse.json({ error: held }, { status: 409 });
+    }
   }
   if (adapter.deleteRecord) {
     const deleted = await adapter.deleteRecord(id);

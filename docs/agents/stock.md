@@ -124,3 +124,5 @@ PATCH /api/catalog/record-types/<c_type>
 ```
 
 `kind`: `receipt` (in; `value_field` = the line's total cost, else it comes in at the average), `out` (`lenient: true` leaves lines without a stocked product alone), `move` (needs `to_location_field`), `count` (`unit_cost_field`, `on_hand_field`). `qty_field` is the quantity in the stock unit: give the lines a Unit field with `unit_of` and use its `stock_qty_field`. `400 INVALID_STOCK_POSTING` names what is wrong; `null` clears it. `line_groups` (more tables of lines) and `statistic_feed` are set the same way. Built-in types answer `400 SYSTEM_TYPE_PROPERTY`.
+
+**One-click posting (1.0.32):** give the type a button with `actions: [{ "label": "Mark in", "set": { "field": "c_state", "value": "in" }, "when": [{ "field": "c_state", "value": "" }] }]` in the same `PATCH`. Staff press it on the open record; over the API it is `POST /api/records/<id>/action` with `{ "key": "mark-in" }`.

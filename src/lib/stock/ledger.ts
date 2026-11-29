@@ -51,6 +51,13 @@ export function isPostedStatus(cfg: StockPosting, status: string): boolean {
   return cfg.post_values.includes(status);
 }
 
+/** A line's quantity in the stock unit; 1.0.32: the rule's fallback field when that is empty. */
+export function lineQty(cfg: StockPosting, data: Record<string, unknown> | null | undefined): number {
+  const own = text(data?.[cfg.qty_field]);
+  if (own !== "" || !cfg.qty_fallback_field) return num(own);
+  return num(data?.[cfg.qty_fallback_field]);
+}
+
 /** The record's stock lines (the posting rule's group). */
 export function stockLines<L extends { line_group?: string | null; data?: Record<string, unknown> | null }>(
   typeApiName: string,
@@ -168,7 +175,7 @@ export async function postingLines<L extends { id?: string; line_group?: string 
   const stocked = new Map<string, boolean>();
   const out: L[] = [];
   for (const l of lines) {
-    if (!(num(l.data?.[cfg.qty_field]) > 0)) continue;
+    if (!(lineQty(cfg, l.data) > 0)) continue;
     const id = text(l.data?.[cfg.product_field]);
     if (!stocked.has(id)) {
       const product = adapter.getRecord ? await adapter.getRecord(id) : null;
@@ -270,7 +277,7 @@ export async function syncStockPosting(record: RecordInstance, by: string | null
     } else {
       for (const l of lines) {
         const product = text(l.data[cfg.product_field]);
-        const qty = num(l.data[cfg.qty_field]);
+        const qty = lineQty(cfg, l.data);
         if (qty === 0) continue;
         const s = costs.get(product)!;
         if (cfg.kind === "receipt") {

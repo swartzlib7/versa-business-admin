@@ -33,7 +33,13 @@ import { isPostgresDataSource } from "@/lib/db/data-source";
 const FLAG = "__versaCatalogDurableInstalled__";
 
 let hydrating = false;
-let hydrated = false;
+// 1.0.32: once per process, not once per bundle. This module loads in several bundles (each page
+// and route group has its own copy), while the catalog it fills lives on globalThis. A copy loading
+// later (the first visit to a page after a start) used to read the database again and lay that
+// over memory, so a catalog change saved a moment earlier could be lost.
+const HYDRATED_KEY = "__vbaCatalogHydrated__";
+const CHANGED_KEY = "__vbaCatalogChangedSinceStart__";
+const flags = globalThis as Record<string, unknown>;
 
 function liveOverlay(): CatalogOverlay {
   return {
@@ -66,6 +72,8 @@ function applyAll(overlay: CatalogOverlay, opts?: { systemSeedWins?: boolean }):
 
 function persistNow(): void {
   if (hydrating) return;
+  // A change made before the database copy has been read at start: memory is newer than that copy.
+  flags[CHANGED_KEY] = true;
   const overlay = liveOverlay();
   writeOverlayFile(overlay);
   if (isPostgresDataSource()) {
@@ -79,8 +87,8 @@ function persistNow(): void {
 }
 
 export function ensureDurableCatalog(): void {
-  if (hydrated) return;
-  hydrated = true;
+  if (flags[HYDRATED_KEY]) return;
+  flags[HYDRATED_KEY] = true;
   const fromFile = readOverlayFile();
   const rebaseFile = !!fromFile && (fromFile.seed_pack ?? "") !== CATALOG_SEED_PACK;
   if (fromFile) applyAll(fromFile, { systemSeedWins: rebaseFile });
@@ -94,9 +102,12 @@ export function ensureDurableCatalog(): void {
     if ((overlay?.seed_pack ?? "") !== CATALOG_SEED_PACK) persistNow();
   };
   if (isPostgresDataSource()) {
+    flags[CHANGED_KEY] = false;
     void readOverlayPostgres().then((fromDb) => {
       const rebaseDb = !!fromDb && (fromDb.seed_pack ?? "") !== CATALOG_SEED_PACK;
-      if (fromDb) applyAll(fromDb, { systemSeedWins: rebaseDb });
+      // 1.0.32: not when the catalog was changed while this read was under way (memory is newer;
+      // that change has been written to the file and is on its way to the database).
+      if (fromDb && !flags[CHANGED_KEY]) applyAll(fromDb, { systemSeedWins: rebaseDb });
       stampIfNeeded(fromDb ?? fromFile);
     });
   } else {
@@ -162,7 +173,7 @@ export function ensureDurableCatalog(): void {
 }
 
 function persistHook(): void {
-  if (!hydrated) ensureDurableCatalog();
+  if (!flags[HYDRATED_KEY]) ensureDurableCatalog();
   persistNow();
 }
 

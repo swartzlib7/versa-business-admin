@@ -77,6 +77,8 @@ export async function buildReceiptFromBill(bill: RecordInstance): Promise<Built>
       data: {
         line_product_id: productId,
         line_qty: qty(owed),
+        // 1.0.32: the bill line's unit (its price is per that unit).
+        ...(text(line.data?.line_uom) ? { line_unit: text(line.data?.line_uom) } : {}),
         line_unit_cost: text(line.data?.line_unit_price),
         line_source_line_id: line.id,
       },

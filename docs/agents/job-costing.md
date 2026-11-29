@@ -7,3 +7,5 @@ Customer and vendor are **organizations** (`GET /api/organizations?org_type=cust
 3. **Bill** — when the vendor charges: `POST /api/records` with `document_kind = "bill"`, `classification = "disbursement"`, `counterparty_organization_id` = vendor, `project_id`, `amount` = what they charged (tax included).
 4. **Match** — `PATCH` the **invoice** with all its lines, setting `line_vendor_bill_id` = bill id on each line the bill covered. Send `line_actual_cost` only when the bill differs from the estimate for that line. VBA refuses an over-allocation (`OVER_ALLOCATED`) and keeps the bill's `allocated_total` / `allocated_remaining`.
 5. **Review** — `GET /api/records/<project id>/linked` shows the project's estimates, invoices and bills with totals per kind.
+
+**Units on lines (1.0.32):** a Transaction line with a Product has `line_uom`, one of the product's units (empty = its stock unit); `line_quantity`, `line_unit_price` and `line_unit_cost` are per that unit. `line_stock_qty` is worked out. A unit the product doesn't have answers `400 UNIT_NOT_FOR_PRODUCT`.

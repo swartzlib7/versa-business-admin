@@ -119,6 +119,8 @@ export type ListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.32: labels of picklist values no longer offered (records may still hold one). */
+  hiddenLabels?: Record<string, string>;
   /** 1.0.31: a Unit tied to a product (this row's field): offers only that product's units. */
   unitOf?: { product_field: string } | null;
   /** header_lines placement — listing filters by this; omitted on other tables. */
@@ -578,7 +580,8 @@ function FieldInput({
   if (
     field.key === "source_date_field" ||
     field.key === "source_value_field" ||
-    field.key === "source_filter_field"
+    field.key === "source_filter_field" ||
+    field.key === "source_filter_field_2"
   ) {
     return (
       <LineFieldSelect
@@ -872,6 +875,9 @@ function FieldInput({
           }}
         >
           <option value="">Select…</option>
+          {value && !(field.options ?? []).includes(value) ? (
+            <option value={value}>{field.hiddenLabels?.[value] ?? value} (no longer offered)</option>
+          ) : null}
           {(field.options ?? []).map((o, i) => (
             <option key={o} value={o} disabled={field.disabledOptions?.includes(o)}>
               {field.optionLabels?.[i] ?? o}
@@ -1130,6 +1136,7 @@ export function EntityListing<T extends Record<string, unknown>>({
     if (field?.kind === "select" && field.optionLabels) {
       const i = field.options?.indexOf(raw) ?? -1;
       if (i >= 0) return field.optionLabels[i] ?? raw;
+      if (field.hiddenLabels?.[raw]) return field.hiddenLabels[raw];
     }
     if (field?.kind === "slider") return raw === "" ? "" : `${raw}%`;
     // 1.0.14: checkboxes and dates read like the forms do.

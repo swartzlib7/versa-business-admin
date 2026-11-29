@@ -1,9 +1,25 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.31 (2026-11-28)
+**Current:** 1.0.32 (2026-11-28)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.32 — the open gaps: pick lists you can edit, units on invoices and shipments, your own buttons
+
+No migrations. No new libraries. Catalog seed pack `1.0.32-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.29.
+
+- **Pick lists can be edited.** A value has a **label** (what people see) and a **developer value** (what records store). Records Editor → Picklist → a picklist now lets you change the picklist's own label and description, a value's label, and whether a value is still offered. You can also **rename a developer value**: VBA shows how many records and lines use it, and rewrites every one. What ships with VBA stays as the release has it; picklists and values you added are yours to change.
+- **Fixed: deleting a used value.** Deleting a picklist value with a replacement only looked at records held in memory, so on a database install the value stayed on its records. It now counts and rewrites the stored records and lines.
+- **A hidden value still reads right.** A record that holds a value no longer offered (a transaction saved as Quote) shows its label, on screen and in print, and its form keeps it as "Quote (no longer offered)".
+- **Units on invoice and shipment lines.** Transaction lines and shipment lines get a **Unit** tied to the product: "2 box" of a product that comes in boxes of 10 is 20 in stock. Create shipment carries the unit across; shipping takes the right quantity out; the invoice's Unit cost is filled per its own unit (the cost of a box, not of one). Receive stock keeps the bill line's unit. The old free-text Unit on shipment lines is hidden; lines saved before still ship by their Shipped quantity.
+- **Buttons you declare.** A Custom Record type can have its own buttons on an open record: each sets one field and saves ("Mark received" sets Status to received), shown only while a field has a value if you like. Records Editor → the record type → **Buttons on an open record**. Clone and Convert to invoice are now declared the same way as the other buttons.
+- **Statistics take a second filter.** A statistic fed from records has **And only where … equals …**: both conditions must hold ("Shipped or Delivered" and "this product").
+- **Printed money.** Formula fields that are amounts of money (Line cost, Margin, a run's extra cost) print with the currency sign, and so do totals of them (a receipt's Total cost). Records Editor → a Formula field → **An amount of money** marks your own.
+- **An invoice with shipments is not deleted.** The message names them; delete them first.
+- **Fixed: a setting changed just after a restart could be lost.** The first visit to a page after a start made VBA read its catalog (record types, fields, picklists, layouts) from the database again and lay it over what was in memory, so a change saved a moment earlier could disappear. The catalog is now read once per start.
+- **Fixed: a lookup field to a record type nobody had opened yet.** Adding a lookup to Locations or Products was refused as an unknown type until someone had opened that tab once. Found by upgrading a 1.0.20 backup straight to this version, which is now a tested path (Ops Manual, section 5.2.30).
+- **Over the API:** `PATCH /api/catalog/value-sets/<name>` edits a picklist or one value (`api_value`, `label`, `active`, `new_api_value`); `GET …?usage=<value>` counts where a value is used and `?all=1` lists hidden values too; `POST /api/records/<id>/action` presses a button; `PATCH /api/catalog/record-types/<name>` takes `actions`; statistics take `source_filter_field_2` and `source_filter_value_2`; fields take `is_money`.
 
 ## 1.0.31 — Bills of Materials, production runs, alphabetical pick lists
 

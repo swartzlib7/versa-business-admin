@@ -730,6 +730,22 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.30 (from older vers
 
 Health reports `"version":"1.0.31"`.
 
+### 5.2.29 Existing install to 1.0.32 (pick list editing, units on invoices and shipments, buttons)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.30 or 1.0.31. No new libraries. Catalog seed pack `1.0.32-r1`. Back up first (`npm run backup`).
+
+- The first start merges the new catalog seed: **Unit** on Transaction lines and on Shipment lines (the old free-text Unit on shipment lines is hidden, its values kept), the second statistics filter, and the buttons declared on record types. The Packing Slip template gains a Unit column where it was not edited.
+- **Units:** nothing to do for existing records. A line with a Product and no Unit is in the product's stock unit, as before. Shipment lines saved before this version ship by their Shipped quantity.
+- **Pick lists:** deleting a value that records use now asks for a replacement and rewrites the stored records. If a value was deleted with a replacement on an earlier version, records may still hold the old value: open the picklist in Records Editor, add the old value back, then delete it again with its replacement.
+- **Scripts and agents:** `DELETE /api/catalog/value-sets/<name>` for a used value answers `409 REPLACEMENT_REQUIRED` with `usage` (it answered 200 before when the records were in the database). `DELETE /api/records/<invoice>` answers `409 INVOICE_HAS_SHIPMENTS` while it has shipments.
+- Check after the restart: health shows `"version":"1.0.32"`; an invoice's lines have a **Unit** column; Records Editor → Picklist → a picklist shows its values with **Edit**; `GET /api` lists `/api/records/{id}/action`.
+
+Health reports `"version":"1.0.32"`.
+
+### 5.2.30 Several versions in one upgrade
+
+An install several versions behind is upgraded in one go: check out the newest version, then the steps of §5.2.1 once (`npm ci`, `npm run db:migrate`, build, restart). `npm run db:migrate` runs every migration the database has not had, in order; the first start then merges the newest catalog seed and runs each version's one-time step (the stock Location tick, listing shipments shipped before stock was kept, the shipped print templates). Read the "Existing install to …" sections for every version you pass, for what to check and what scripts must change; the ones that need an action are §5.2.24 (`npm ci`), §5.2.26 (opening stock), §5.2.27 (Holds stock on the Locations you ship from; edited print templates). Tested 2026-11-28 from a 1.0.20 backup straight to 1.0.32.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -838,6 +854,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-28 | §5.2.29: upgrade to 1.0.32 (no migration; pick list editing and rename, units on invoice and shipment lines, declared buttons, second statistics filter, money on printed formulas). §5.2.30: several versions in one upgrade. |
 | 2026-11-28 | §5.2.28: upgrade to 1.0.31 (no migration; Production Runs, Bill of Materials, two print templates, Quote hidden, alphabetical pick lists). |
 | 2026-11-28 | §5.2.27: upgrade to 1.0.30 (migration 0026; shipments take stock out, older shipped shipments listed never to post; Stock Moves; Information only invoice lines; LINE_ON_SHIPMENT; Issuer on printed documents; Custom Record types hold records). |
 | 2026-11-27 | §5.2.25: upgrade to 1.0.28 (template maker in Records Editor; Required fields checked on every save, REQUIRED_FIELD). |

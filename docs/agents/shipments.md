@@ -15,7 +15,8 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 
 | Line field | What it holds |
 |---|---|
-| `line_product_id`, `line_sku`, `line_description`, `line_unit`, `line_box` | The product, its SKU or variant as text, and which box it is in |
+| `line_product_id`, `line_sku`, `line_description`, `line_box` | The product, its SKU or variant as text, and which box it is in |
+| `line_uom` (1.0.32) | The unit of Ordered, Shipped before and Shipped: one of the product's units (empty = its stock unit; `400 UNIT_NOT_FOR_PRODUCT`). Create shipment copies the invoice line's `line_uom`. `line_stock_qty` (worked out) is Shipped in the stock unit, which is what leaves stock. The free-text `line_unit` is hidden: don't send it |
 | `line_qty_ordered` | The invoice line's quantity |
 | `line_qty_previous` | Shipped before: worked out on every save from this invoice's earlier shipments. Don't send it |
 | `line_qty_shipped` | What this shipment sends |
@@ -34,13 +35,13 @@ Shipped before counts every earlier shipment of the invoice, whatever its status
 
 ## Shipping takes stock out (1.0.30)
 
-`status` `shipped` or `delivered` takes each line's `line_qty_shipped` of a stocked product (`product_kind` `product` or empty) out of `ship_from_location_id`, at the product's average cost, in the product's stock unit. Stock detail: [stock.md](stock.md).
+`status` `shipped` or `delivered` takes each line's Shipped quantity of a stocked product (`product_kind` `product` or empty) out of `ship_from_location_id`, at the product's average cost. The quantity that leaves is `line_stock_qty`: `line_qty_shipped` in the line's unit `line_uom`, converted to the product's stock unit (1.0.32). Stock detail: [stock.md](stock.md).
 
 - Lines with a service, with no product, or with no quantity move nothing. A shipment with no stocked line needs no stock Location.
 - `400 NO_STOCK_LOCATION`: it has stocked lines and Ship from is empty or doesn't hold stock. Stock may go below zero: shipping is never refused for lack of stock.
 - Back to `draft` or `packed` returns the stock (reversal movements). Shipped ↔ Delivered posts nothing more.
 - While it has stock out, a line's `line_product_id` and `line_qty_shipped` can't change and lines can't be added or removed (`400 STOCK_POSTED`), and the shipment can't be deleted (`409 STOCK_POSTED`). Set `status` back to `draft` first. Box, description, tracking and dates still save.
-- The invoice line a shipment line fills (`line_source_line_id`) gets `line_unit_cost` = the cost it went out at, when that field is empty. A cost already there is never changed, and reversing the shipment doesn't clear it.
+- The invoice line a shipment line fills (`line_source_line_id`) gets `line_unit_cost` = the cost it went out at, per the line's unit (the cost of a box for a line in boxes, 1.0.32), when that field is empty. A cost already there is never changed, and reversing the shipment doesn't clear it.
 - Shipments Shipped or Delivered before the upgrade to 1.0.30 never post; `GET /api/records/<id>/notices` answers `SHIPPED_BEFORE_STOCK` for them.
 
 ## Invoice what you ship; Information only lines (1.0.30)
@@ -57,3 +58,5 @@ Put on the invoice what the customer receives. An assembled product is one invoi
 4. `PATCH` the lines (`line_qty_shipped`, `line_box`), then `status: "shipped"`.
 
 `GET /api/records/<shipment id>/notices` tells you when a shipment no longer matches its invoice: `[{ code: "INVOICE_CHANGED", level: "warning", message, steps: [...] }]`. An empty list means it matches. Check it before shipping a shipment made earlier.
+
+An invoice with shipments can't be deleted (`409 INVOICE_HAS_SHIPMENTS`, 1.0.32): delete its shipments first.

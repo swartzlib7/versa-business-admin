@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSessionFromRequest, isAuthenticated, isAdmin } from '@/lib/auth';
 import {
   getRecordType,
+  recordActionsOf,
   updateRecordType,
   deleteRecordType,
   type RecordStructure,
@@ -51,7 +52,8 @@ export async function GET(
   if (type.structure === "header_lines") normalizeZoneRoles(type.object_api_name);
   const fields = listAllFieldDefinitions(type.object_api_name);
   const schema = getObjectSchema(type.object_api_name);
-  return NextResponse.json({ data: { type, fields, schema } });
+  // 1.0.32: `all_actions` = the type's buttons followed by the ones every record has (Clone).
+  return NextResponse.json({ data: { type: { ...type, all_actions: recordActionsOf(type) }, fields, schema } });
 }
 
 export async function PATCH(

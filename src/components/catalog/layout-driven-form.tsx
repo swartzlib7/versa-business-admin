@@ -142,7 +142,8 @@ function FieldInput({
   if (
     field.key === "source_date_field" ||
     field.key === "source_value_field" ||
-    field.key === "source_filter_field"
+    field.key === "source_filter_field" ||
+    field.key === "source_filter_field_2"
   ) {
     return (
       <LineFieldSelect
@@ -445,6 +446,9 @@ function FieldInput({
           }}
         >
           <option value="">Select…</option>
+          {value && !(field.options ?? []).includes(value) ? (
+            <option value={value}>{field.hiddenLabels?.[value] ?? value} (no longer offered)</option>
+          ) : null}
           {(field.options ?? []).map((o, i) => (
             <option key={o} value={o}>
               {field.optionLabels?.[i] ?? o}

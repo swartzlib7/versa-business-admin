@@ -175,6 +175,8 @@ const STAT_SOURCE_FIELDS: Array<[string, string]> = [
   ["source_value_field", "Value field"],
   ["source_filter_field", "Only lines where"],
   ["source_filter_value", "equals"],
+  ["source_filter_field_2", "And only where"],
+  ["source_filter_value_2", "equals"],
 ];
 
 function ensureStatSourceSection(config: LayoutConfig): LayoutConfig {

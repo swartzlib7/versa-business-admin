@@ -111,7 +111,11 @@ export async function stockLockProblem(args: {
     const sent = all ? args.lines : stockLines(args.typeApiName, cfg, args.lines);
     const units = new Set(args.fields.filter((f) => f.unit_of).map((f) => f.api_name));
     // A lenient rule (Shipments) locks what moved stock: the product and the quantity.
-    const names = cfg.lenient ? [cfg.product_field, cfg.qty_field] : typedLineFields(args.fields);
+    // 1.0.32: what staff type is the quantity (the fallback field) and its Unit; the stock quantity follows.
+    const unitOfQty = args.fields.find((f) => f.unit_of?.stock_qty_field === cfg.qty_field)?.api_name;
+    const names = cfg.lenient
+      ? [cfg.product_field, cfg.qty_fallback_field ?? cfg.qty_field, ...(unitOfQty ? [unitOfQty] : [])]
+      : typedLineFields(args.fields);
     if (linesChanged(sent, stored, names, units)) changed.push(cfg.lenient ? "the products and quantities on its lines" : "its lines");
   }
   if (!changed.length) return null;

@@ -248,3 +248,41 @@ export async function fillRunMaterials(id: string, userId: string | null): Promi
   await afterRecordWrite(result.instance, current);
   return { ok: true, instance: result.instance };
 }
+
+/** 1.0.32: does a button's condition hold for this record? `value`: any of these (commas); empty = the field is empty. */
+export function conditionHolds(data: Record<string, unknown> | null | undefined, c: { field: string; value: string; not?: boolean }): boolean {
+  const have = String(data?.[c.field] ?? "").trim();
+  const want = String(c.value ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  const hit = want.length ? want.includes(have) : have === "";
+  return c.not ? !hit : hit;
+}
+
+/**
+ * 1.0.32: press a `set` button of the record's type: one header field takes the button's value,
+ * saved through the pipeline like any edit.
+ */
+export async function runSetAction(id: string, key: string, userId: string | null): Promise<ActionResult> {
+  const current = await getRecord(id);
+  if (!current || !adapter.updateRecord) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
+  const type = getRecordType(foldRecordTypeApiName(current.type_api_name));
+  const action = (type?.actions ?? []).find((a) => a.key === key && a.set);
+  if (!action?.set) return { ok: false, status: 400, code: "UNKNOWN_ACTION", message: `${type?.label ?? "This record type"} has no button "${key}" that sets a field.` };
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries(current.data ?? {})) data[k] = v === null || v === undefined ? "" : String(v);
+  if (!("status" in data) && current.status) data.status = current.status;
+  const off = [...(action.when ?? []).filter((c) => !conditionHolds(data, c)), ...(action.disabled_when ?? []).filter((c) => conditionHolds(data, c))];
+  if (off.length) return { ok: false, status: 409, code: "ACTION_NOT_OFFERED", message: `"${action.label}" is not offered for this record as it stands (${off.map((c) => c.field).join(", ")}).` };
+  data[action.set.field] = action.set.value;
+  if (userId) data.last_modified_by = userId;
+  data.updated_at = new Date().toISOString();
+  const prepared = await prepareRecordWrite({ typeApiName: current.type_api_name, data, current });
+  if (!prepared.ok) return { ok: false, status: 400, code: prepared.code, message: prepared.message };
+  const result = await adapter.updateRecord(id, {
+    ...(action.set.field === "status" ? { status: action.set.value } : {}),
+    data: prepared.data,
+    ...(prepared.lines ? { lines: prepared.lines } : {}),
+  });
+  if (!result.ok) return { ok: false, status: 400, code: result.code, message: result.message };
+  await afterRecordWrite(result.instance, current);
+  return { ok: true, instance: result.instance };
+}

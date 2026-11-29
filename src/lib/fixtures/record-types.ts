@@ -49,15 +49,26 @@ export interface RecordTypeDefinition {
 export type ActionCondition = { field: string; value: string; not?: boolean };
 
 export type RecordAction = {
-  /** The route segment: `POST /api/records/<id>/<key>`. */
+  /** The route segment: `POST /api/records/<id>/<key>`. For a `set` action, its own name. */
   key: string;
   label: string;
+  /**
+   * 1.0.32: a button that sets one header field (Mark received: Status = received), saved like any
+   * edit. The only kind a Custom Record type can declare; it calls `POST /api/records/<id>/action`.
+   */
+  set?: { field: string; value: string };
+  /** 1.0.32: shown but greyed out while any of these holds, with `disabled_hint` as the reason. */
+  disabled_when?: ActionCondition[];
+  disabled_hint?: string;
   busy_label?: string;
   hint?: string;
   /** Shown only while every condition holds. */
   when?: ActionCondition[];
-  /** After it worked: open the record it made, or show this record again. */
-  then: 'open' | 'reload';
+  /**
+   * After it worked: `open` the record it made on its own tab, `open_here` the record it made in
+   * this list (a copy), or `reload` this record.
+   */
+  then: 'open' | 'open_here' | 'reload';
   /** Asked before it runs. */
   confirm?: string;
   /** Said after it worked. `{number}`: the made record's number; `{added}`: `meta.added`. */
@@ -96,6 +107,8 @@ export type StockPosting = {
    * needs no stock Location (Shipments).
    */
   lenient?: boolean;
+  /** 1.0.32: read when `qty_field` is empty on a line (lines saved before the type had units). */
+  qty_fallback_field?: string;
   /**
    * 1.0.30 (decision 12): when a line goes out, the cost it went out at is written to the line it
    * came from, if that line has no cost yet (a shipment line → its invoice line's Unit cost).
@@ -258,7 +271,9 @@ export const recordTypes: RecordTypeDefinition[] = [
     // 1.0.30 (state_stock.md §6.5): Shipped or Delivered takes the stocked products out of Ship from.
     stock_posting: {
       kind: 'out', status_field: 'status', post_values: ['shipped', 'delivered'], location_field: 'ship_from_location_id',
-      product_field: 'line_product_id', qty_field: 'line_qty_shipped', lenient: true,
+      // 1.0.32: the quantity in the product's stock unit (the line's Unit × Shipped); older lines
+      // have none, so the typed Shipped is used for them.
+      product_field: 'line_product_id', qty_field: 'line_stock_qty', qty_fallback_field: 'line_qty_shipped', lenient: true,
       cost_back: { record_field: 'source_invoice_id', line_field: 'line_source_line_id', unit_cost_field: 'line_unit_cost' },
     },
     actions: [
@@ -542,6 +557,15 @@ export const recordTypes: RecordTypeDefinition[] = [
     object_api_name: 'treasury_transaction',
     // 1.0.30: these buttons were written into the screen before (1.0.26, 1.0.29).
     actions: [
+      {
+        // 1.0.32: moved here from the screen (1.0.15).
+        key: 'convert', label: 'Convert to invoice', busy_label: 'Converting…', then: 'open_here',
+        hint: 'Copy this estimate into a new invoice',
+        when: [{ field: 'document_kind', value: 'quote, estimate' }, { field: 'status', value: 'converted', not: true }],
+        disabled_when: [{ field: 'external_id', value: '', not: true }],
+        disabled_hint: 'This record came from an integration (External ID). Convert it there.',
+        message: 'Invoice created',
+      },
       {
         key: 'shipment', label: 'Create shipment', busy_label: 'Creating…', then: 'open',
         hint: 'Make a Draft shipment (Production → Shipments) of what this invoice still owes',
@@ -1120,6 +1144,8 @@ export interface UpdateRecordTypeInput {
   line_groups?: Array<{ key: string; label: string }> | null;
   stock_posting?: StockPosting | null;
   statistic_feed?: StatisticFeed | null;
+  /** 1.0.32: `set` buttons (type-properties.ts). */
+  actions?: RecordAction[] | null;
 }
 
 export function updateRecordType(
@@ -1148,7 +1174,7 @@ export function updateRecordType(
     sort_order: input.sort_order !== undefined ? input.sort_order : cur.sort_order,
     active: input.active !== undefined ? input.active : cur.active,
   };
-  for (const key of ['line_groups', 'stock_posting', 'statistic_feed'] as const) {
+  for (const key of ['line_groups', 'stock_posting', 'statistic_feed', 'actions'] as const) {
     if (input[key] === undefined) continue;
     if (input[key] === null) delete next[key];
     else (next as unknown as Record<string, unknown>)[key] = input[key];
@@ -1252,4 +1278,18 @@ export function listEditorParents(): EditorParent[] {
     { parent_kind: "environment", parent_api_name: "custom", label: "Custom", group: "Environment", baked_in_tabs: [] },
     { parent_kind: "environment", parent_api_name: "schedules", label: "Schedules", group: "Environment", baked_in_tabs: [] },
   ];
+}
+
+/**
+ * 1.0.32: buttons every record has, after its type's own (Clone copies any record and its lines).
+ * `GET /api/catalog/record-types/<name>` answers the type's actions followed by these.
+ */
+export const DEFAULT_RECORD_ACTIONS: RecordAction[] = [
+  { key: 'clone', label: 'Clone', busy_label: 'Cloning…', then: 'open_here', hint: 'Copy this record and its lines', message: 'Copy created' },
+];
+
+/** A type's buttons as the screen shows them: its own, then the ones every record has. */
+export function recordActionsOf(type: Pick<RecordTypeDefinition, 'actions'>): RecordAction[] {
+  const own = type.actions ?? [];
+  return [...own, ...DEFAULT_RECORD_ACTIONS.filter((d) => !own.some((a) => a.key === d.key))];
 }

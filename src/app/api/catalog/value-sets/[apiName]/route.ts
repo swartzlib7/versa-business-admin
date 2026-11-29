@@ -6,9 +6,14 @@ import {
   countValueSetItemReferences,
   deleteValueSetItem,
   getValueSetByApiNameLive,
+  isSeedValueSet,
+  isSeedValueSetItem,
+  listValueSetItemsAll,
   listValueSetItemsLive,
   updateValueSet,
+  updateValueSetItem,
 } from '@/lib/fixtures/catalog';
+import { replaceValueInRecords, valueUsage } from '@/lib/catalog/value-usage';
 
 export async function GET(
   request: Request,
@@ -29,8 +34,16 @@ export async function GET(
       { status: 404 },
     );
   }
-  const items = listValueSetItemsLive(vs.id);
-  return NextResponse.json({ data: { ...vs, items } });
+  const url = new URL(request.url);
+  // 1.0.32: ?usage=<api_value> counts the records and lines that hold a value, by record type.
+  const usageOf = url.searchParams.get('usage');
+  if (usageOf) return NextResponse.json({ data: await valueUsage(apiName, usageOf) });
+  // 1.0.32: ?all=1 lists hidden values too; each value says whether it ships with VBA.
+  const items = (url.searchParams.get('all') ? listValueSetItemsAll(vs.id) : listValueSetItemsLive(vs.id)).map((i) => ({
+    ...i,
+    is_system: isSeedValueSetItem(apiName, i.api_value),
+  }));
+  return NextResponse.json({ data: { ...vs, is_system: isSeedValueSet(apiName), items } });
 }
 
 export async function POST(
@@ -128,24 +141,36 @@ export async function DELETE(
       { status: 400 },
     );
   }
-  // Pre-check references so UI can prompt without a failed delete when possible
-  if (!replacement) {
-    const refs = countValueSetItemReferences(apiName, api_value);
-    if (refs > 0) {
-      const vs = getValueSetByApiNameLive(apiName);
-      const items = vs ? listValueSetItemsLive(vs.id).filter((i) => i.api_value !== api_value) : [];
-      return NextResponse.json(
-        {
-          error: {
-            code: 'REPLACEMENT_REQUIRED',
-            message: `Option '${api_value}' is used by ${refs} reference(s). Pick a replacement from the remaining options.`,
-            reference_count: refs,
-            remaining_options: items.map((i) => ({ api_value: i.api_value, label: i.label })),
-          },
+  // 1.0.32: count the records and lines that hold the value in the store (before, only records
+  // held in memory were counted, so on a database install a used value was deleted and stayed on
+  // its records).
+  const usage = await valueUsage(apiName, api_value);
+  const refs = usage.records + usage.lines + usage.defaults + countValueSetItemReferences(apiName, api_value);
+  const vsNow = getValueSetByApiNameLive(apiName);
+  const others = vsNow ? listValueSetItemsLive(vsNow.id).filter((i) => i.api_value !== api_value) : [];
+  if (refs > 0 && !replacement) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'REPLACEMENT_REQUIRED',
+          message: `Option '${api_value}' is used by ${usage.records} record(s) and ${usage.lines} line(s). Pick a replacement from the remaining options.`,
+          reference_count: refs,
+          usage,
+          remaining_options: others.map((i) => ({ api_value: i.api_value, label: i.label })),
         },
-        { status: 409 },
+      },
+      { status: 409 },
+    );
+  }
+  let rewritten = { records: 0, lines: 0 };
+  if (replacement && usage.records + usage.lines > 0) {
+    if (replacement === api_value || !others.some((i) => i.api_value === replacement)) {
+      return NextResponse.json(
+        { error: { code: 'INVALID_REPLACEMENT', message: `Replacement '${replacement}' must be another option offered on this picklist.` } },
+        { status: 400 },
       );
     }
+    rewritten = await replaceValueInRecords(apiName, api_value, replacement);
   }
   const result = deleteValueSetItem(apiName, api_value, replacement);
   if (!result.ok) {
@@ -171,13 +196,19 @@ export async function DELETE(
   }
   return NextResponse.json({
     data: { ...result.value_set, items: result.items },
-    meta: { persistence: 'durable_catalog', remapped: result.remapped },
+    meta: { persistence: 'durable_catalog', remapped: result.remapped, rewritten },
   });
 }
 
 /**
- * PATCH /api/catalog/value-sets/<name> (1.0.31): `{ "keeps_order": true }` when the values follow a
- * process or a sequence (lists then show them in their own order); `false` lists them alphabetically.
+ * PATCH /api/catalog/value-sets/<name>.
+ *   The picklist: `{ "label", "description", "keeps_order" }` (1.0.31, 1.0.32). `keeps_order: true`
+ *   when its values follow a process or a sequence; otherwise lists show them alphabetically.
+ *   One value (1.0.32): `{ "api_value": "old", "label", "sort_order", "active", "new_api_value" }`.
+ *   `new_api_value` renames the developer value: every record and line that holds it follows
+ *   (`meta.rewritten`). `active: false` hides it from lists; records keep it.
+ * Picklists and values that ship with VBA answer 400 SYSTEM_VALUE_SET / SYSTEM_VALUE.
+ * GET ...?usage=<api_value> counts where a value is used.
  */
 export async function PATCH(
   request: Request,
@@ -191,15 +222,34 @@ export async function PATCH(
     return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'Admin session required.' } }, { status: 403 });
   }
   const { apiName } = await context.params;
-  let body: { keeps_order?: unknown };
+  let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: { code: 'INVALID_JSON', message: 'Request body must be JSON.' } }, { status: 400 });
   }
-  const result = updateValueSet(apiName, { keeps_order: body.keeps_order === undefined ? undefined : body.keeps_order === true || body.keeps_order === 'true' });
-  if (!result.ok) {
-    return NextResponse.json({ error: { code: result.code, message: result.message } }, { status: result.code === 'NOT_FOUND' ? 404 : 400 });
+  const fail = (code: string, message: string) =>
+    NextResponse.json({ error: { code, message } }, { status: code === 'NOT_FOUND' || code === 'ITEM_NOT_FOUND' ? 404 : code === 'EXISTS' ? 409 : 400 });
+
+  if (body.api_value !== undefined) {
+    const apiValue = String(body.api_value);
+    const result = updateValueSetItem(apiName, apiValue, {
+      label: body.label === undefined ? undefined : String(body.label),
+      sort_order: body.sort_order === undefined ? undefined : Number(body.sort_order),
+      active: body.active === undefined ? undefined : body.active === true || body.active === 'true',
+      new_api_value: body.new_api_value === undefined ? undefined : String(body.new_api_value),
+    });
+    if (!result.ok) return fail(result.code, result.message);
+    // The catalog now knows the new developer value; the records follow.
+    const rewritten = result.renamed_to ? await replaceValueInRecords(apiName, apiValue, result.renamed_to) : { records: 0, lines: 0 };
+    return NextResponse.json({ data: { ...result.value_set, items: result.items }, meta: { rewritten } });
   }
+
+  const result = updateValueSet(apiName, {
+    keeps_order: body.keeps_order === undefined ? undefined : body.keeps_order === true || body.keeps_order === 'true',
+    label: body.label === undefined ? undefined : String(body.label),
+    description: body.description === undefined ? undefined : String(body.description),
+  });
+  if (!result.ok) return fail(result.code, result.message);
   return NextResponse.json({ data: { ...result.value_set, items: result.items } });
 }

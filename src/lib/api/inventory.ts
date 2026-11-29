@@ -335,6 +335,13 @@ export const API_RESOURCES: ApiResource[] = [
   {
     group: "Records",
     method: "POST",
+    path: "/api/records/{id}/action",
+    auth: "admin",
+    summary: "Press a button (1.0.32): body { key }. Runs one of the record type's `set` buttons (sets one header field, e.g. Mark received: Status = received), saved through the pipeline like any edit. 400 UNKNOWN_ACTION; 409 ACTION_NOT_OFFERED when the button's conditions don't hold.",
+  },
+  {
+    group: "Records",
+    method: "POST",
     path: "/api/records/{id}/fill-materials",
     auth: "admin",
     summary: "Production run (1.0.31): set its material lines from its product's Bill of Materials for the Quantity made (Planned = the bill's figure; a Used you changed is kept). Only while not Done. 409 NO_BILL_OF_MATERIALS.",

@@ -54,6 +54,8 @@ export type UiListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.32: labels of picklist values no longer offered, so records that still hold one read right. */
+  hiddenLabels?: Record<string, string>;
   /** 1.0.31: a Unit tied to a product (a field of the same form): offers only that product's units. */
   unitOf?: { product_field: string } | null;
   lookupObjectApiName?: string | null;
@@ -146,13 +148,16 @@ export type ValueSetOptionSource = {
 export function optionsFromValueSets(
   fd: OptionsFieldSource,
   valueSets?: ValueSetOptionSource[],
-): { options?: string[]; optionLabels?: string[] } {
+): { options?: string[]; optionLabels?: string[]; hiddenLabels?: Record<string, string> } {
   const name = fd.value_set_api_name;
   const vs = name ? valueSets?.find((set) => set.api_name === name) : undefined;
   if (vs?.items) {
     const items = vs.items.filter((item) => item.active !== false);
     const listed = { options: items.map((item) => item.api_value), optionLabels: items.map((item) => item.label) };
-    return vs.keeps_order ? listed : sortOptionPairs(listed.options, listed.optionLabels);
+    // 1.0.32: values no longer offered keep their labels for the records that still hold them.
+    const hidden = vs.items.filter((item) => item.active === false);
+    const hiddenLabels = hidden.length ? Object.fromEntries(hidden.map((item) => [item.api_value, item.label])) : undefined;
+    return { ...(vs.keeps_order ? listed : sortOptionPairs(listed.options, listed.optionLabels)), ...(hiddenLabels ? { hiddenLabels } : {}) };
   }
   return optionsForField(fd);
 }
@@ -171,6 +176,8 @@ const FIELD_HELP: Record<string, string> = {
   source_value_field: "Total this field per step. Empty counts the lines",
   source_filter_field: "Optional. Only lines where this field equals the value below",
   source_filter_value: "true for a ticked checkbox",
+  source_filter_field_2: "Optional. A second condition: a line counts only when both hold",
+  source_filter_value_2: "Commas match any of the values (shipped, delivered)",
   code_key:
     "Identity of the code renderer (html-block, stat-graph, contacts-cards). Owned by product code — not editable. Staff rename the driver; they do not invent a new key.",
   bind_shape:
@@ -349,8 +356,10 @@ export function resolvePicklistLabel(
   field: UiListingField,
   apiValue: string,
 ): string {
-  if (!field.options?.length) return apiValue;
+  // 1.0.32: a value no longer offered still reads by its label.
+  const hidden = (field as { hiddenLabels?: Record<string, string> }).hiddenLabels?.[apiValue];
+  if (!field.options?.length) return hidden ?? apiValue;
   const idx = field.options.indexOf(apiValue);
   if (idx >= 0 && field.optionLabels?.[idx]) return field.optionLabels[idx];
-  return apiValue;
+  return hidden ?? apiValue;
 }

@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { adapter } from "@/lib/data/adapter";
-import { listFieldDefinitions, getValueSetByApiNameLive, listValueSetItemsLive, type FieldDefinition } from "@/lib/fixtures/catalog";
+import { listFieldDefinitions, getValueSetByApiNameLive, listValueSetItemsAll, type FieldDefinition } from "@/lib/fixtures/catalog";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { objectFor } from "@/lib/records/pipeline";
@@ -149,7 +149,7 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
     if (!f.value_set_api_name) return raw;
     const vs = getValueSetByApiNameLive(f.value_set_api_name);
     if (!vs) return raw;
-    const items = listValueSetItemsLive(vs.id);
+    const items = listValueSetItemsAll(vs.id); // hidden values too: old records still hold them
     return raw
       .split(";")
       .map((part) => items.find((i) => i.api_value === part.trim())?.label ?? part.trim())
@@ -182,10 +182,14 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
       case "summary": {
         // A total of money (Subtotal of Line totals) prints as money; a percentage or count as a number.
         const source = f.summary?.source_field ? byName.get(f.summary.source_field) : undefined;
-        return source?.data_type === "currency" && !f.summary?.percent_of ? formatMoney(v, currency) : formatNumber(v);
+        // 1.0.32: also a total of a money formula (Total cost of Line costs); never a count.
+        const money = (source?.data_type === "currency" || (source?.data_type === "formula" && source.is_money === true)) && f.summary?.aggregate !== "count";
+        return money && !f.summary?.percent_of ? formatMoney(v, currency) : formatNumber(v);
       }
-      case "number":
       case "formula":
+        // 1.0.32: a formula marked as money (Line cost, Margin) prints with the currency sign.
+        return f.is_money ? formatMoney(v, currency) : formatNumber(v);
+      case "number":
         return formatNumber(v);
       case "boolean":
         return /^(true|1|yes)$/i.test(v) ? "Yes" : "No";

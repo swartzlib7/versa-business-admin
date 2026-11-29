@@ -117,6 +117,8 @@ export async function POST(request: Request) {
     // 1.0.29: lines group of a lines field; a Unit field tied to a product and a quantity.
     line_group: body.line_group,
     unit_of: body.unit_of,
+    // 1.0.32: a Formula that is an amount of money.
+    is_money: body.is_money === true,
   });
 
   if (!result.ok) {
