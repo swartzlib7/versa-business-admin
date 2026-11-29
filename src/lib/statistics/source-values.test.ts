@@ -115,3 +115,16 @@ test("1.0.32: two filters, both must hold", () => {
   assert.equal(computeSourceSteps(config, boots, lines).get(8), 16, "September: boots on shipped or delivered shipments only");
 });
 
+
+test("1.0.33: a stock-unit Value field reads the typed quantity on lines that have none", () => {
+  const shipped = { ...statSourceFromData({ source_record_type: "production_shipment", source_date_field: "ship_date", source_value_field: "line_stock_qty" })!, valueFallbackField: "line_qty_shipped" };
+  const steps = computeSourceSteps(config, shipped, [
+    { ship_date: "2026-03-02", line_qty_shipped: "1", line_stock_qty: "10" }, // 1 box of 10
+    { ship_date: "2026-03-09", line_qty_shipped: "250" }, // saved before lines had units
+    { ship_date: "2026-03-20", line_qty_shipped: "4", line_stock_qty: "" }, // no product on the line
+    { ship_date: "2026-03-25" }, // no quantity at all: not counted
+  ]);
+  assert.equal(steps.get(2), 264);
+  const typed = computeSourceSteps(config, { ...shipped, valueFallbackField: null }, [{ ship_date: "2026-03-09", line_qty_shipped: "250" }]);
+  assert.equal(typed.size, 0);
+});

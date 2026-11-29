@@ -11,7 +11,7 @@ import { decidePageRefresh } from "@/lib/site-pack/page-refresh";
 /** Pack records carry this `external_id` prefix. Demo off removes `ba_sample:` only. */
 export const SITE_PACK_PREFIX = "ba_site:";
 
-/** Site settings the pack never carries: per-install secrets, modes, and uploaded files. */
+/** Site settings the pack never carries: per-install secrets, modes, uploaded files, the time zone. */
 export const SITE_PACK_EXCLUDED_SETTINGS = [
   "email_delivery",
   "demo_mode",
@@ -20,6 +20,10 @@ export const SITE_PACK_EXCLUDED_SETTINGS = [
   "brand_music_url",
   "brand_music_name",
   "site_pack_added",
+  // 1.0.33: the install time zone is written from each host on its first start (1.0.21).
+  "time_zone",
+  // 1.0.33: what this install's own upgrades have done.
+  "upgrade_steps_done",
 ] as const;
 
 export type SitePackRecord = {

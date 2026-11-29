@@ -31,6 +31,20 @@ export function unitsOfProduct(product: Pick<RecordInstance, "data" | "lines">):
   return { stock, factors };
 }
 
+/**
+ * 1.0.33: the typed quantity a stock-unit quantity field is worked out from (its Unit field's rule),
+ * or null. A line with no stock-unit quantity (saved before the type had units, or with no product)
+ * is in the stock unit already, so a total of the stock-unit field reads the typed quantity there.
+ */
+export function typedQtyFieldFor(
+  fields: Array<{ unit_of?: { quantity_field: string; stock_qty_field?: string } | null; active?: boolean }>,
+  stockQtyField: string | null | undefined,
+): string | null {
+  if (!stockQtyField) return null;
+  const rule = fields.find((f) => f.active !== false && f.unit_of?.stock_qty_field === stockQtyField)?.unit_of;
+  return rule?.quantity_field ?? null;
+}
+
 /** "180 g" style: a quantity in a unit, trimmed of needless decimals. */
 export function formatQty(n: number): string {
   return String(roundQty(n));

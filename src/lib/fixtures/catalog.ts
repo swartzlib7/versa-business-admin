@@ -5,6 +5,7 @@
  * persist through the durable catalog overlay (seed ∪ overlay).
  */
 import { cleanLookupFilter, type LookupFilter } from '@/lib/catalog/lookup-filter';
+import { renameInSlot } from '@/lib/catalog/value-rules';
 import { cleanAutoNumber, type AutoNumber } from '@/lib/records/auto-number';
 import { DOCUMENTS_OBJECTS } from "@/lib/catalog/documents-objects";
 import { normalizeSummaryConfig, summaryConfigProblem, type SummaryConfig } from "@/lib/records/summary-fields";
@@ -2872,7 +2873,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_shipment-tracking_number', object_api_name: 'production_shipment', api_name: 'tracking_number', label: 'Tracking number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 42, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_shipment-box_count', object_api_name: 'production_shipment', api_name: 'box_count', label: 'Boxes', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 44, active: true, zone_role: 'header' },
   { id: 'fld-production_shipment-received_by', object_api_name: 'production_shipment', api_name: 'received_by', label: 'Received by', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 46, active: true, zone_role: 'header' },
-  { id: 'fld-production_shipment-units_shipped', object_api_name: 'production_shipment', api_name: 'units_shipped', label: 'Units shipped', data_type: 'summary', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 48, active: true, zone_role: 'header', summary: { aggregate: 'sum', source_field: 'line_qty_shipped' }, show_in_column: true },
+  { id: 'fld-production_shipment-units_shipped', object_api_name: 'production_shipment', api_name: 'units_shipped', label: 'Units shipped', data_type: 'summary', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 48, active: true, zone_role: 'header', summary: { aggregate: 'sum', source_field: 'line_stock_qty' }, show_in_column: true },
   { id: 'fld-production_shipment-packing_notes', object_api_name: 'production_shipment', api_name: 'packing_notes', label: 'Packing notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'header' },
   { id: 'fld-production_shipment-notes', object_api_name: 'production_shipment', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 52, active: true, zone_role: 'header' },
   { id: 'fld-production_shipment-external_id', object_api_name: 'production_shipment', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'header' },
@@ -4257,6 +4258,40 @@ function remapValueSetItemReferences(
     }
   }
   return remapped;
+}
+
+/**
+ * 1.0.33 (OI-22): field rules that name a picklist value follow a rename or a replacement. A lookup
+ * field's filter names a value of a field on the records it lists; a summary field's filter names a
+ * value of a lines field of its own type. `to: null` only counts them.
+ */
+export function renameValueInFieldRules(valueSetApiName: string, from: string, to: string | null): number {
+  ensureCatalogHydrated();
+  const fields = catalogLive().fields;
+  const usesSet = (objectApiName: string | null | undefined, fieldApiName: string | null | undefined) =>
+    !!objectApiName && !!fieldApiName &&
+    fields.some((f) => f.object_api_name === objectApiName && f.api_name === fieldApiName && f.value_set_api_name === valueSetApiName);
+  let hits = 0;
+  for (const f of fields) {
+    const filter = f.lookup_filter;
+    if (filter && !filter.from_field && usesSet(f.lookup_object_api_name, filter.field)) {
+      hits += renameInSlot(filter.value, (next) => { f.lookup_filter = { ...filter, value: next }; }, from, to);
+    }
+    const summary = f.summary;
+    if (summary?.filter_field && usesSet(f.object_api_name, summary.filter_field)) {
+      hits += renameInSlot(summary.filter_value, (next) => { f.summary = { ...summary, filter_value: next }; }, from, to);
+    }
+  }
+  if (hits && to !== null) persistCatalog();
+  return hits;
+}
+
+/** 1.0.33: does this object's field take its values from this picklist? */
+export function fieldUsesValueSet(objectApiName: string, fieldApiName: string, valueSetApiName: string): boolean {
+  ensureCatalogHydrated();
+  return catalogLive().fields.some(
+    (f) => f.object_api_name === objectApiName && f.api_name === fieldApiName && f.value_set_api_name === valueSetApiName,
+  );
 }
 
 /**

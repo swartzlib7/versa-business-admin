@@ -31,6 +31,19 @@ async function sourceLines(
   return withRecordFields(all);
 }
 
+/** 1.0.33: a stock-unit quantity falls back to its typed quantity on lines that have none. */
+async function valueFallbackField(recordType: string, valueField: string | null): Promise<string | null> {
+  if (!valueField) return null;
+  const [{ getRecordType }, { listAllFieldDefinitionsEverywhere }, { typedQtyFieldFor }] = await Promise.all([
+    import("@/lib/fixtures/record-types"),
+    import("@/lib/fixtures/catalog"),
+    import("@/lib/stock/units"),
+  ]);
+  const type = getRecordType(recordType);
+  const object = type?.object_api_name || recordType;
+  return typedQtyFieldFor(listAllFieldDefinitionsEverywhere().filter((f) => f.object_api_name === object), valueField);
+}
+
 async function refreshHeader(header: Header): Promise<{ written: number; cleared: number } | null> {
   const data = header.data ?? {};
   const source = statSourceFromData(data);
@@ -39,6 +52,7 @@ async function refreshHeader(header: Header): Promise<{ written: number; cleared
   const parsed = parseStatHeaderConfig(data, installTimeZone());
   if (!parsed.ok) return null;
   const lines = await sourceLines(source.recordType, source.recordId, source.readFrom);
+  source.valueFallbackField = await valueFallbackField(source.recordType, source.valueField);
   return writeComputedStatLines(header.id, computeSourceSteps(parsed.config, source, lines));
 }
 

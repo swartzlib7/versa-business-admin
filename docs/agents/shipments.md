@@ -11,7 +11,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 | `ship_from_location_id` | The Location it leaves from. From 1.0.30 the stock goes out of it, so it must hold stock (`holds_stock`) when the shipment has stocked products |
 | `source_invoice_id` | The invoice (`treasury_transaction` with `document_kind = invoice`) |
 | `project_id`, `ship_date`, `delivered_date`, `carrier`, `tracking_number`, `box_count`, `received_by`, `packing_notes`, `notes`, `documents` | As named. `documents` is Documents & Photos ([attachments.md](attachments.md)) |
-| `units_shipped` | Summary of the lines' `line_qty_shipped`. Don't send it |
+| `units_shipped` | Summary of the lines' `line_stock_qty`: Shipped in the product's stock unit (1.0.33); a line with none counts its `line_qty_shipped`. Don't send it |
 
 | Line field | What it holds |
 |---|---|
@@ -31,7 +31,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 
 Shipped before counts every earlier shipment of the invoice, whatever its status, so a Draft already holds its quantities. Delete a shipment that will not go, rather than leaving it in Draft.
 
-**Units Shipped statistic:** create or update the statistic with `source_record_type: "production_shipment"` and leave `source_date_field` and `source_value_field` empty: the save fills the ready feed (`lines`, `ship_date`, `line_qty_shipped`, only `status` = `shipped, delivered`). See [statistics.md](statistics.md).
+**Units Shipped statistic:** create or update the statistic with `source_record_type: "production_shipment"` and leave `source_date_field` and `source_value_field` empty: the save fills the ready feed (`lines`, `ship_date`, `line_stock_qty`, only `status` = `shipped, delivered`). Since 1.0.33 it counts the product's stock unit: "1 box" of 10 counts 10; a line with no stock-unit quantity (no product, or saved before 1.0.32) counts `line_qty_shipped`. See [statistics.md](statistics.md).
 
 ## Shipping takes stock out (1.0.30)
 

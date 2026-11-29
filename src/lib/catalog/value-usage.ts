@@ -44,7 +44,9 @@ export function swapValue(stored: unknown, from: string, to: string): string {
 }
 
 type Use = { type_api_name: string; label: string; records: number; lines: number };
-export type ValueUsage = { records: number; lines: number; defaults: number; by_type: Use[] };
+/** `rules` (1.0.33): filters, buttons and posting values that name the value (`valueRules`). */
+export type ValueUsage = { records: number; lines: number; defaults: number; rules: number; by_type: Use[] };
+export type RuleHits = { fields: number; types: number; statistics: number };
 
 async function fieldsOf(valueSetApiName: string): Promise<FieldDefinition[]> {
   const { catalog } = await store();
@@ -92,6 +94,7 @@ export async function valueUsage(valueSetApiName: string, apiValue: string): Pro
     records: by_type.reduce((n, u) => n + u.records, 0),
     lines: by_type.reduce((n, u) => n + u.lines, 0),
     defaults: (await fieldsOf(valueSetApiName)).filter((f) => holdsValue(f.default_value, apiValue)).length,
+    rules: ruleCount(await valueRules(valueSetApiName, apiValue, null)),
     by_type,
   };
 }
@@ -131,4 +134,48 @@ export async function replaceValueInRecords(valueSetApiName: string, from: strin
     return { records: headerHit || statusHit ? 1 : 0, lines: lineHits };
   });
   return { records: by_type.reduce((n, u) => n + u.records, 0), lines: by_type.reduce((n, u) => n + u.lines, 0) };
+}
+
+export const ruleCount = (hits: RuleHits) => hits.fields + hits.types + hits.statistics;
+
+/**
+ * 1.0.33 (OI-22): the rules that name a value, counted (`to: null`) or rewritten to name `to`.
+ *   fields      a lookup field's filter, a summary field's filter
+ *   types       a Custom Record type's stock posting values, statistic feed filter, buttons
+ *   statistics  a statistic's filters ("Only where", "And only where"); each one is recomputed
+ * A rule counts only when the field it tests takes its values from this picklist.
+ */
+export async function valueRules(valueSetApiName: string, from: string, to: string | null): Promise<RuleHits> {
+  const { adapter, catalog, instances, types } = await store();
+  const { renameInSlot } = await import("@/lib/catalog/value-rules");
+  const fields = catalog.renameValueInFieldRules(valueSetApiName, from, to);
+  const usesSet = (object: string, field: string) => catalog.fieldUsesValueSet(object, field, valueSetApiName);
+  const typeHits = types.renameValueInTypeRules(usesSet, from, to);
+
+  let statistics = 0;
+  const all = adapter.listRecords ? await adapter.listRecords({ type_api_name: "statistics" }) : instances.listInstances({ type_api_name: "statistics" });
+  for (const statistic of all) {
+    const data: Record<string, string> = {};
+    for (const [k, v] of Object.entries(statistic.data ?? {})) data[k] = v === null || v === undefined ? "" : String(v);
+    const sourceType = types.getRecordType(text(data.source_record_type));
+    if (!sourceType) continue;
+    const object = sourceType.object_api_name || sourceType.api_name;
+    let hit = 0;
+    for (const [fieldKey, valueKey] of [["source_filter_field", "source_filter_value"], ["source_filter_field_2", "source_filter_value_2"]]) {
+      if (!usesSet(object, text(data[fieldKey]))) continue;
+      hit += renameInSlot(data[valueKey], (next) => { data[valueKey] = next; }, from, to);
+    }
+    if (!hit) continue;
+    statistics += 1;
+    if (to === null) continue;
+    if (adapter.updateRecord) {
+      await adapter.updateRecord(statistic.id, { data });
+      // Its records already hold the new value: recompute, so its graph is as it was.
+      const { refreshStatisticFromSource } = await import("@/lib/statistics/record-source");
+      await refreshStatisticFromSource(statistic.id);
+    } else {
+      instances.updateInstance(statistic.id, { data });
+    }
+  }
+  return { fields, types: typeHits, statistics };
 }

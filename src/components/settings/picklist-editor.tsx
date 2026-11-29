@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 
 type Item = { id: string; api_value: string; label: string; sort_order: number; active: boolean; is_system?: boolean };
 type Detail = { api_name: string; label: string; description?: string; is_system?: boolean; keeps_order?: boolean; items: Item[] };
-type Usage = { records: number; lines: number; defaults: number; by_type: Array<{ label: string; records: number; lines: number }> };
+type Usage = { records: number; lines: number; defaults: number; rules?: number; by_type: Array<{ label: string; records: number; lines: number }> };
 
 const inputCls = "w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 const btn = "rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50";
@@ -76,6 +76,7 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
 
   if (!detail) return null;
   const used = usage ? usage.records + usage.lines : 0;
+  const rules = usage?.rules ?? 0;
   return (
     <div className="mb-4 space-y-3 rounded-md border border-border p-3" data-picklist-editor>
       {detail.is_system ? (
@@ -159,9 +160,10 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
                   "."
                 : "Not used on any record yet."
               : "Counting where it is used…"}
+            {rules ? ` Named by ${rules} rule${rules === 1 ? "" : "s"} (filters, buttons, posting values).` : ""}
             {editing.value !== editing.from
-              ? used
-                ? ` Changing the developer value rewrites ${used === 1 ? "it" : "all of them"}.`
+              ? used || rules
+                ? ` Changing the developer value rewrites ${used + rules === 1 ? "it" : "all of them"}.`
                 : ""
               : " Changing the label changes nothing on the records."}
             {editing.active ? "" : " Hidden: no longer offered; records that hold it keep it."}
@@ -173,15 +175,18 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
               disabled={busy || !editing.label.trim() || !editing.value.trim()}
               onClick={() => {
                 const rename = editing.value !== editing.from;
-                if (rename && used && !window.confirm(`Rename "${editing.from}" to "${editing.value}" on ${used} record${used === 1 ? "" : "s and lines"}? Scripts that send the old value must be changed too.`)) return;
+                if (rename && (used || rules) && !window.confirm(`Rename "${editing.from}" to "${editing.value}" on ${used} record${used === 1 ? "" : "s and lines"}${rules ? ` and in ${rules} rule${rules === 1 ? "" : "s"}` : ""}? Scripts that send the old value must be changed too.`)) return;
                 void run(async () => {
                   const json = await call(path, {
                     method: "PATCH",
                     body: JSON.stringify({ api_value: editing.from, label: editing.label, active: editing.active, ...(rename ? { new_api_value: editing.value } : {}) }),
                   });
                   const r = json?.meta?.rewritten ?? { records: 0, lines: 0 };
+                  const ruled = Number(json?.meta?.rules ?? 0);
                   setEditing(null);
-                  return rename ? `Renamed: ${r.records} record${r.records === 1 ? "" : "s"} and ${r.lines} line${r.lines === 1 ? "" : "s"} updated.` : "Value saved.";
+                  return rename
+                    ? `Renamed: ${r.records} record${r.records === 1 ? "" : "s"}, ${r.lines} line${r.lines === 1 ? "" : "s"} and ${ruled} rule${ruled === 1 ? "" : "s"} updated.`
+                    : "Value saved.";
                 });
               }}
             >

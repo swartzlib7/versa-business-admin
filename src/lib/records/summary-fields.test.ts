@@ -44,3 +44,18 @@ test("config checks", () => {
   assert.equal(summaryConfigProblem(normalizeSummaryConfig({ aggregate: "count" }), lineFields, []), null);
   assert.match(String(summaryConfigProblem(normalizeSummaryConfig({ aggregate: "count", percent_of: "x" }), lineFields, [])), /percentage/);
 });
+
+test("1.0.33: a total of a stock-unit quantity reads the typed quantity on lines that have none", () => {
+  const shipment = [
+    { api_name: "units_shipped", data_type: "summary", summary: { aggregate: "sum" as const, source_field: "line_stock_qty" } },
+    { api_name: "line_uom", data_type: "picklist", unit_of: { product_field: "line_product_id", quantity_field: "line_qty_shipped", stock_qty_field: "line_stock_qty" } },
+    { api_name: "line_qty_shipped", data_type: "number" },
+    { api_name: "line_stock_qty", data_type: "number" },
+  ];
+  const v = computeSummaryValues(shipment, [
+    { line_qty_shipped: "1", line_stock_qty: "10" }, // 1 box of 10
+    { line_qty_shipped: "250" }, // saved before lines had units
+    { line_qty_shipped: "4", line_stock_qty: "" }, // no product on the line
+  ]);
+  assert.equal(v.units_shipped, "264");
+});

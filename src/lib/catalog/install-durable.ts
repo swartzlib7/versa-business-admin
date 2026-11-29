@@ -132,6 +132,10 @@ export function ensureDurableCatalog(): void {
     void import("@/lib/statistics/fill-time-zones")
       .then((mod) => mod.fillStatisticTimeZones())
       .catch((err) => console.error("Filling statistic time zones failed:", err))
+      // 1.0.33: statistics that total a shipment line's Shipped move to Shipped (stock unit), once.
+      .then(() => import("@/lib/statistics/feed-upgrade"))
+      .then((mod) => mod.moveUnitsShippedToStockUnit())
+      .catch((err) => console.error("Moving Units Shipped to the stock unit failed:", err))
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err));
@@ -139,9 +143,11 @@ export function ensureDurableCatalog(): void {
   void import("@/lib/sample-data/apply").then((mod) => {
     void mod.hydrateSampleData();
   });
-  void import("@/lib/public/footer-location").then((mod) => {
-    void mod.ensureFooterLocation();
-  });
+  // 1.0.33: kept, so the stock set-up below waits for it. On a brand-new install this makes the
+  // Primary Org's first Location, the one the stock set-up ticks Holds stock on.
+  const footerLocation = import("@/lib/public/footer-location")
+    .then((mod) => mod.ensureFooterLocation())
+    .catch((err) => console.error("Footer Location set-up failed:", err));
   void import("@/lib/public/ensure-cycle-strip").then((mod) => {
     void mod.ensureCycleStripRecords();
   });
@@ -162,7 +168,10 @@ export function ensureDurableCatalog(): void {
     .catch((err) => console.error("Print templates failed:", err));
   // 1.0.29: the Primary Org's main Location holds stock until Locations say otherwise (stock/setup.ts).
   if (isPostgresDataSource()) {
-    void import("@/lib/stock/setup")
+    // 1.0.33: after the footer Location step. Run side by side, a brand-new install found no
+    // Location yet, so its main Location held no stock until the second start.
+    void footerLocation
+      .then(() => import("@/lib/stock/setup"))
       .then(async (mod) => {
         await mod.ensureStockLocation();
         // 1.0.30: shipments shipped before this version never take stock out.

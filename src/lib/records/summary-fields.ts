@@ -86,11 +86,15 @@ function matches(line: Record<string, unknown>, config: SummaryConfig): boolean 
   return raw.toLowerCase() === want.toLowerCase();
 }
 
-function aggregate(config: SummaryConfig, lines: Array<Record<string, unknown>>): number | null {
+function aggregate(config: SummaryConfig, lines: Array<Record<string, unknown>>, fallbackField: string | null = null): number | null {
   const picked = lines.filter((line) => matches(line, config));
   if (config.aggregate === "count") return picked.length;
   const nums = picked
-    .map((line) => String(line[config.source_field ?? ""] ?? "").trim())
+    .map((line) => {
+      const own = String(line[config.source_field ?? ""] ?? "").trim();
+      // 1.0.33: a stock-unit quantity the line does not have yet is its typed quantity.
+      return own === "" && fallbackField ? String(line[fallbackField] ?? "").trim() : own;
+    })
     .filter((v) => v !== "")
     .map(Number)
     .filter((n) => Number.isFinite(n));
@@ -107,12 +111,25 @@ function aggregate(config: SummaryConfig, lines: Array<Record<string, unknown>>)
  * of zero) is "".
  */
 export function computeSummaryValues(
-  fields: Array<{ api_name: string; data_type: string; summary?: SummaryConfig | null; active?: boolean }>,
+  fields: Array<{
+    api_name: string;
+    data_type: string;
+    summary?: SummaryConfig | null;
+    active?: boolean;
+    unit_of?: { quantity_field: string; stock_qty_field?: string } | null;
+  }>,
   lines: Array<Record<string, unknown>>,
 ): Record<string, string> {
   const summaries = fields.filter((f) => f.data_type === "summary" && f.active !== false && f.summary);
   const raw = new Map<string, number | null>();
-  for (const f of summaries) raw.set(f.api_name, aggregate(f.summary as SummaryConfig, lines));
+  for (const f of summaries) {
+    const config = f.summary as SummaryConfig;
+    // 1.0.33: a total of a stock-unit quantity (a Unit field's `stock_qty_field`) reads the typed
+    // quantity on lines that have none: lines saved before the type had units, lines with no product.
+    const source = config.source_field ?? "";
+    const typed = source ? (fields.find((x) => x.active !== false && x.unit_of?.stock_qty_field === source)?.unit_of?.quantity_field ?? null) : null;
+    raw.set(f.api_name, aggregate(config, lines, typed));
+  }
   const out: Record<string, string> = {};
   for (const f of summaries) {
     const value = raw.get(f.api_name) ?? null;

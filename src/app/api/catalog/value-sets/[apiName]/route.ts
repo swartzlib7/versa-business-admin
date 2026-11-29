@@ -13,7 +13,7 @@ import {
   updateValueSet,
   updateValueSetItem,
 } from '@/lib/fixtures/catalog';
-import { replaceValueInRecords, valueUsage } from '@/lib/catalog/value-usage';
+import { replaceValueInRecords, ruleCount, valueRules, valueUsage } from '@/lib/catalog/value-usage';
 
 export async function GET(
   request: Request,
@@ -145,15 +145,23 @@ export async function DELETE(
   // held in memory were counted, so on a database install a used value was deleted and stayed on
   // its records).
   const usage = await valueUsage(apiName, api_value);
-  const refs = usage.records + usage.lines + usage.defaults + countValueSetItemReferences(apiName, api_value);
+  // 1.0.33: a value a rule names (a filter, a button, a posting value) needs a replacement too.
+  const refs = usage.records + usage.lines + usage.defaults + usage.rules + countValueSetItemReferences(apiName, api_value);
   const vsNow = getValueSetByApiNameLive(apiName);
-  const others = vsNow ? listValueSetItemsLive(vsNow.id).filter((i) => i.api_value !== api_value) : [];
+  // 1.0.33: an unknown picklist or value is refused before anything is rewritten.
+  if (!vsNow) {
+    return NextResponse.json({ error: { code: 'NOT_FOUND', message: `Unknown value set '${apiName}'.` } }, { status: 404 });
+  }
+  if (!listValueSetItemsAll(vsNow.id).some((i) => i.api_value === api_value)) {
+    return NextResponse.json({ error: { code: 'ITEM_NOT_FOUND', message: `Option '${api_value}' not found on ${vsNow.label}.` } }, { status: 404 });
+  }
+  const others = listValueSetItemsLive(vsNow.id).filter((i) => i.api_value !== api_value);
   if (refs > 0 && !replacement) {
     return NextResponse.json(
       {
         error: {
           code: 'REPLACEMENT_REQUIRED',
-          message: `Option '${api_value}' is used by ${usage.records} record(s) and ${usage.lines} line(s). Pick a replacement from the remaining options.`,
+          message: `Option '${api_value}' is used by ${usage.records} record(s) and ${usage.lines} line(s)${usage.rules ? `, and named by ${usage.rules} rule(s) (filters, buttons, posting values)` : ''}. Pick a replacement from the remaining options.`,
           reference_count: refs,
           usage,
           remaining_options: others.map((i) => ({ api_value: i.api_value, label: i.label })),
@@ -163,7 +171,8 @@ export async function DELETE(
     );
   }
   let rewritten = { records: 0, lines: 0 };
-  if (replacement && usage.records + usage.lines > 0) {
+  let rules = 0;
+  if (replacement && usage.records + usage.lines + usage.rules > 0) {
     if (replacement === api_value || !others.some((i) => i.api_value === replacement)) {
       return NextResponse.json(
         { error: { code: 'INVALID_REPLACEMENT', message: `Replacement '${replacement}' must be another option offered on this picklist.` } },
@@ -171,6 +180,8 @@ export async function DELETE(
       );
     }
     rewritten = await replaceValueInRecords(apiName, api_value, replacement);
+    // 1.0.33: the rules that named the value name its replacement.
+    rules = ruleCount(await valueRules(apiName, api_value, replacement));
   }
   const result = deleteValueSetItem(apiName, api_value, replacement);
   if (!result.ok) {
@@ -196,7 +207,7 @@ export async function DELETE(
   }
   return NextResponse.json({
     data: { ...result.value_set, items: result.items },
-    meta: { persistence: 'durable_catalog', remapped: result.remapped, rewritten },
+    meta: { persistence: 'durable_catalog', remapped: result.remapped, rewritten, rules },
   });
 }
 
@@ -206,7 +217,9 @@ export async function DELETE(
  *   when its values follow a process or a sequence; otherwise lists show them alphabetically.
  *   One value (1.0.32): `{ "api_value": "old", "label", "sort_order", "active", "new_api_value" }`.
  *   `new_api_value` renames the developer value: every record and line that holds it follows
- *   (`meta.rewritten`). `active: false` hides it from lists; records keep it.
+ *   (`meta.rewritten`), and so does every rule that names it (`meta.rules`, 1.0.33): a lookup or
+ *   summary filter, a statistic's filter, a Custom Record type's posting values, feed and buttons.
+ *   `active: false` hides it from lists; records keep it.
  * Picklists and values that ship with VBA answer 400 SYSTEM_VALUE_SET / SYSTEM_VALUE.
  * GET ...?usage=<api_value> counts where a value is used.
  */
@@ -242,7 +255,9 @@ export async function PATCH(
     if (!result.ok) return fail(result.code, result.message);
     // The catalog now knows the new developer value; the records follow.
     const rewritten = result.renamed_to ? await replaceValueInRecords(apiName, apiValue, result.renamed_to) : { records: 0, lines: 0 };
-    return NextResponse.json({ data: { ...result.value_set, items: result.items }, meta: { rewritten } });
+    // 1.0.33: and the rules that name it (filters, buttons, posting values).
+    const rules = result.renamed_to ? ruleCount(await valueRules(apiName, apiValue, result.renamed_to)) : 0;
+    return NextResponse.json({ data: { ...result.value_set, items: result.items }, meta: { rewritten, rules } });
   }
 
   const result = updateValueSet(apiName, {

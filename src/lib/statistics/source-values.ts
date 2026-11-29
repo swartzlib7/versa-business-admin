@@ -22,6 +22,11 @@ export type StatSource = {
   /** 1.0.32: a second filter; a line counts only when it passes both. */
   filterField2?: string | null;
   filterValue2?: string | null;
+  /**
+   * 1.0.33: read when the Value field is empty on a line. Set by the server when the Value field
+   * is a stock-unit quantity (units.ts typedQtyFieldFor): a line with none counts its typed quantity.
+   */
+  valueFallbackField?: string | null;
 };
 
 export const STAT_SOURCE_FIELD_APIS = [
@@ -98,7 +103,8 @@ export function computeSourceSteps(
     if (config.seriesMode === "single" && k >= config.frequencyQty) continue;
     let value = 1;
     if (source.valueField) {
-      const raw = text(line[source.valueField]);
+      let raw = text(line[source.valueField]);
+      if (raw === "" && source.valueFallbackField) raw = text(line[source.valueFallbackField]);
       if (raw === "") continue;
       value = Number(raw);
       if (!Number.isFinite(value)) continue;

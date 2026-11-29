@@ -76,6 +76,11 @@ export interface FixtureSiteSettings {
    */
   site_pack_added?: string[];
   /**
+   * 1.0.33: one-time upgrade steps this install has run (e.g. statistics/feed-upgrade.ts). A step
+   * named here never runs again, so what it changed can be changed back.
+   */
+  upgrade_steps_done?: string[];
+  /**
    * 1.0.21: the install's time zone (IANA). Written once on the first start from the host's
    * zone, so it no longer follows the process; new statistics take it as their Time zone.
    */
@@ -211,6 +216,9 @@ function parseSettings(raw: unknown): FixtureSiteSettings | null {
         ? parsed.site_pack_added.filter((key): key is string => typeof key === "string")
         : undefined,
       time_zone: isTimeZone(parsed.time_zone) ? parsed.time_zone.trim() : undefined,
+      upgrade_steps_done: Array.isArray(parsed.upgrade_steps_done)
+        ? parsed.upgrade_steps_done.filter((key): key is string => typeof key === "string")
+        : undefined,
     };
   } catch {
     return null;
@@ -260,6 +268,11 @@ function persistDb(): void {
 }
 
 /** Resolves when every queued Postgres write has finished. */
+/** 1.0.33: have the settings been loaded from the store in this process (the server has; a script may not)? */
+export function siteSettingsHydrated(): boolean {
+  return (globalThis as Record<string, unknown>)[HYDRATED_KEY] === true;
+}
+
 export async function flushSiteSettings(): Promise<void> {
   await ((globalThis as Record<string, unknown>)[DB_QUEUE_KEY] as Promise<void> | undefined);
 }
@@ -507,6 +520,7 @@ export function upsertSiteSettingsFixture(
         : normalizeEmailDelivery(current.email_delivery),
     site_pack_added: input.site_pack_added !== undefined ? input.site_pack_added : current.site_pack_added,
     time_zone: input.time_zone !== undefined ? input.time_zone : current.time_zone,
+    upgrade_steps_done: input.upgrade_steps_done !== undefined ? input.upgrade_steps_done : current.upgrade_steps_done,
   };
   const surfaces =
     next.brand_logo_surfaces ??

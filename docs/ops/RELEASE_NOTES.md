@@ -1,9 +1,22 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.32 (2026-11-28)
+**Current:** 1.0.33 (2026-11-28)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.33 — Units Shipped in the stock unit, renamed values followed into rules, home slides on light themes
+
+No migrations. No new libraries. Catalog seed pack `1.0.33-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.31.
+
+- **Units Shipped counts the product's stock unit.** A shipment line of "1 box" of a product that comes in boxes of 10 now counts 10, in the Units Shipped statistic and in the shipment's own **Units shipped** total. Before, both counted the typed quantity (1). A line that has no stock-unit quantity counts its typed Shipped as before: lines saved before 1.0.32, and lines with no product. Statistics already fed from shipment lines are moved over on the first start and recomputed; where no line was shipped in another unit, no value changes.
+- **A renamed pick list value is followed into the rules that name it.** Renaming a developer value (or deleting a value with a replacement) rewrote the records; it now also rewrites every rule that names the value: a statistic's filters, a lookup field's filter, a summary field's filter, and on Custom Record types the stock posting values, the statistics feed filter and buttons. Records Editor → Picklist shows how many rules name a value before you change it, and a statistic whose filter changed is recomputed, so its graph stays as it was.
+- **Deleting a value that only rules name asks for a replacement.** Before, a value no record held was deleted even when a filter or a button still named it.
+- **Home slides on the Light and Dusk themes.** The Versa AGi home slides are designed for a dark background; on a light theme their pale text was washed out. On a light theme each slide now keeps a dark panel behind it. Dark themes are unchanged. An install whose "Versa AGi styles" page was not edited receives this on the first start.
+- **Fixed: a brand-new install's main Location did not hold stock until the second start.** The step that ticks **Holds stock** on the Primary Org's main Location ran alongside the step that creates that Location, and found none. It now waits for it, so a new install can receive and ship stock at once.
+- **Fixed: deleting a value the picklist does not have.** With a replacement it rewrote the records that held that text and then answered 404. It now answers 404 first and changes nothing.
+- **The site pack no longer carries a time zone.** The install time zone is written from each host on its first start; `npm run site:export` now leaves it out of the pack.
+- **Over the API:** `GET /api/catalog/value-sets/<name>?usage=<value>` adds `rules`; a rename and a delete with a replacement answer `meta.rules`; `DELETE` of a value that rules name answers `409 REPLACEMENT_REQUIRED`. The Shipments feed's Value field is `line_stock_qty`.
 
 ## 1.0.32 — the open gaps: pick lists you can edit, units on invoices and shipments, your own buttons
 

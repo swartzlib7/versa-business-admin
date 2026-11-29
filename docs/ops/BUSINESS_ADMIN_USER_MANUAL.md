@@ -103,7 +103,7 @@ A statistic can fill its own values from other records, for example **monthly bu
 | **Only lines where** / **equals** | Optional. Only lines where this field matches, e.g. Business use is ticked (`true`). It can be a field of the record, e.g. only lines of records whose Status is `shipped`. Several values separated by commas match any of them: `shipped, delivered` |
 | **And only where** / **equals** (1.0.32) | Optional. A second condition; a line counts only when both hold, e.g. Status is `shipped, delivered` **and** Product is the boot |
 
-**Units shipped, ready-made:** choose Source record type **Shipments** and leave Date field and Value field empty. On save they fill in: the Shipped quantities, dated by each shipment's Ship date, only for shipments that are Shipped or Delivered (§9, Shipments).
+**Units shipped, ready-made:** choose Source record type **Shipments** and leave Date field and Value field empty. On save they fill in: the Shipped quantities, dated by each shipment's Ship date, only for shipments that are Shipped or Delivered (§9, Shipments). Since 1.0.33 the quantity counted is in the product's **stock unit** (Value field **Shipped (stock unit)**): "1 box" of a product that comes in boxes of 10 counts 10. A line with no product counts the quantity typed. The shipment's own **Units shipped** total counts the same way.
 
 Save. The values appear straight away and update whenever those records change. A step between two steps with data shows 0. While a statistic is fed from records its values card is read-only. Clear Source record type to enter values by hand again.
 
@@ -575,7 +575,8 @@ Records Editor → **Picklist** → **Expand** a picklist. Each value has a **La
   - Change the **Label** freely: nothing on the records changes.
   - Untick **Offered in lists** to hide a value. Records that hold it keep it and show it as "(no longer offered)".
   - Change the **Developer value** to rename it. VBA shows how many records and lines use it and, when you save, rewrites every one. Scripts that send the old value must be changed too.
-- **Delete** a value (the × beside it): if records use it, choose the value that replaces it; VBA rewrites them.
+  - **Rules follow too (1.0.33).** The same line says how many rules name the value: a statistic's filter, a lookup or summary field's filter, and on your own record types the stock posting values, the statistics feed and buttons. A rename rewrites them, and a statistic whose filter changed is recomputed, so its graph stays as it was.
+- **Delete** a value (the × beside it): if records use it or a rule names it, choose the value that replaces it; VBA rewrites them.
 
 Picklists and values that come with VBA are shown but not changed here; values you add to them are yours.
 

@@ -9,6 +9,7 @@ import { deleteInstance, listInstances } from '@/lib/fixtures/record-instances';
 import { deleteLayoutConfig } from '@/lib/catalog/layout-storage';
 import { validateTenantApiName } from '@/lib/catalog/custom-namespace';
 import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
+import { renameInSlot } from '@/lib/catalog/value-rules';
 
 export type RecordStructure = 'list' | 'header' | 'header_lines';
 export type ParentKind = 'faculty' | 'collaboration' | 'environment' | 'baked_in';
@@ -267,7 +268,9 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'production_shipment',
-    statistic_feed: { read_from: 'lines', date_field: 'ship_date', value_field: 'line_qty_shipped', filter_field: 'status', filter_value: 'shipped, delivered' },
+    // 1.0.33: Units Shipped counts the product's stock unit ("1 box" of 10 counts 10); a line with no
+    // stock-unit quantity (older lines, lines with no product) counts its typed Shipped.
+    statistic_feed: { read_from: 'lines', date_field: 'ship_date', value_field: 'line_stock_qty', filter_field: 'status', filter_value: 'shipped, delivered' },
     // 1.0.30 (state_stock.md §6.5): Shipped or Delivered takes the stocked products out of Ship from.
     stock_posting: {
       kind: 'out', status_field: 'status', post_values: ['shipped', 'delivered'], location_field: 'ship_from_location_id',
@@ -1182,6 +1185,68 @@ export function updateRecordType(
   recordTypeLive()[idx] = next;
   persistRecordTypes();
   return { ok: true, type: next };
+}
+
+/**
+ * 1.0.33 (OI-22): the rules of Custom Record types that name a picklist value follow a rename or a
+ * replacement: stock posting values, the statistic feed's filter, and buttons (the value a button
+ * sets, and its conditions). `usesSet(object, field)`: does that field take its values from the
+ * picklist? `to: null` only counts. Types that ship with VBA name only values that ship with VBA,
+ * which are never renamed.
+ */
+export function renameValueInTypeRules(
+  usesSet: (objectApiName: string, fieldApiName: string) => boolean,
+  from: string,
+  to: string | null,
+): number {
+  ensureRecordTypesHydrated();
+  const want = from.trim().toLowerCase();
+  let hits = 0;
+  const live = recordTypeLive();
+  for (let i = 0; i < live.length; i++) {
+    const cur = live[i];
+    if (cur.is_system) continue;
+    const object = cur.object_api_name || cur.api_name;
+    const next: RecordTypeDefinition = { ...cur };
+    let own = 0;
+    const posting = cur.stock_posting;
+    if (posting && usesSet(object, posting.status_field) && posting.post_values.some((v) => v.trim().toLowerCase() === want)) {
+      own += 1;
+      if (to !== null) {
+        const values = posting.post_values.map((v) => (v.trim().toLowerCase() === want ? to : v));
+        next.stock_posting = { ...posting, post_values: [...new Set(values)] };
+      }
+    }
+    const feed = cur.statistic_feed;
+    if (feed?.filter_field && usesSet(object, feed.filter_field)) {
+      own += renameInSlot(feed.filter_value, (value) => { next.statistic_feed = { ...feed, filter_value: value }; }, from, to);
+    }
+    if (cur.actions?.length) {
+      let touched = 0;
+      const conditions = (list: ActionCondition[] | undefined) =>
+        list?.map((c) => {
+          if (!usesSet(object, c.field)) return c;
+          let value = c.value;
+          touched += renameInSlot(c.value, (v) => { value = v; }, from, to);
+          return value === c.value ? c : { ...c, value };
+        });
+      const actions = cur.actions.map((a) => {
+        const out: RecordAction = { ...a };
+        if (a.set && usesSet(object, a.set.field)) {
+          touched += renameInSlot(a.set.value, (v) => { out.set = { ...a.set!, value: v }; }, from, to);
+        }
+        if (a.when) out.when = conditions(a.when);
+        if (a.disabled_when) out.disabled_when = conditions(a.disabled_when);
+        return out;
+      });
+      own += touched;
+      if (touched && to !== null) next.actions = actions;
+    }
+    if (own && to !== null) live[i] = next;
+    hits += own;
+  }
+  if (hits && to !== null) persistRecordTypes();
+  return hits;
 }
 
 

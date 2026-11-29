@@ -746,6 +746,20 @@ Health reports `"version":"1.0.32"`.
 
 An install several versions behind is upgraded in one go: check out the newest version, then the steps of §5.2.1 once (`npm ci`, `npm run db:migrate`, build, restart). `npm run db:migrate` runs every migration the database has not had, in order; the first start then merges the newest catalog seed and runs each version's one-time step (the stock Location tick, listing shipments shipped before stock was kept, the shipped print templates). Read the "Existing install to …" sections for every version you pass, for what to check and what scripts must change; the ones that need an action are §5.2.24 (`npm ci`), §5.2.26 (opening stock), §5.2.27 (Holds stock on the Locations you ship from; edited print templates). Tested 2026-11-28 from a 1.0.20 backup straight to 1.0.32.
 
+### 5.2.31 Existing install to 1.0.33 (Units Shipped in the stock unit, rules follow a renamed value, home slides on light themes)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.30 or later. No new libraries. Catalog seed pack `1.0.33-r1`. Back up first (`npm run backup`).
+
+- **Units Shipped.** The first start moves every statistic that totals a shipment line's **Shipped** to **Shipped (stock unit)** and recomputes it; the log says `Statistics: <n> fed from shipment lines now total Shipped (stock unit) instead of Shipped.` A line with no stock-unit quantity (saved before 1.0.32, or with no product) counts its typed Shipped, so a value changes only where a line was shipped in another unit since 1.0.32 ("1 box" of 10 now counts 10). This runs once per install (`upgrade_steps_done` in the site settings). To count typed quantities on a statistic after all, set its **Value field** back to Shipped; it is left that way.
+- A shipment's own **Units shipped** total follows the same rule from its next save.
+- **Pick lists:** nothing to do. A rename or a delete with a replacement now also rewrites the rules that name the value. Rules written before this version that still name a value renamed on 1.0.32 are not found by this (the old value is gone): check statistics' filters and Custom Record types' buttons and posting values once if you renamed a value on 1.0.32.
+- **Home slides:** the "Versa AGi styles" page is updated where it is still as shipped (`Site pack: updated Versa AGi styles.`). One edited on the install is kept; to get the dark panel there, add this at the end of its `<style>` block: `:root[data-theme="light"] { background: var(--bg-color); border-radius: 14px; }`.
+- **New installs:** the main Location holds stock from the first start (before, from the second). An existing install is not changed.
+- **Scripts and agents:** `DELETE /api/catalog/value-sets/<name>` of a value that only rules name now answers `409 REPLACEMENT_REQUIRED`. A statistic made on Shipments with Date and Value left empty gets `source_value_field: line_stock_qty`.
+- Check after the restart: health shows `"version":"1.0.33"`; a statistic fed from Shipments shows **Shipped (stock unit)** as its Value field; with the site on the Light theme the home slides have a dark panel behind them.
+
+Health reports `"version":"1.0.33"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -854,6 +868,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-28 | §5.2.31: upgrade to 1.0.33 (no migration; Units Shipped counts the stock unit, one-time move of shipment statistics; rules follow a renamed pick list value; dark panel behind the home slides on light themes). |
 | 2026-11-28 | §5.2.29: upgrade to 1.0.32 (no migration; pick list editing and rename, units on invoice and shipment lines, declared buttons, second statistics filter, money on printed formulas). §5.2.30: several versions in one upgrade. |
 | 2026-11-28 | §5.2.28: upgrade to 1.0.31 (no migration; Production Runs, Bill of Materials, two print templates, Quote hidden, alphabetical pick lists). |
 | 2026-11-28 | §5.2.27: upgrade to 1.0.30 (migration 0026; shipments take stock out, older shipped shipments listed never to post; Stock Moves; Information only invoice lines; LINE_ON_SHIPMENT; Issuer on printed documents; Custom Record types hold records). |
