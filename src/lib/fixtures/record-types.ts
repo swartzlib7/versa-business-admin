@@ -241,14 +241,16 @@ export const recordTypes: RecordTypeDefinition[] = [
   {
     // 1.0.27: print templates (state_printing.md). One per way a record type prints; the Print
     // menu offers them, the one whose Use when matches first. The maker screen is 1.0.28.
+    // 1.0.34: no tab in Custom Records (it listed the same templates as raw fields, the layout as
+    // JSON). Records Editor → Print Templates is the one place; Show as tab brings the tab back.
     id: 'rt-print_template',
     api_name: 'print_template',
     label: 'Print Templates',
-    description: 'How records print: which record type, when a template is the one to use (Use when), paper, and the layout of header and footer bands and body blocks. Invoice, Estimate, Quote and Packing Slip ship ready; archive one to stop offering it.',
+    description: 'How records print: which record type, when a template is the one to use (Use when), paper, and the layout of header and footer bands and body blocks. Made and changed in Records Editor → Print Templates. Invoice, Estimate, Packing Slip, Production Run and Stock Receipt ship ready; archive one to stop offering it.',
     parent_kind: 'environment',
     parent_api_name: 'custom',
     structure: 'list',
-    show_as_tab: true,
+    show_as_tab: false,
     sort_order: 50,
     active: true,
     is_system: true,

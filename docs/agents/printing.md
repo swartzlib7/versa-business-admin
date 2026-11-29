@@ -1,6 +1,6 @@
 # Printing records to PDF (1.0.27)
 
-Any record prints to a PDF made on the server. Which record type prints how is set by **print templates**: records of type `print_template` (Custom Records → Print Templates). Invoice, Estimate, Quote and Packing Slip ship ready. Design: [state_printing.md](../production/state/state_printing.md).
+Any record prints to a PDF made on the server. Which record type prints how is set by **print templates**: records of type `print_template` (made and changed in Records Editor → Print Templates; `GET /api/print-templates` lists them all, `?type=<record type>` one type's). Invoice, Estimate, Packing Slip, Production Run and Stock Receipt ship ready. Design: [state_printing.md](../production/state/state_printing.md).
 
 ## Print a record
 

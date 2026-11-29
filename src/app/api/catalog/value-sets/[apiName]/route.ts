@@ -10,6 +10,7 @@ import {
   isSeedValueSetItem,
   listValueSetItemsAll,
   listValueSetItemsLive,
+  seedValueSetItem,
   updateValueSet,
   updateValueSetItem,
 } from '@/lib/fixtures/catalog';
@@ -39,10 +40,11 @@ export async function GET(
   const usageOf = url.searchParams.get('usage');
   if (usageOf) return NextResponse.json({ data: await valueUsage(apiName, usageOf) });
   // 1.0.32: ?all=1 lists hidden values too; each value says whether it ships with VBA.
-  const items = (url.searchParams.get('all') ? listValueSetItemsAll(vs.id) : listValueSetItemsLive(vs.id)).map((i) => ({
-    ...i,
-    is_system: isSeedValueSetItem(apiName, i.api_value),
-  }));
+  // 1.0.34: a shipped value changed here (`edited`) also says what the release calls it.
+  const items = (url.searchParams.get('all') ? listValueSetItemsAll(vs.id) : listValueSetItemsLive(vs.id)).map((i) => {
+    const shipped = seedValueSetItem(apiName, i.api_value);
+    return { ...i, is_system: !!shipped, ...(shipped && i.edited ? { shipped_label: shipped.label } : {}) };
+  });
   return NextResponse.json({ data: { ...vs, is_system: isSeedValueSet(apiName), items } });
 }
 
@@ -155,6 +157,14 @@ export async function DELETE(
   if (!listValueSetItemsAll(vsNow.id).some((i) => i.api_value === api_value)) {
     return NextResponse.json({ error: { code: 'ITEM_NOT_FOUND', message: `Option '${api_value}' not found on ${vsNow.label}.` } }, { status: 404 });
   }
+  // 1.0.34: a value that ships with VBA is hidden, not deleted (a deleted one came back at the
+  // next start, after its records had been moved to the replacement).
+  if (isSeedValueSetItem(apiName, api_value)) {
+    return NextResponse.json(
+      { error: { code: 'SYSTEM_VALUE', message: `Option '${api_value}' comes with VBA and cannot be deleted. Hide it: PATCH { "api_value": "${api_value}", "active": false }.` } },
+      { status: 400 },
+    );
+  }
   const others = listValueSetItemsLive(vsNow.id).filter((i) => i.api_value !== api_value);
   if (refs > 0 && !replacement) {
     return NextResponse.json(
@@ -220,7 +230,9 @@ export async function DELETE(
  *   (`meta.rewritten`), and so does every rule that names it (`meta.rules`, 1.0.33): a lookup or
  *   summary filter, a statistic's filter, a Custom Record type's posting values, feed and buttons.
  *   `active: false` hides it from lists; records keep it.
- * Picklists and values that ship with VBA answer 400 SYSTEM_VALUE_SET / SYSTEM_VALUE.
+ * A picklist that ships with VBA answers 400 SYSTEM_VALUE_SET. A value that ships with VBA takes
+ * `label` and `active` (1.0.34; kept through a new release, `edited: true`, `shipped_label` on GET);
+ * `new_api_value`, `sort_order` and DELETE answer 400 SYSTEM_VALUE.
  * GET ...?usage=<api_value> counts where a value is used.
  */
 export async function PATCH(

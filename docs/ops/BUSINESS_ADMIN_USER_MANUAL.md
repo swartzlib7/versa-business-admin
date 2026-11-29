@@ -440,7 +440,7 @@ Your logo prints when it was uploaded to VBA as PNG or JPEG.
 
 ### Make or change a template (1.0.28)
 
-**Records Editor → Print Templates**. Choose the record type. The list shows each template's Order, Use when, page, and where it came from:
+**Records Editor → Print Templates**. The list opens on **All record types**: every template, grouped by record type (1.0.34). Choose one type in **Record type** to see only its templates; each type shows how many it has. The list shows each template's Order, Use when, page, and where it came from:
 
 | Origin | Means |
 |---|---|
@@ -450,7 +450,7 @@ Your logo prints when it was uploaded to VBA as PNG or JPEG.
 
 **Edit** opens the maker:
 
-1. **Top bar:** the name, Order, **Use when** (a field and the value it must have), paper, orientation, margins, font, status, and **Preview with** (a record to try it on).
+1. **Top bar:** **Prints** (the record type), the name, Order, **Use when** (a field and the value it must have), paper, orientation, margins, font, status, and **Preview with** (a record to try it on).
 2. **Blocks** (left): drag one onto the page, or click it to add it where the selection is (after the selected block, or into the selected band).
 3. **The page** (middle): header bands at the top, the body, footer bands at the bottom. Click a band's tag or a block to select it; a selected block has ↑ ↓ to move it and ✕ to remove it. **+ Header** and **+ Footer** add a band.
 4. **Settings** (right), for what is selected:
@@ -463,11 +463,13 @@ Your logo prints when it was uploaded to VBA as PNG or JPEG.
 5. **How it prints** shows which bands land on which page. **Preview PDF** prints the chosen record with the template as it is now, before you save.
 6. **Save.** A layout that names a field the type doesn't have is refused with the reason.
 
+**New Template** starts one for the record type chosen; on All record types it asks which type first.
+
 **Duplicate** makes "Copy of …" to change without touching the original. **Archive** stops offering a template (a shipped one comes back if deleted, so archive it instead); **Delete** removes one of your own.
 
 ### The template's settings
 
-Templates are also records in **Custom Records → Print Templates**. Each one has:
+A template is a record with these settings; the maker sets all of them. (Until 1.0.33 they were also listed as a **Print Templates** tab in Custom Records. That tab is gone: Records Editor → Print Templates is the one place. Ticking **Show as tab** on the Print Templates type brings it back.)
 
 | Field | What it does |
 |---|---|
@@ -576,9 +578,9 @@ Records Editor → **Picklist** → **Expand** a picklist. Each value has a **La
   - Untick **Offered in lists** to hide a value. Records that hold it keep it and show it as "(no longer offered)".
   - Change the **Developer value** to rename it. VBA shows how many records and lines use it and, when you save, rewrites every one. Scripts that send the old value must be changed too.
   - **Rules follow too (1.0.33).** The same line says how many rules name the value: a statistic's filter, a lookup or summary field's filter, and on your own record types the stock posting values, the statistics feed and buttons. A rename rewrites them, and a statistic whose filter changed is recomputed, so its graph stays as it was.
-- **Delete** a value (the × beside it): if records use it or a rule names it, choose the value that replaces it; VBA rewrites them.
+- **Delete** a value you added (the button beside it): if records use it or a rule names it, choose the value that replaces it; VBA rewrites them.
 
-Picklists and values that come with VBA are shown but not changed here; values you add to them are yours.
+**Values that come with VBA (1.0.34).** They have **Edit** too. You can change the **Label** and untick **Offered in lists**; both are kept when VBA is upgraded, and the value shows "comes with VBA, changed here" (the form says what the release calls it). Their **Developer value** cannot be changed and they cannot be deleted, because shipped buttons, posting rules and scripts name them: hide one you do not use. A picklist that comes with VBA keeps its own name and order.
 
 ### Your own record types (1.0.30, buttons 1.0.32)
 

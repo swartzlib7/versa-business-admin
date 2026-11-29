@@ -4,12 +4,14 @@
  * Records Editor → Picklist (1.0.32, open item OI-20): a picklist's own label and description, and
  * each value's label, developer value and whether it is offered. A value has a developer value
  * (what records store) and a label (what people see). Changing the developer value rewrites every
- * record and line that holds it; the editor shows how many first. What ships with VBA is shown
- * but not changed here (a new release would put it back).
+ * record and line that holds it; the editor shows how many first.
+ * 1.0.34: a value that ships with VBA takes a new label and can be hidden too (both kept through a
+ * new release); its developer value stays, because shipped buttons and rules name it. Delete is on
+ * each value you added (`onDelete`, the replace-and-delete step of Records Editor).
  */
 import { useCallback, useEffect, useState } from "react";
 
-type Item = { id: string; api_value: string; label: string; sort_order: number; active: boolean; is_system?: boolean };
+type Item = { id: string; api_value: string; label: string; sort_order: number; active: boolean; is_system?: boolean; edited?: boolean; shipped_label?: string };
 type Detail = { api_name: string; label: string; description?: string; is_system?: boolean; keeps_order?: boolean; items: Item[] };
 type Usage = { records: number; lines: number; defaults: number; rules?: number; by_type: Array<{ label: string; records: number; lines: number }> };
 
@@ -23,10 +25,22 @@ async function call(path: string, init?: RequestInit) {
   return json;
 }
 
-export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChanged: () => void }) {
+export function PicklistEditor({
+  apiName,
+  onChanged,
+  onDelete,
+  reloadKey,
+}: {
+  apiName: string;
+  onChanged: () => void;
+  /** Delete a value you added (shipped values are hidden instead). */
+  onDelete?: (item: { id: string; api_value: string; label: string; sort_order: number; active: boolean }) => void;
+  /** Changes when the picklist's values changed outside this editor (added, deleted). */
+  reloadKey?: string | number;
+}) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [name, setName] = useState({ label: "", description: "" });
-  const [editing, setEditing] = useState<{ from: string; label: string; value: string; active: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ from: string; label: string; value: string; active: boolean; system: boolean; shipped: string } | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -49,7 +63,7 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
     return () => {
       live = false;
     };
-  }, [path, apply]);
+  }, [path, apply, reloadKey]);
 
   const run = async (work: () => Promise<string>) => {
     setBusy(true);
@@ -67,7 +81,7 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
   };
 
   const openItem = (item: Item) => {
-    setEditing({ from: item.api_value, label: item.label, value: item.api_value, active: item.active });
+    setEditing({ from: item.api_value, label: item.label, value: item.api_value, active: item.active, system: !!item.is_system, shipped: item.shipped_label ?? "" });
     setUsage(null);
     void call(path + "?usage=" + encodeURIComponent(item.api_value))
       .then((json) => setUsage(json.data as Usage))
@@ -80,7 +94,10 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
   return (
     <div className="mb-4 space-y-3 rounded-md border border-border p-3" data-picklist-editor>
       {detail.is_system ? (
-        <p className="text-xs text-muted-foreground">This picklist comes with VBA: its name stays as the release has it. Values you add to it are yours to change.</p>
+        <p className="text-xs text-muted-foreground">
+          This picklist comes with VBA: its name stays as the release has it. Edit a value to change its label or hide it. A value that comes with VBA keeps its
+          developer value; values you add are yours to rename or delete.
+        </p>
       ) : (
         <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
           <label className="space-y-1">
@@ -112,19 +129,28 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
             </tr>
           </thead>
           <tbody>
+            {detail.items.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-3 text-sm text-muted-foreground">No values yet. Add some below.</td>
+              </tr>
+            ) : null}
             {detail.items.map((item) => (
               <tr key={item.id} className="border-t border-border/60">
                 <td className="py-1.5 pr-3">{item.label}</td>
                 <td className="py-1.5 pr-3 font-mono text-xs">{item.api_value}</td>
                 <td className="py-1.5 pr-3">{item.active ? "Yes" : "Hidden"}</td>
                 <td className="py-1.5 text-right">
-                  {item.is_system ? (
-                    <span className="text-xs text-muted-foreground">comes with VBA</span>
-                  ) : (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {item.is_system ? <span className="text-xs text-muted-foreground">{item.edited ? "comes with VBA, changed here" : "comes with VBA"}</span> : null}
                     <button type="button" className={btn} disabled={busy} onClick={() => openItem(item)} aria-label={"Edit value " + item.api_value}>
                       Edit
                     </button>
-                  )}
+                    {!item.is_system && onDelete ? (
+                      <button type="button" className={btn + " border-destructive/50 text-destructive"} disabled={busy} onClick={() => onDelete(item)} aria-label={"Delete option " + item.api_value}>
+                        Delete
+                      </button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -144,6 +170,8 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
                 className={inputCls + " font-mono"}
                 value={editing.value}
                 aria-label="Developer value"
+                disabled={editing.system}
+                title={editing.system ? "Comes with VBA: shipped buttons and rules name this value, so it stays." : undefined}
                 onChange={(e) => setEditing((s) => (s ? { ...s, value: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") } : s))}
               />
             </label>
@@ -167,6 +195,8 @@ export function PicklistEditor({ apiName, onChanged }: { apiName: string; onChan
                 : ""
               : " Changing the label changes nothing on the records."}
             {editing.active ? "" : " Hidden: no longer offered; records that hold it keep it."}
+            {editing.system ? " Comes with VBA: the developer value stays; your label and Offered are kept when VBA is upgraded." : ""}
+            {editing.shipped ? ` The release calls it "${editing.shipped}".` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

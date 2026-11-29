@@ -760,6 +760,17 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.30 or later. No new
 
 Health reports `"version":"1.0.33"`.
 
+### 5.2.32 Existing install to 1.0.34 (print templates in one place, every pick list value can be edited)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.30 or later. No new libraries. Catalog seed pack `1.0.34-r1`. Back up first (`npm run backup`).
+
+- **Custom Records loses its Print Templates tab** on the first start (the Print Templates type ships with **Show as tab** off). The templates themselves are untouched; they are made and changed in Records Editor → **Print Templates**. To have the tab back: Records Editor → Type → Print Templates → **Show as tab**. A later release that changes the catalog seed turns it off again, as for any setting of a type that comes with VBA.
+- **Pick lists:** nothing to do. Values that come with VBA can now take your own label and be hidden; both are stored with the value (`edited`) and kept through later releases.
+- **Scripts and agents:** `DELETE /api/catalog/value-sets/<name>` of a value that comes with VBA now answers `400 SYSTEM_VALUE` and changes nothing (before, it rewrote the records and the value came back at the next start). Use `PATCH { "api_value": "<value>", "active": false }` to hide it. `PATCH` with only `label` or `active` on such a value now answers 200 (before, `400 SYSTEM_VALUE`).
+- Check after the restart: health shows `"version":"1.0.34"`; Records Editor → Print Templates opens on **All record types** and lists the Packing Slip under Shipments; Custom Records has no Print Templates tab; Records Editor → Picklist → Document status shows **Edit** beside every value.
+
+Health reports `"version":"1.0.34"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -868,6 +879,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-29 | §5.2.32: upgrade to 1.0.34 (no migration; Print Templates tab leaves Custom Records, Records Editor lists every template; pick list values that come with VBA take a label and can be hidden, and are no longer deleted). |
 | 2026-11-28 | §5.2.31: upgrade to 1.0.33 (no migration; Units Shipped counts the stock unit, one-time move of shipment statistics; rules follow a renamed pick list value; dark panel behind the home slides on light themes). |
 | 2026-11-28 | §5.2.29: upgrade to 1.0.32 (no migration; pick list editing and rename, units on invoice and shipment lines, declared buttons, second statistics filter, money on printed formulas). §5.2.30: several versions in one upgrade. |
 | 2026-11-28 | §5.2.28: upgrade to 1.0.31 (no migration; Production Runs, Bill of Materials, two print templates, Quote hidden, alphabetical pick lists). |

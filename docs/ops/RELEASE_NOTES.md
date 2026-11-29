@@ -1,9 +1,21 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.33 (2026-11-28)
+**Current:** 1.0.34 (2026-11-29)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.34 — print templates in one place, every pick list value can be edited
+
+No migrations. No new libraries. Catalog seed pack `1.0.34-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.32.
+
+- **Print templates are in one place.** Records Editor → **Print Templates** is where templates are made and changed. The **Print Templates** tab in Custom Records, which listed the same templates as raw fields with the layout as JSON, is gone. To have it back, tick **Show as tab** on the Print Templates type in Records Editor → Type.
+- **Every template at once.** The **Record type** list on Records Editor → Print Templates opens on **All record types**: one list of every template, grouped by record type, with a **Record type** column. Each type in the list shows how many templates it has ("Shipments (1)"), so the Packing Slip, the Production Run and the Stock Receipt are found without trying each type. **New Template** asks which record type it prints. The maker shows **Prints** (the record type) beside the template's name.
+- **Fixed: a link to one record type's templates opened another type.** `…/records-editor?tab=print&type=<type>` always opened Transactions. It opens the type named.
+- **Every pick list value can be edited.** Records Editor → Picklist → **Expand**: each value has **Edit**, also the values that come with VBA. For those you can change the **Label** and untick **Offered in lists**; both are kept when VBA is upgraded, and the value is marked "comes with VBA, changed here". Their **Developer value** stays, because shipped buttons, posting rules and scripts name it.
+- **One list of values.** A picklist showed its values twice (a table, then "Existing options" with a × on each). It shows them once; **Delete** is a button on each value you added.
+- **Fixed: a deleted value that comes with VBA came back at the next start**, after its records had been moved to the replacement. Such a value is no longer deleted; hide it instead (the message says how).
+- **Over the API:** `GET /api/print-templates` without `type` lists every template. `PATCH /api/catalog/value-sets/<name>` with `label` or `active` works on a value that comes with VBA (`edited: true`, and `shipped_label` on GET); `new_api_value` and `sort_order` on such a value, and `DELETE` of it, answer `400 SYSTEM_VALUE`.
 
 ## 1.0.33 — Units Shipped in the stock unit, renamed values followed into rules, home slides on light themes
 

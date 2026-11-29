@@ -1981,83 +1981,60 @@ export function RecordsEditor() {
                                     {vs.is_system ? " This picklist comes with VBA; its order is set by the release." : ""}
                                   </p>
                                 </div>
-                                <PicklistEditor apiName={vs.api_name} onChanged={() => { void load(); void loadVsItems(vs.api_name); }} />
+                                <PicklistEditor
+                                  apiName={vs.api_name}
+                                  reloadKey={items.map((i) => i.api_value).join("|")}
+                                  onChanged={() => { void load(); void loadVsItems(vs.api_name); }}
+                                  onDelete={(item) => void requestDeleteOption(vs.api_name, item)}
+                                />
                                 <div className="mb-3">
-                                  <p className="mb-2 text-sm font-medium">Existing options</p>
-                                  {items.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">No options yet. Add some below.</p>
-                                  ) : (
-                                    <>
-                                    <div className="flex flex-wrap gap-2">
-                                      {items.map((item) => (
-                                        <span
-                                          key={item.id}
-                                          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
-                                        >
-                                          <span>{formatSampleLabel(item.label, false)}</span>
-                                          <span className="font-mono text-[10px] text-muted-foreground">{item.api_value}</span>
-                                          <button
-                                            type="button"
-                                            title="Delete option"
-                                            disabled={busy}
-                                            onClick={() => void requestDeleteOption(vs.api_name, item)}
-                                            className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                            aria-label={"Delete option " + item.api_value}
+                                {deletePending && deletePending.vsApiName === vs.api_name && (
+                                  <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm">
+                                    <p className="font-medium">
+                                      <>Replace references to &ldquo;{deletePending.label}&rdquo; ({deletePending.apiValue})</>
+                                    </p>
+                                    <p className="mt-1 text-muted-foreground">
+                                      {deletePending.referenceCount > 0
+                                        ? deletePending.referenceCount + " existing reference" + (deletePending.referenceCount === 1 ? "" : "s") + " must move to another option before delete."
+                                        : "Choose a replacement option, then confirm delete."}
+                                    </p>
+                                    {deletePending.remaining.length === 0 ? (
+                                      <p className="mt-2 text-destructive">No remaining options available for replacement. Add another option first.</p>
+                                    ) : (
+                                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                                        <label className="flex flex-col gap-1">
+                                          <span className="text-xs font-medium text-muted-foreground">Replacement value</span>
+                                          <select
+                                            className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+                                            value={deletePending.replacement}
+                                            onChange={(e) =>
+                                              setDeletePending((s) =>
+                                                s ? { ...s, replacement: e.target.value } : s,
+                                              )
+                                            }
                                           >
-                                            ×
-                                          </button>
-                                        </span>
-                                      ))}
-                                    </div>
-                                    {deletePending && deletePending.vsApiName === vs.api_name && (
-                                      <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm">
-                                        <p className="font-medium">
-                                          <>Replace references to &ldquo;{deletePending.label}&rdquo; ({deletePending.apiValue})</>
-                                        </p>
-                                        <p className="mt-1 text-muted-foreground">
-                                          {deletePending.referenceCount > 0
-                                            ? deletePending.referenceCount + " existing reference" + (deletePending.referenceCount === 1 ? "" : "s") + " must move to another option before delete."
-                                            : "Choose a replacement option, then confirm delete."}
-                                        </p>
-                                        {deletePending.remaining.length === 0 ? (
-                                          <p className="mt-2 text-destructive">No remaining options available for replacement. Add another option first.</p>
-                                        ) : (
-                                          <div className="mt-3 flex flex-wrap items-end gap-2">
-                                            <label className="flex flex-col gap-1">
-                                              <span className="text-xs font-medium text-muted-foreground">Replacement value</span>
-                                              <select
-                                                className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
-                                                value={deletePending.replacement}
-                                                onChange={(e) =>
-                                                  setDeletePending((s) =>
-                                                    s ? { ...s, replacement: e.target.value } : s,
-                                                  )
-                                                }
-                                              >
-                                                {deletePending.remaining.map((o) => (
-                                                  <option key={o.api_value} value={o.api_value}>
-                                                    {o.label} ({o.api_value})
-                                                  </option>
-                                                ))}
-                                              </select>
-                                            </label>
-                                            <Button
-                                              disabled={busy || !deletePending.replacement}
-                                              onClick={() => void confirmDeleteOption()}
-                                              style={{ backgroundColor: theme.colors.brand }}
-                                              className="text-white"
-                                            >
-                                              Delete & remap
-                                            </Button>
-                                            <Button variant="outline" onClick={() => setDeletePending(null)}>
-                                              Cancel
-                                            </Button>
-                                          </div>
-                                        )}
+                                            {deletePending.remaining.map((o) => (
+                                              <option key={o.api_value} value={o.api_value}>
+                                                {o.label} ({o.api_value})
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </label>
+                                        <Button
+                                          disabled={busy || !deletePending.replacement}
+                                          onClick={() => void confirmDeleteOption()}
+                                          style={{ backgroundColor: theme.colors.brand }}
+                                          className="text-white"
+                                        >
+                                          Delete & remap
+                                        </Button>
+                                        <Button variant="outline" onClick={() => setDeletePending(null)}>
+                                          Cancel
+                                        </Button>
                                       </div>
                                     )}
-                                    </>
-                                  )}
+                                  </div>
+                                )}
                                 </div>
                                 <div className="mt-4">
                                   <label className="mb-1 block text-sm font-medium">Add options (one per line)</label>

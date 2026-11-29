@@ -125,14 +125,22 @@ async function api<T = unknown>(path: string, init?: RequestInit): Promise<{ ok:
 
 // ── The tab: type picker, list, and the maker ─────────────────────────────
 
+/** 1.0.34: the Record type list starts on every type, so all templates show at once. */
+const ALL_TYPES = "";
+
 export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption[]; initialType?: string }) {
   const choices = useMemo(
     () => types.filter((t) => t.active !== false && t.api_name !== "print_template").sort((a, b) => a.label.localeCompare(b.label)),
     [types],
   );
-  const [type, setType] = useState(initialType && choices.some((t) => t.api_name === initialType) ? initialType : "treasury_transaction");
-  const [items, setItems] = useState<Item[]>([]);
-  const [editing, setEditing] = useState<Item | "new" | null>(null);
+  // The record type named in the address (?type=) is taken as given: the types arrive after this
+  // first draws, so checking it against them here always fell back to the default.
+  const [picked, setType] = useState(initialType || ALL_TYPES);
+  const type = picked !== ALL_TYPES && choices.length > 0 && !choices.some((t) => t.api_name === picked) ? ALL_TYPES : picked;
+  const [all, setAll] = useState<Item[]>([]);
+  const [editing, setEditing] = useState<{ template: Item | null; type: string } | null>(null);
+  // All record types: New Template asks which type first.
+  const [newFor, setNewFor] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -141,22 +149,36 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
   const load = useCallback(() => setReload((n) => n + 1), []);
   useEffect(() => {
     let live = true;
-    void api<{ data: Item[] }>(`/api/print-templates?type=${encodeURIComponent(type)}`).then((r) => {
-      if (live) setItems(r.json?.data ?? []);
+    void api<{ data: Item[] }>("/api/print-templates").then((r) => {
+      if (live) setAll(r.json?.data ?? []);
     });
     return () => {
       live = false;
     };
-  }, [type, reload]);
+  }, [reload]);
 
-  const typeLabel = choices.find((t) => t.api_name === type)?.label ?? type;
+  const labelOf = useCallback((apiName: string) => choices.find((t) => t.api_name === apiName)?.label ?? apiName, [choices]);
+  const counts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const t of all) n.set(t.data.target_record_type ?? "", (n.get(t.data.target_record_type ?? "") ?? 0) + 1);
+    return n;
+  }, [all]);
+  // The API answers by Order then name; every type at once is grouped by record type first.
+  const items = useMemo(
+    () =>
+      type === ALL_TYPES
+        ? [...all].sort((a, b) => labelOf(a.data.target_record_type ?? "").localeCompare(labelOf(b.data.target_record_type ?? "")))
+        : all.filter((t) => t.data.target_record_type === type),
+    [all, type, labelOf],
+  );
+  const typeLabel = type === ALL_TYPES ? "" : labelOf(type);
 
   if (editing) {
     return (
       <TemplateMaker
-        type={type}
-        typeLabel={typeLabel}
-        template={editing === "new" ? null : editing}
+        type={editing.type}
+        typeLabel={labelOf(editing.type)}
+        template={editing.template}
         onBack={(note) => {
           setEditing(null);
           setMessage(note ?? "");
@@ -183,27 +205,70 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
       <div className="flex flex-wrap items-end gap-4">
         <label className="space-y-1">
           <span className="block text-xs font-medium text-muted-foreground">Record type</span>
-          <select className={input + " min-w-56"} value={type} onChange={(e) => setType(e.target.value)} aria-label="Record type">
+          <select
+            className={input + " min-w-56"}
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setNewFor(null);
+            }}
+            aria-label="Record type"
+          >
+            <option value={ALL_TYPES}>All record types ({all.length})</option>
             {sortByLabel(choices, (t) => t.label).map((t) => (
               <option key={t.api_name} value={t.api_name}>
                 {t.label}
+                {counts.get(t.api_name) ? ` (${counts.get(t.api_name)})` : ""}
               </option>
             ))}
           </select>
         </label>
         <p className="max-w-3xl flex-1 text-sm text-muted-foreground">
-          When a record is printed, the first template whose Use when fits is offered first. Any template of the type can be picked instead.
+          {type === ALL_TYPES ? "Every print template, by record type. " : ""}When a record is printed, the first template of its type whose Use when fits is offered first. Any template of the type can be picked instead.
         </p>
-        <button type="button" className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground" onClick={() => setEditing("new")}>
+        <button
+          type="button"
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          onClick={() => (type === ALL_TYPES ? setNewFor(choices.some((t) => t.api_name === "treasury_transaction") ? "treasury_transaction" : choices[0]?.api_name ?? "") : setEditing({ template: null, type }))}
+        >
           New Template
         </button>
       </div>
+      {newFor !== null ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-muted/30 px-3 py-3" data-new-template-type>
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-muted-foreground">New template prints</span>
+            <select className={input + " min-w-56"} value={newFor} onChange={(e) => setNewFor(e.target.value)} aria-label="New template prints">
+              {sortByLabel(choices, (t) => t.label).map((t) => (
+                <option key={t.api_name} value={t.api_name}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            disabled={!newFor}
+            onClick={() => {
+              setEditing({ template: null, type: newFor });
+              setNewFor(null);
+            }}
+          >
+            Start
+          </button>
+          <button type="button" className={btn} onClick={() => setNewFor(null)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
       {error ? <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}
       {message ? <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm">{message}</div> : null}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
+              {type === ALL_TYPES ? <th className="px-3 py-2">Record type</th> : null}
               <th className="px-3 py-2">Order</th>
               <th className="px-3 py-2">Name</th>
               <th className="px-3 py-2">Use when</th>
@@ -215,8 +280,8 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                  {typeLabel} has no print templates yet. New Template starts one.
+                <td colSpan={type === ALL_TYPES ? 7 : 6} className="px-3 py-6 text-center text-muted-foreground">
+                  {type === ALL_TYPES ? "There are no print templates yet." : `${typeLabel} has no print templates yet.`} New Template starts one.
                 </td>
               </tr>
             ) : null}
@@ -224,6 +289,7 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
               const archived = (t.status || "").toLowerCase() === "archived";
               return (
                 <tr key={t.id} className={"border-b border-border/60 last:border-0 " + (archived ? "opacity-60" : "")}>
+                  {type === ALL_TYPES ? <td className="px-3 py-2">{labelOf(t.data.target_record_type ?? "")}</td> : null}
                   <td className="px-3 py-2 text-muted-foreground">{t.data.sort_order || "—"}</td>
                   <td className="px-3 py-2 font-medium">
                     {t.name}
@@ -238,7 +304,7 @@ export function PrintTemplatesEditor({ types, initialType }: { types: TypeOption
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <button type="button" className={btn} onClick={() => setEditing(t)}>
+                      <button type="button" className={btn} onClick={() => setEditing({ template: t, type: t.data.target_record_type || type })}>
                         Edit
                       </button>
                       <button
@@ -472,6 +538,11 @@ function TemplateMaker({ type, typeLabel, template, onBack }: { type: string; ty
         <button type="button" className={btn} onClick={() => onBack()}>
           ← All templates
         </button>
+        <Labeled label="Prints">
+          <p className="py-1.5 text-sm font-medium" data-template-prints>
+            {typeLabel}
+          </p>
+        </Labeled>
         <Labeled label="Template name" className="min-w-48 flex-1">
           <input className={input} value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} aria-label="Template name" />
         </Labeled>

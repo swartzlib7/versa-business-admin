@@ -61,6 +61,11 @@ export interface ValueSetItem {
   label: string;
   sort_order: number;
   active: boolean;
+  /**
+   * 1.0.34: a value that ships with VBA whose label, or whether it is offered, was changed on this
+   * install. Those two outlast a new release; everything else about it follows the release.
+   */
+  edited?: boolean;
 }
 
 export interface FieldDefinition {
@@ -3399,12 +3404,18 @@ export function applyCatalogOverlay(overlay: {
     return seed ? { ...row, is_system: seed.is_system, id: seed.id } : row;
   });
   catalogLive().valueSets = merge(valueSets, overlay.valueSets, vsKey, () => systemSeedWins);
+  // 1.0.34: a new release puts shipped values back, except the label and Offered of a value this
+  // install changed (`edited`): a renamed "Draft" stays renamed, a hidden unit stays hidden.
+  const mine = new Map((overlay.valueSetItems ?? []).filter((i) => i.edited).map((i) => [itemKey(i), i]));
   catalogLive().valueSetItems = merge(
     valueSetItems,
     overlay.valueSetItems,
     itemKey,
     () => systemSeedWins,
-  );
+  ).map((row) => {
+    const kept = systemSeedWins ? mine.get(itemKey(row)) : undefined;
+    return kept ? { ...row, label: kept.label, active: kept.active, edited: true } : row;
+  });
   catalogLive().layouts = merge(layoutDefinitions, foldLayouts(overlay.layouts), layoutKey, () => systemSeedWins);
   catalogLive().objects = merge(objectDefinitions, overlay.objects, objectKey, () => systemSeedWins);
 }
@@ -4058,8 +4069,13 @@ export function createValueSet(input: CreateValueSetInput): ValueSetMutResult {
 
 /** 1.0.32: does this value ship with VBA (the catalog seed)? A new seed pack puts shipped values back. */
 export function isSeedValueSetItem(valueSetApiName: string, apiValue: string): boolean {
+  return !!seedValueSetItem(valueSetApiName, apiValue);
+}
+
+/** 1.0.34: the value as the release ships it (its shipped label and whether it ships offered). */
+export function seedValueSetItem(valueSetApiName: string, apiValue: string): ValueSetItem | undefined {
   const vs = valueSets.find((v) => v.api_name === valueSetApiName);
-  return !!vs && valueSetItems.some((i) => i.value_set_id === vs.id && i.api_value === apiValue);
+  return vs ? valueSetItems.find((i) => i.value_set_id === vs.id && i.api_value === apiValue) : undefined;
 }
 
 /**
@@ -4092,8 +4108,10 @@ export function updateValueSet(apiName: string, input: { keeps_order?: boolean; 
 /**
  * 1.0.32: change one value of a picklist: its label, its place in the order, whether it is offered
  * (`active`), or its developer value (`new_api_value`). Renaming rewrites the fields that default to
- * it here; the caller rewrites the records (src/lib/catalog/value-usage.ts). A value that ships
- * with VBA is not changed (SYSTEM_VALUE): the next seed pack would put it back.
+ * it here; the caller rewrites the records (src/lib/catalog/value-usage.ts).
+ * 1.0.34: a value that ships with VBA takes a label and `active` too, and keeps them through a new
+ * release (`edited`). Its developer value and its place in the order stay the release's
+ * (SYSTEM_VALUE): shipped buttons, posting rules and code name the developer value.
  */
 export function updateValueSetItem(
   valueSetApiName: string,
@@ -4105,29 +4123,43 @@ export function updateValueSetItem(
   if (!vs) return { ok: false, code: 'NOT_FOUND', message: `Unknown value set '${valueSetApiName}'.` };
   const item = catalogLive().valueSetItems.find((i) => i.value_set_id === vs.id && i.api_value === apiValue);
   if (!item) return { ok: false, code: 'ITEM_NOT_FOUND', message: `Option '${apiValue}' not found on ${vs.label}.` };
-  if (isSeedValueSetItem(valueSetApiName, apiValue)) {
-    return { ok: false, code: 'SYSTEM_VALUE', message: `"${item.label}" comes with VBA and stays as the release has it. Values you added to this picklist can be changed.` };
+  const shipped = seedValueSetItem(valueSetApiName, apiValue);
+  if (shipped) {
+    if (input.new_api_value !== undefined && input.new_api_value.trim() !== apiValue) {
+      return { ok: false, code: 'SYSTEM_VALUE', message: `"${item.label}" comes with VBA: its developer value stays "${apiValue}", because shipped buttons and rules name it. Its label, and whether it is offered, can be changed.` };
+    }
+    if (input.sort_order !== undefined && input.sort_order !== item.sort_order) {
+      return { ok: false, code: 'SYSTEM_VALUE', message: `"${item.label}" comes with VBA: its place in the order is set by the release. Its label, and whether it is offered, can be changed.` };
+    }
   }
+  // A copy, put in place of the row: the row may be the release's own (shipped values are shared).
+  const next: ValueSetItem = { ...item };
   let renamedTo: string | undefined;
   if (input.new_api_value !== undefined && input.new_api_value.trim() !== apiValue) {
-    const next = input.new_api_value.trim();
-    if (!/^[a-z0-9][a-z0-9_]{0,63}$/.test(next)) {
+    const to = input.new_api_value.trim();
+    if (!/^[a-z0-9][a-z0-9_]{0,63}$/.test(to)) {
       return { ok: false, code: 'INVALID_API_VALUE', message: 'A developer value is lower-case letters, digits and _ (e.g. in_review).' };
     }
-    if (catalogLive().valueSetItems.some((i) => i.value_set_id === vs.id && i.api_value === next)) {
-      return { ok: false, code: 'EXISTS', message: `${vs.label} already has a value "${next}". To merge the two, delete this one with that as its replacement.` };
+    if (catalogLive().valueSetItems.some((i) => i.value_set_id === vs.id && i.api_value === to)) {
+      return { ok: false, code: 'EXISTS', message: `${vs.label} already has a value "${to}". To merge the two, delete this one with that as its replacement.` };
     }
-    remapValueSetItemReferences(valueSetApiName, apiValue, next);
-    item.api_value = next;
-    renamedTo = next;
+    remapValueSetItemReferences(valueSetApiName, apiValue, to);
+    next.api_value = to;
+    renamedTo = to;
   }
   if (input.label !== undefined) {
     const label = input.label.trim();
     if (!label) return { ok: false, code: 'VALIDATION', message: 'A value needs a label.' };
-    item.label = label;
+    next.label = label;
   }
-  if (input.sort_order !== undefined && Number.isFinite(input.sort_order)) item.sort_order = input.sort_order;
-  if (input.active !== undefined) item.active = input.active;
+  if (input.sort_order !== undefined && Number.isFinite(input.sort_order)) next.sort_order = input.sort_order;
+  if (input.active !== undefined) next.active = input.active;
+  if (shipped) {
+    if (next.label !== shipped.label || next.active !== shipped.active) next.edited = true;
+    else delete next.edited;
+  }
+  const rows = catalogLive().valueSetItems;
+  rows[rows.indexOf(item)] = next;
   persistCatalog();
   return { ok: true, value_set: vs, items: listValueSetItemsAll(vs.id), ...(renamedTo ? { renamed_to: renamedTo } : {}) };
 }
@@ -4316,6 +4348,10 @@ export function deleteValueSetItem(
       code: 'ITEM_NOT_FOUND',
       message: `Option '${apiValue}' not found on value set '${valueSetApiName}'.`,
     };
+  }
+  // 1.0.34: a shipped value came back at the next start (the release lists it). Hide it instead.
+  if (isSeedValueSetItem(valueSetApiName, apiValue)) {
+    return { ok: false, code: 'SYSTEM_VALUE', message: `"${catalogLive().valueSetItems[itemIdx].label}" comes with VBA and cannot be deleted. Hide it: Edit, then turn Offered in lists off.` };
   }
   const remaining = catalogLive().valueSetItems.filter(
     (i) => i.value_set_id === vs.id && i.active && i.api_value !== apiValue,
