@@ -1,7 +1,6 @@
 /**
- * Postgres path for the typed-core fold: projects / tasks / products are
- * executive_project (task lines) / production_product rows in `record`.
- * Leftover dedicated-table rows are copied once (same ids) then left unused.
+ * Postgres path for projects, tasks and products: they are executive_project (task lines) and
+ * production_product rows in `record`. The old dedicated tables went in 1.0.37 (migration 0029).
  */
 import type { Product, Project, Task } from '@/lib/data/types';
 import type {
@@ -14,19 +13,12 @@ import type {
   UpdateProjectInput,
   UpdateTaskInput,
 } from '@/lib/data/adapter';
-import { getDb } from '@/lib/db/client';
 import {
   createRecordDb,
   getRecordDb,
   listRecordsDb,
   updateRecordDb,
 } from '@/lib/db/records-store';
-import {
-  products as productsTable,
-  projects as projectsTable,
-  users as usersTable,
-} from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
 import {
   instanceToProduct,
   instanceToProject,
@@ -45,113 +37,6 @@ import {
   tasksFromProject,
 } from '@/lib/records/project-task-lines';
 import type { RecordInstance } from '@/lib/fixtures/record-instances';
-
-let migratePromise: Promise<void> | null = null;
-
-function asDateString(value: unknown): string {
-  if (value == null) return '';
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString().slice(0, 10);
-  }
-  const text = String(value).trim();
-  return text.length >= 10 ? text.slice(0, 10) : text;
-}
-
-function featuresFromJson(data: unknown): string[] {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
-  const features = (data as Record<string, unknown>).features;
-  if (Array.isArray(features)) return features.map((row) => String(row));
-  return [];
-}
-
-async function copyIfMissing(
-  typeApiName: string,
-  rows: Array<{
-    id: string;
-    parent: typeof PROJECT_PARENT | typeof PRODUCT_PARENT;
-    name: string;
-    status: string;
-    orgId?: string;
-    data: Record<string, string>;
-  }>,
-): Promise<void> {
-  if (!rows.length) return;
-  const existing = await listRecordsDb({ type_api_name: typeApiName });
-  const existingIds = new Set(existing.map((row) => row.id));
-  for (const row of rows) {
-    if (existingIds.has(row.id)) continue;
-    const result = await createRecordDb({
-      id: row.id,
-      ...row.parent,
-      org_id: row.orgId,
-      name: row.name,
-      status: row.status,
-      data: row.data,
-    });
-    if (!result.ok) {
-      throw new Error(`Typed-core migrate failed for ${row.id}: ${result.message}`);
-    }
-  }
-}
-
-async function migrateTypedTablesOnce(): Promise<void> {
-  const db = getDb();
-  const projectRows = await db
-    .select({
-      project: projectsTable,
-      ownerName: usersTable.name,
-    })
-    .from(projectsTable)
-    .leftJoin(usersTable, eq(projectsTable.ownerUserId, usersTable.id));
-
-  await copyIfMissing(
-    PROJECT_PARENT.type_api_name,
-    projectRows.map((row) => ({
-      id: row.project.id,
-      parent: PROJECT_PARENT,
-      name: row.project.name,
-      status: row.project.status,
-      orgId: row.project.organizationId,
-      data: {
-        description: row.project.description ?? '',
-        priority: row.project.priority,
-        owner_id: row.project.ownerUserId ?? '',
-        owner_name: row.ownerName ?? '',
-        start_date: asDateString(row.project.startDate),
-        target_date: asDateString(row.project.targetDate),
-      },
-    })),
-  );
-
-  const productRows = await db.select().from(productsTable);
-  await copyIfMissing(
-    PRODUCT_PARENT.type_api_name,
-    productRows.map((row) => ({
-      id: row.id,
-      parent: PRODUCT_PARENT,
-      name: row.name,
-      status: row.status,
-      orgId: row.organizationId,
-      data: {
-        tagline: row.tagline ?? '',
-        description: row.description ?? '',
-        category: row.category ?? '',
-        features: JSON.stringify(featuresFromJson(row.data)),
-        status: row.status,
-      },
-    })),
-  );
-}
-
-async function ensureMigrated(): Promise<void> {
-  if (!migratePromise) {
-    migratePromise = migrateTypedTablesOnce().catch((err) => {
-      migratePromise = null;
-      throw err;
-    });
-  }
-  await migratePromise;
-}
 
 function applyProjectFilters(rows: Project[], filters?: ProjectFilters): Project[] {
   let next = rows;
@@ -193,7 +78,6 @@ async function projectRows(): Promise<RecordInstance[]> {
 }
 
 export async function listPgProjects(filters?: ProjectFilters): Promise<Project[]> {
-  await ensureMigrated();
   const rows = await projectRows();
   return applyProjectFilters(
     rows.map((inst) => instanceToProject(inst, projectTaskLines(inst).length)),
@@ -202,7 +86,6 @@ export async function listPgProjects(filters?: ProjectFilters): Promise<Project[
 }
 
 export async function getPgProject(id: string): Promise<Project | null> {
-  await ensureMigrated();
   const inst = await getRecordDb(id);
   if (!inst || inst.type_api_name !== PROJECT_PARENT.type_api_name) return null;
   return {
@@ -212,7 +95,6 @@ export async function getPgProject(id: string): Promise<Project | null> {
 }
 
 export async function createPgProject(input: CreateProjectInput): Promise<Project> {
-  await ensureMigrated();
   const packed = projectCreatePayload(input);
   const result = await createRecordDb({ ...PROJECT_PARENT, ...packed });
   if (!result.ok) throw new Error(`VALIDATION: ${result.message}`);
@@ -223,7 +105,6 @@ export async function updatePgProject(
   id: string,
   input: UpdateProjectInput,
 ): Promise<Project | null> {
-  await ensureMigrated();
   const inst = await getRecordDb(id);
   if (!inst || inst.type_api_name !== PROJECT_PARENT.type_api_name) return null;
   const packed = projectUpdatePayload(inst, input);
@@ -233,7 +114,6 @@ export async function updatePgProject(
 }
 
 export async function listPgTasks(filters?: TaskFilters): Promise<Task[]> {
-  await ensureMigrated();
   const rows = await projectRows();
   return applyTaskFilters(rows.flatMap((project) => tasksFromProject(project)), filters);
 }
@@ -244,14 +124,12 @@ async function findPgTaskProject(taskId: string): Promise<RecordInstance | null>
 }
 
 export async function getPgTask(id: string): Promise<Task | null> {
-  await ensureMigrated();
   const project = await findPgTaskProject(id);
   if (!project) return null;
   return tasksFromProject(project).find((task) => task.id === id) ?? null;
 }
 
 export async function createPgTask(input: CreateTaskInput): Promise<Task> {
-  await ensureMigrated();
   if (!input.projectId) throw new Error('VALIDATION: projectId is required');
   const project = await getRecordDb(input.projectId);
   if (!project || project.type_api_name !== PROJECT_PARENT.type_api_name) {
@@ -269,7 +147,6 @@ export async function createPgTask(input: CreateTaskInput): Promise<Task> {
 }
 
 export async function updatePgTask(id: string, input: UpdateTaskInput): Promise<Task | null> {
-  await ensureMigrated();
   const project = await findPgTaskProject(id);
   if (!project) return null;
   const lines = projectTaskLines(project);
@@ -284,20 +161,17 @@ export async function updatePgTask(id: string, input: UpdateTaskInput): Promise<
 }
 
 export async function listPgProducts(): Promise<Product[]> {
-  await ensureMigrated();
   const rows = await listRecordsDb(PRODUCT_PARENT);
   return rows.map(instanceToProduct);
 }
 
 export async function getPgProduct(id: string): Promise<Product | null> {
-  await ensureMigrated();
   const inst = await getRecordDb(id);
   if (!inst || inst.type_api_name !== PRODUCT_PARENT.type_api_name) return null;
   return instanceToProduct(inst);
 }
 
 export async function createPgProduct(input: CreateProductInput): Promise<Product> {
-  await ensureMigrated();
   const packed = productCreatePayload(input);
   const result = await createRecordDb({ ...PRODUCT_PARENT, ...packed });
   if (!result.ok) throw new Error(`VALIDATION: ${result.message}`);
@@ -308,7 +182,6 @@ export async function updatePgProduct(
   id: string,
   input: UpdateProductInput,
 ): Promise<Product | null> {
-  await ensureMigrated();
   const inst = await getRecordDb(id);
   if (!inst || inst.type_api_name !== PRODUCT_PARENT.type_api_name) return null;
   const packed = productUpdatePayload(inst, input);

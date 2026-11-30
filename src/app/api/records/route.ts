@@ -1,6 +1,5 @@
 import { textValues } from '@/lib/records/text-values';
 import { NextResponse } from 'next/server';
-import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
 import { afterRecordWrite, prepareRecordWrite } from '@/lib/records/pipeline';
 import { RECORD_BODY_KEYS, recordTopLevelProblem } from '@/lib/records/known-fields';
 import { getSessionFromRequest, isAuthenticated, isAdmin } from '@/lib/auth';
@@ -168,7 +167,7 @@ export async function POST(request: Request) {
   }
   // 1.0.15 save pipeline: derived fields, formulas, summaries, allocation checks.
   const prepared = await prepareRecordWrite({
-    typeApiName: foldRecordTypeApiName(input.type_api_name),
+    typeApiName: input.type_api_name,
     data: input.data,
     lines: input.lines,
     current: null,

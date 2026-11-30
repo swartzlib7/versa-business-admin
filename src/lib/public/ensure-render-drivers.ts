@@ -1,27 +1,11 @@
 import { adapter } from "@/lib/data/adapter";
 import { createInstance, listInstances } from "@/lib/fixtures/record-instances";
-import {
-  getSiteSettingsFixture,
-  upsertSiteSettingsFixture,
-} from "@/lib/fixtures/site-settings";
-import { DRIVER_PAIRING_TYPE, RENDER_DRIVER_TYPE } from "@/lib/public/driver-pairings";
+import { RENDER_DRIVER_TYPE } from "@/lib/public/driver-pairings";
 import {
   DRIVER_RENDER_CATALOG,
   PAIRABLE_DRIVER_IDS,
-  foldLegacyDriver,
   type DriverCatalogEntry,
 } from "@/lib/public/render-drivers";
-import { normalizePageBuilder, remapPairingIds } from "@/lib/public/page-builder";
-
-const LEFTOVER_DRIVER_KEYS = [
-  "recipe_key",
-  "recipe_label",
-  "recipe_tiles",
-  "inputs_json",
-  "outputs_json",
-  "supports_filter",
-  "supports_pagination",
-] as const;
 
 function headerData(row: DriverCatalogEntry) {
   return {
@@ -36,10 +20,9 @@ function headerData(row: DriverCatalogEntry) {
 }
 
 function asData(data: Record<string, unknown> | undefined): Record<string, string> {
-  const leftover = new Set<string>(LEFTOVER_DRIVER_KEYS);
   const next: Record<string, string> = {};
   for (const [key, value] of Object.entries(data ?? {})) {
-    if (leftover.has(key) || value == null) continue;
+    if (value == null) continue;
     next[key] = typeof value === "string" ? value : String(value);
   }
   return next;
@@ -51,7 +34,12 @@ async function listByType(type: string) {
     : listInstances({ type_api_name: type });
 }
 
-/** Seed one driver per Shape + type. Fold leftover code-key rows onto those records. */
+/**
+ * One Rendering Driver record per released driver: a missing one is made (a new install, or a
+ * release that adds a driver). Until 1.0.36 this also moved Elements and Cells off driver names
+ * from before 1.0.3 and deleted the old driver records, at every start; every install on 1.0.17
+ * or newer has had that done, so it is gone (1.0.37, state_upgradability.md §11.8).
+ */
 export async function ensureRenderDriverRecords(): Promise<void> {
   const existing = await listByType(RENDER_DRIVER_TYPE);
   const byKey = new Map(
@@ -85,90 +73,18 @@ export async function ensureRenderDriverRecords(): Promise<void> {
     }
   }
 
+  // Keep what the code owns current on the shipped drivers (a release may change a driver's Shape).
   const refreshed = await listByType(RENDER_DRIVER_TYPE);
-  const newByKey = new Map(
-    refreshed.map((row) => [String(row.data?.code_key ?? "").trim(), row] as const).filter(([key]) => key),
-  );
-
-  const pairings = await listByType(DRIVER_PAIRING_TYPE);
-  const pairingRemap = new Map<string, string>();
-
-  for (const pairing of pairings) {
-    const oldDriverId = String(pairing.data?.driver_id ?? "").trim();
-    if (!oldDriverId) continue;
-    const oldDriver = refreshed.find((d) => d.id === oldDriverId);
-    const oldKey = String(oldDriver?.data?.code_key ?? oldDriverId.replace(/^rd-/, "")).trim();
-    const targetType = String(pairing.data?.target_record_type ?? "").trim();
-    const folded = foldLegacyDriver(oldKey, targetType);
-    const nextDriver = newByKey.get(folded.id);
-    if (!nextDriver || nextDriver.id === oldDriverId) continue;
-    const data = asData(pairing.data as Record<string, unknown> | undefined);
-    data.driver_id = nextDriver.id;
-    if (adapter.updateRecord) {
-      await adapter.updateRecord(pairing.id, { data });
-    }
-  }
-
-  const keepIds = new Set(
-    PAIRABLE_DRIVER_IDS.map((id) => newByKey.get(id)?.id).filter((id): id is string => Boolean(id)),
-  );
   for (const row of refreshed) {
-    const key = String(row.data?.code_key ?? "").trim();
-    if (keepIds.has(row.id) || PAIRABLE_DRIVER_IDS.includes(key as (typeof PAIRABLE_DRIVER_IDS)[number])) {
-      const wanted = DRIVER_RENDER_CATALOG[key];
-      if (!wanted) continue;
-      const data = asData(row.data as Record<string, unknown> | undefined);
-      let changed = data.bind_shape !== wanted.bindShape || data.code_key !== wanted.id;
-      data.code_key = wanted.id;
-      data.bind_shape = wanted.bindShape;
-      if (!String(data.compatible_record_type ?? "").trim()) {
-        data.compatible_record_type = wanted.recordType;
-        changed = true;
-      }
-      if ((row.lines?.length ?? 0) > 0 || changed) {
-        if (adapter.updateRecord) {
-          await adapter.updateRecord(row.id, {
-            data,
-            ...(row.lines?.length ? { lines: [] } : {}),
-          });
-        }
-      }
-      continue;
+    const wanted = DRIVER_RENDER_CATALOG[String(row.data?.code_key ?? "").trim()];
+    if (!wanted || !adapter.updateRecord) continue;
+    const data = asData(row.data as Record<string, unknown> | undefined);
+    let changed = data.bind_shape !== wanted.bindShape;
+    data.bind_shape = wanted.bindShape;
+    if (!String(data.compatible_record_type ?? "").trim()) {
+      data.compatible_record_type = wanted.recordType;
+      changed = true;
     }
-    if (adapter.deleteRecord) await adapter.deleteRecord(row.id);
-  }
-
-  const pb = normalizePageBuilder(getSiteSettingsFixture().page_builder);
-  let cellChanged = false;
-  const rewrite = (rows: typeof pb.home_sections) =>
-    (rows ?? []).map((section) => ({
-      ...section,
-      cells: (section.cells ?? []).map((cell) => {
-        if (!cell.driver) return cell;
-        const folded = foldLegacyDriver(cell.driver, cell.recordType);
-        if (folded.id === cell.driver && !folded.output) return cell;
-        cellChanged = true;
-        return {
-          ...cell,
-          driver: folded.id,
-          renderOutput: cell.renderOutput || folded.output,
-        };
-      }),
-    }));
-  const home_sections = rewrite(pb.home_sections);
-  const canvases = (pb.canvases ?? []).map((canvas) => ({
-    ...canvas,
-    sections: rewrite(canvas.sections),
-  }));
-  if (cellChanged) {
-    const next = {
-      ...pb,
-      home_sections,
-      canvases,
-      custom: canvases[0]
-        ? { ...pb.custom, ...canvases[0], sections: canvases[0].sections }
-        : { ...pb.custom, sections: rewrite(pb.custom.sections) },
-    };
-    upsertSiteSettingsFixture({ page_builder: remapPairingIds(next, pairingRemap) });
+    if (changed) await adapter.updateRecord(row.id, { data });
   }
 }

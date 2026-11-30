@@ -84,3 +84,33 @@ test("a retired field keeps the value a record holds and refuses a new one, sayi
   assert.equal(changed.ok, false);
   if (!changed.ok) assert.match(changed.message, /schedule_location/);
 });
+
+test("a retired field that code still writes is accepted; one nothing uses is refused on lines too (1.0.36)", async () => {
+  const { checkKnownFields } = await load();
+  // A Driver Pairing's Record mode is retired but every pairing save still writes it.
+  const pairing = checkKnownFields({ object: "driver_pairing", label: "Driver Pairings", data: { record_mode: "single" }, baseline: { record_mode: "all" } });
+  assert.equal(pairing.ok, true);
+  // A shipment line's old Unit: nothing uses it. A new value on a line is refused.
+  const fresh = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ data: { line_qty_shipped: "2", line_unit: "box" } }] });
+  assert.equal(fresh.ok, false);
+  if (!fresh.ok) {
+    assert.equal(fresh.code, "RETIRED_FIELD");
+    assert.match(fresh.message, /"line_unit" \(Unit\) was retired in 1\.0\.32/);
+    assert.match(fresh.message, /line_uom/);
+  }
+  // The value an old line already holds comes back with the form: it passes.
+  const same = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ id: "l1", data: { line_qty_shipped: "2", line_unit: "box" } }], baselineLines: [{ id: "l1", data: { line_unit: "box" } }] });
+  assert.equal(same.ok, true);
+});
+
+test("a field a release removed is unknown, and the message says it was removed and what to use (1.0.36)", async () => {
+  const { checkKnownFields } = await load();
+  const result = checkKnownFields({ object: "executive_policy", label: "Policies", data: { name: "Leave", summary: "Short" } });
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.deepEqual(result.unknown, ["summary"]);
+  assert.match(result.message, /"summary" \(Summary\) was removed in 1\.0\.36\./);
+  // What a record still holds (before the clean-up step has run) is left alone.
+  const held = checkKnownFields({ object: "executive_policy", label: "Policies", data: { name: "Leave", summary: "Short" }, baseline: { summary: "Short" } });
+  assert.equal(held.ok, true);
+});

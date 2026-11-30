@@ -599,6 +599,13 @@ export const API_RESOURCES: ApiResource[] = [
     summary: "The kinds of bridge: the two types each joins, its heading from each end, the fields a bridge carries (1.0.35).",
   },
   {
+    group: "Catalog",
+    method: "GET",
+    path: "/api/catalog/retired",
+    auth: "session",
+    summary: "What is hidden and why: retired fields and values (what to use, what still reads or writes each, how many records hold a value), internal fields, fields hidden on this install, what releases removed, and the upgrade steps run (1.0.36).",
+  },
+  {
     group: "Organizations",
     method: "GET",
     path: "/api/organizations",

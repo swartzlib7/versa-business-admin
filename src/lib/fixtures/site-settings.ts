@@ -12,7 +12,7 @@ import type { LogoSurfaces, SkyEffects } from "@/lib/brand-display";
 import { clampSkyZoom, resolveLogoSurfaces, resolveSkyEffects, SKY_DENSITY_DEFAULT, SKY_STARS_ZOOM_DEFAULT, SKY_VARIANT_DEFAULT } from "@/lib/brand-display";
 import { applyMenuDefaults, normalizePageBuilder, type PageBuilderState } from "@/lib/public/page-builder";
 import { sanitizeMenuOrder } from "@/lib/nav";
-import { foldPublicHrefs } from "@/lib/catalog/name-aliases";
+import { OLD_NAMES_STEP, renameSettingsOnRead } from "@/lib/upgrade/old-names";
 import { resolveBrandLogoUrl } from "@/lib/public/brand-seed";
 import { normalizeUiTheme, type UiTheme } from "@/lib/ui-themes";
 import { isPostgresDataSource } from "@/lib/db/data-source";
@@ -110,6 +110,11 @@ function readFile(): FixtureSiteSettings | null {
   }
 }
 
+/** A stored public menu list: its links, each once. */
+function publicHrefs(list: unknown[]): string[] {
+  return [...new Set(list.filter((href): href is string => typeof href === "string" && href.length > 0))];
+}
+
 function parseSettings(raw: unknown): FixtureSiteSettings | null {
   try {
     const parsed = raw as Partial<FixtureSiteSettings>;
@@ -188,10 +193,10 @@ function parseSettings(raw: unknown): FixtureSiteSettings | null {
         ? sanitizeMenuOrder(parsed.menu_enabled) ?? undefined
         : undefined,
       public_menu_order: Array.isArray(parsed.public_menu_order)
-        ? foldPublicHrefs(parsed.public_menu_order.filter((href): href is string => typeof href === "string"))
+        ? publicHrefs(parsed.public_menu_order)
         : undefined,
       public_menu_enabled: Array.isArray(parsed.public_menu_enabled)
-        ? foldPublicHrefs(parsed.public_menu_enabled.filter((href): href is string => typeof href === "string"))
+        ? publicHrefs(parsed.public_menu_enabled)
         : undefined,
       public_login_enabled: parsed.public_login_enabled !== false,
       public_default_theme: normalizeUiTheme(parsed.public_default_theme),
@@ -298,7 +303,10 @@ export async function hydrateSiteSettings(): Promise<{ fresh: boolean }> {
     return { fresh: false };
   }
   g[HYDRATED_KEY] = true;
-  const fromDb = body ? parseSettings(body) : null;
+  // 1.0.37: names from before 1.0.0 are rewritten once (upgrade/old-names.ts). Until that step is
+  // recorded they are renamed here, as they are read, so nothing sees an old name in memory.
+  const renamed = body && !(Array.isArray(body.upgrade_steps_done) && body.upgrade_steps_done.includes(OLD_NAMES_STEP));
+  const fromDb = body ? parseSettings(renamed ? renameSettingsOnRead(body) : body) : null;
   if (fromDb) {
     writeStore(fromDb);
     writeFile(fromDb);

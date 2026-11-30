@@ -5,7 +5,6 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { PRINT_TEMPLATE_TYPE } from "@/lib/print/template";
 import { PRINT_PACK, contentHash, originOf, packData, type Origin } from "@/lib/print/pack-templates";
 
@@ -28,7 +27,7 @@ async function allTemplates(): Promise<RecordInstance[]> {
 
 /** Templates for one record type (or all), by Order then name. */
 export async function listTemplates(type?: string | null): Promise<TemplateListItem[]> {
-  const want = type ? foldRecordTypeApiName(type) : "";
+  const want = type ? type : "";
   return (await allTemplates())
     .filter((r) => !want || text(r.data?.target_record_type) === want)
     .map((r) => {
@@ -51,7 +50,7 @@ type Fail = { ok: false; status: number; code: string; message: string };
 /** Put a shipped template back as this release ships it (status and notes are kept). */
 export async function resetToShipped(id: string, userId: string | null): Promise<{ ok: true; template: RecordInstance } | Fail> {
   const row = adapter.getRecord ? await adapter.getRecord(id) : getInstance(id) ?? null;
-  if (!row || foldRecordTypeApiName(row.type_api_name) !== PRINT_TEMPLATE_TYPE) {
+  if (!row || row.type_api_name !== PRINT_TEMPLATE_TYPE) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: `Print template '${id}' not found.` };
   }
   const pack = PRINT_PACK.find((t) => t.key === text(row.data?.shipped_key));

@@ -2,7 +2,7 @@
 
 **Product:** Versa - Business Admin (VBA)  
 **Audience:** Staff who **use** VBA after it is installed — Administrators and members working in Records, Organization, Environment, Statistics, Settings, and the public site.  
-**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, §9 Jobs, estimates, invoices and bills, §10 Integrations, §11 Printing, §12 Stock and §13 Related records and Schedules are written. Sections 1–3, 5 and 6 stay planned.  
+**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, §9 Jobs, estimates, invoices and bills, §10 Integrations, §11 Printing, §12 Stock, §13 Related records and Schedules and §14 What is hidden, and why are written. Sections 1–3, 5 and 6 stay planned.  
 **Ops (install / configure / maintain / enhance):** [`BUSINESS_ADMIN_OPS_MANUAL.md`](BUSINESS_ADMIN_OPS_MANUAL.md)  
 **Implement / enhance (forms, listings, twin, deploy):** [`WORKING_WITH_VBA.md`](WORKING_WITH_VBA.md)
 
@@ -173,7 +173,7 @@ A visitor page shows whatever its Elements select, to anyone. Before binding **T
 
 ### Elements: One, Filter, All
 
-An Element picks the records its driver paints: **One** record, **All** records of the type, or **Filter**: only records that match every condition in its Filter (JSON). Example, sample records only:
+An Element picks the records its driver paints: **One** record, **All** records of the type, or **Filter**: only records that match every condition in its Filter. The form offers only what the driver paints: Page header, Statistics header, Location and Transaction take **One**; Organization board takes **Filter** or **All**; Contact (the sign-up form) takes **All**; the others take any of the three. In the Filter, each condition picks one of the record type's own fields (for an Organization board: Name, Status, ID, External ID, Created, Last modified), a comparison and a value. Stored, the Filter is JSON. Example, sample records only:
 
 ```json
 [{ "field": "external_id", "op": "starts_with", "value": "ba_sample:" }]
@@ -651,3 +651,24 @@ What to expect:
 - **Remove** it from every Schedule and it runs on its own **Every (seconds)** again.
 
 Events, Locations and Knowledge on a Schedule are bridges you can see from both ends. A Schedule does not yet make Events by itself.
+
+## 14. What is hidden, and why (1.0.36)
+
+Some fields are not on any screen. **Records Editor → Retired** lists every one of them and says why. Nothing is changed from this tab; it is for checking, mostly before and after an upgrade.
+
+| List | What it means |
+|---|---|
+| **Retired, waiting to be removed** | Something replaced it. **Use now** says what. **Still used by** says which part of VBA still reads or writes it, or "Nothing. Ready to remove." **Records holding a value** counts the records on your install that still hold something in it |
+| **Kept off the screens on purpose** | Working fields VBA fills in itself. They are not leftovers |
+| **Hidden on this install** | Fields someone hid here. Show one again from the **Field** tab |
+| **Removed by a release** | Gone for good, with what to use |
+| **Upgrade steps** | Work a release did once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.17) |
+
+What happens to a retired field:
+
+- While something in VBA still uses it, it stays, and the list says what.
+- Once nothing uses it, a save may no longer set a new value in it. A record that already holds a value keeps it and still saves.
+- A later release removes it. On the first start of that release the values your records still hold are saved to a file on the server (`.data/removed`), then taken out of the records. The admin who upgrades keeps that file until the upgrade has been checked (Ops Manual §5.2.34).
+
+If a count is not zero and you want what is in those records, copy it into the field named under **Use now** before the release that removes it.
+

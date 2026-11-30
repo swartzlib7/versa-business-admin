@@ -104,7 +104,7 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-element-record",
     name: "Element record",
     definition:
-      "One row of an Element type — one Page, one Statistics header, one inspection type. Not a page_element seed chip. Cycle Strip is not an Element record.",
+      "A record an Element selects: one Page, one Statistics header, one inspection. The homepage Cycle Strip is not an Element record.",
   },
   {
     id: "e-pb-palette",

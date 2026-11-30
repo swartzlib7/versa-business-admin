@@ -1,11 +1,10 @@
 import type { CSSProperties } from "react";
-import { foldDriverId, foldHomeSectionId, foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 
 /** Canvas row columns. Every count from 1 through 8. */
 export const CANVAS_COLUMN_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 export type CanvasColumnCount = (typeof CANVAS_COLUMN_COUNTS)[number];
 
-export type SlotKind = "empty" | "feature" | "record";
+export type SlotKind = "empty" | "record";
 /** Locked name: Cell. SlotKind kept so existing bindings still type-check. */
 export type BindingKind = SlotKind;
 
@@ -13,7 +12,6 @@ export type PageBuilderCell = {
   id: string;
   enabled?: boolean;
   kind: BindingKind;
-  featureId?: string;
   recordType?: string;
   recordId?: string;
   driver?: string;
@@ -34,7 +32,6 @@ export type PageBuilderSection = {
   id: string;
   label: string;
   kind: SlotKind;
-  featureId?: string;
   recordType?: string;
   recordId?: string;
   driver?: string;
@@ -221,12 +218,6 @@ export const RETIRED_HOME_SECTION_IDS = ['systems', 'operations', 'about'] as co
 /** Default primary-canvas order = today's homepage order, so nothing moves until staff rearrange. */
 export const DEFAULT_HOME_SECTION_ORDER: string[] = [...HOMEPAGE_SLOT_ORDER];
 
-export const PAGE_BUILDER_FEATURES = [
-  { id: "cycle-strip", label: "Cycle Strip", kind: "feature" as const, driver: "cycle-strip" },
-  { id: "glossary", label: "Glossary of Terms", kind: "feature" as const, driver: "glossary-book" },
-  { id: "org-board", label: "Org Board", kind: "feature" as const, driver: "org-board" },
-] as const;
-
 export const HOME_SECTION_LABELS: Record<(typeof HOMEPAGE_SLOT_ORDER)[number], string> = {
   facets: "Facets",
   integrations: "Integrations",
@@ -236,139 +227,22 @@ export const HOME_SECTION_LABELS: Record<(typeof HOMEPAGE_SLOT_ORDER)[number], s
   contacts: "Contacts",
 };
 
-/** PB-17: primary-canvas homepage sections as feature drivers (home:<id>). */
-export const HOME_SECTION_FEATURES = HOMEPAGE_SLOT_ORDER.map((id) => ({
-  id: `home:${id}`,
-  label: HOME_SECTION_LABELS[id],
-  kind: "feature" as const,
-  driver: `home:${id}`,
-}));
-
-/** Historical driver-layout map. Row column cycle is never gated by this. */
-export const DRIVER_SUPPORTS_COLUMNS: Record<string, boolean> = {
-  "cycle-strip": false,
-  "glossary-book": false,
-  "org-board": false,
-  "stat-graph": true,
-  "html-block": false,
-  "contacts-cards": false,
-};
-
-export function driverSupportsColumns(driver?: string): boolean {
-  if (!driver) return true;
-  return DRIVER_SUPPORTS_COLUMNS[driver] !== false;
-}
-
+/** The record types a Row or a Cell without an Element may name (their labels, for the builder). */
 export const PAGE_BUILDER_RECORD_TYPES = [
-  {
-    id: "statistics",
-    label: "Statistics",
-    kind: "record" as const,
-    driver: "stat-graph",
-  },
-  {
-    id: "page",
-    label: "Page",
-    kind: "record" as const,
-    driver: "html-block",
-  },
-  {
-    id: "inspection_report",
-    label: "Inspections & Reports",
-    kind: "record" as const,
-    driver: "header-card",
-  },
-  {
-    id: "contact",
-    label: "Contacts",
-    kind: "record" as const,
-    driver: "contacts-cards",
-  },
-  {
-    id: "location",
-    label: "Location",
-    kind: "record" as const,
-    driver: "contacts-cards",
-  },
+  { id: "statistics", label: "Statistics" },
+  { id: "page", label: "Page" },
+  { id: "inspection_report", label: "Inspections & Reports" },
+  { id: "contact", label: "Contacts" },
+  { id: "location", label: "Location" },
 ] as const;
 
-function resolveStoredDriver(
-  kind: SlotKind,
-  featureId: string | undefined,
-  recordType: string | undefined,
-  rawDriver: unknown,
-): string | undefined {
-  const stored =
-    typeof rawDriver === "string" && rawDriver.trim()
-      ? foldDriverId(rawDriver.trim())
-      : "";
-  if (stored && !stored.startsWith("home:")) return stored;
-  const fallback = defaultDriverFor(kind, featureId, recordType);
-  if (!fallback || fallback.startsWith("home:")) return undefined;
-  return fallback;
-}
-
-/** Seed a Cell after the type/driver modal. Staff then configure on the canvas. */
-export function cellSeedFromDriver(raw: string): Partial<PageBuilderCell> {
-  const sep = raw.indexOf("::");
-  const driverId = sep > 0 ? raw.slice(0, sep) : raw;
-  const renderOutput = sep > 0 ? raw.slice(sep + 2) || undefined : undefined;
-  const feature = PAGE_BUILDER_FEATURES.find(
-    (row) => row.driver === driverId || row.id === driverId,
-  );
-  if (feature) {
-    return {
-      kind: "feature",
-      featureId: feature.id,
-      driver: feature.driver,
-      recordType: undefined,
-      recordId: undefined,
-      recordMode: undefined,
-      recordIds: undefined,
-      renderOutput,
-    };
-  }
-  const byDriver = PAGE_BUILDER_RECORD_TYPES.find((row) => row.driver === driverId);
-  if (byDriver) {
-    return {
-      kind: "record",
-      recordType: byDriver.id,
-      driver: byDriver.driver,
-      featureId: undefined,
-      renderOutput,
-    };
-  }
-  return {
-    kind: "record",
-    driver: driverId,
-    featureId: undefined,
-    renderOutput,
-  };
-}
-
-export function defaultDriverFor(
-  kind: SlotKind,
-  featureId?: string,
-  recordType?: string,
-): string {
-  if (kind === "feature") {
-    const driver = PAGE_BUILDER_FEATURES.find((row) => row.id === featureId)?.driver ?? "";
-    return driver.startsWith("home:") ? "" : driver;
-  }
-  if (kind === "record") {
-    return PAGE_BUILDER_RECORD_TYPES.find((row) => row.id === recordType)?.driver ?? "";
-  }
-  return "";
+/** The driver a Cell stores beside its Element (the Element's driver, set when it is placed). */
+function storedDriver(kind: SlotKind, rawDriver: unknown): string | undefined {
+  if (kind !== "record") return undefined;
+  return typeof rawDriver === "string" && rawDriver.trim() ? rawDriver.trim() : undefined;
 }
 
 export function slotBindingLabel(section: PageBuilderSection): string {
-  if (section.kind === "feature") {
-    return (
-      PAGE_BUILDER_FEATURES.find((row) => row.id === section.featureId)?.label ??
-      HOME_SECTION_FEATURES.find((row) => row.id === section.featureId)?.label ??
-      "Feature"
-    );
-  }
   if (section.kind === "record") {
     const typeLabel =
       PAGE_BUILDER_RECORD_TYPES.find((row) => row.id === section.recordType)?.label ?? "Record";
@@ -382,7 +256,6 @@ export function cellBindingLabel(cell: PageBuilderCell): string {
     id: cell.id,
     label: cell.id,
     kind: cell.kind,
-    featureId: cell.featureId,
     recordType: cell.recordType,
     recordId: cell.recordId,
     driver: cell.driver,
@@ -397,7 +270,6 @@ function cellBindingFields(cell: PageBuilderCell): Omit<PageBuilderCell, "id"> {
   return {
     enabled: cell.enabled,
     kind: cell.kind,
-    featureId: cell.featureId,
     recordType: cell.recordType,
     recordId: cell.recordId,
     driver: cell.driver,
@@ -442,55 +314,6 @@ export function isCellOn(cell: PageBuilderCell): boolean {
   return cell.enabled !== false;
 }
 
-/** How many tiles a home-section collection can fill (cards, or stats). */
-export function homeCollectionCount(content: { cards?: unknown[]; stats?: unknown[] } | undefined): number {
-  if (!content) return 0;
-  if (Array.isArray(content.stats) && content.stats.length) return content.stats.length;
-  if (Array.isArray(content.cards)) return content.cards.length;
-  return 0;
-}
-
-function cellOwnsHomeCollection(
-  cell: PageBuilderCell,
-  sectionId: string | undefined,
-): boolean {
-  if (!sectionId || cell.kind === "empty") return false;
-  const hid = cell.driver?.startsWith("home:")
-    ? cell.driver.slice(5)
-    : cell.featureId?.startsWith("home:")
-      ? cell.featureId.slice(5)
-      : "";
-  return hid === sectionId;
-}
-
-/**
- * Map a Cell to one collection tile (one Facet card, one stat, …).
- * Empty Cells and the owning home:* Cell share the list in order.
- * A Cell with a different Element keeps that Element (returns undefined).
- */
-export function collectionItemIndex(
-  row: PageBuilderSection,
-  cellIndex: number,
-  content: { id?: string; cards?: unknown[]; stats?: unknown[] } | undefined,
-): number | undefined {
-  const count = homeCollectionCount(content);
-  if (!count || !content?.id) return undefined;
-  const cells = visibleCells(ensureRowCells(row));
-  let n = 0;
-  for (let i = 0; i < cells.length; i++) {
-    const cell = cells[i];
-    const owner = cellOwnsHomeCollection(cell, content.id);
-    const vacant = cell.kind === "empty";
-    if (!owner && !vacant) {
-      if (i === cellIndex) return undefined;
-      continue;
-    }
-    if (i === cellIndex) return n < count ? n : undefined;
-    n += 1;
-  }
-  return undefined;
-}
-
 function clampStatPageNumber(raw: unknown): number | undefined {
   const n = typeof raw === "number" ? raw : Number.parseInt(String(raw ?? ""), 10);
   if (!Number.isFinite(n) || n < 1) return undefined;
@@ -502,7 +325,6 @@ function bindingFromRow(row: PageBuilderSection): PageBuilderCell {
     id: `${row.id}-c1`,
     enabled: true,
     kind: row.kind ?? "empty",
-    featureId: row.featureId,
     recordType: row.recordType,
     recordId: row.recordId,
     driver: row.driver,
@@ -517,15 +339,8 @@ function normalizeCell(raw: unknown, fallbackId: string): PageBuilderCell {
   const kind = normalizeKind(rec.kind);
   const id =
     typeof rec.id === "string" && rec.id.trim() ? rec.id.trim().slice(0, 64) : fallbackId;
-  const rawFeature =
-    typeof rec.featureId === "string" ? foldDriverId(rec.featureId) : undefined;
-  const knownFeature =
-    Boolean(rawFeature) &&
-    !String(rawFeature).startsWith("home:") &&
-    PAGE_BUILDER_FEATURES.some((row) => row.id === rawFeature);
-  const featureId = rawFeature && knownFeature ? rawFeature : undefined;
   const foldedType =
-    typeof rec.recordType === "string" ? foldRecordTypeApiName(rec.recordType) : "";
+    typeof rec.recordType === "string" ? rec.recordType : "";
   const pairingId =
     typeof rec.pairingId === "string" && rec.pairingId.trim()
       ? rec.pairingId.trim().slice(0, 80)
@@ -546,17 +361,16 @@ function normalizeCell(raw: unknown, fallbackId: string): PageBuilderCell {
         .map((row) => row.trim().slice(0, 80))
         .slice(0, 24)
     : undefined;
-  const nextKind = pairingId ? "record" : kind === "feature" && !featureId ? "empty" : kind;
+  const nextKind = pairingId ? "record" : kind;
   return {
     id,
     enabled: rec.enabled !== false,
     kind: nextKind,
-    featureId: nextKind === "feature" ? featureId : undefined,
     recordType: nextKind === "record" ? recordType : undefined,
     recordId: nextKind === "record" ? recordId : undefined,
     recordMode: nextKind === "record" ? recordMode : undefined,
     recordIds: nextKind === "record" ? recordIds : undefined,
-    driver: resolveStoredDriver(nextKind, featureId, recordType, rec.driver),
+    driver: storedDriver(nextKind, rec.driver),
     renderOutput:
       typeof rec.renderOutput === "string" && rec.renderOutput.trim()
         ? rec.renderOutput.trim().slice(0, 64)
@@ -616,7 +430,6 @@ export function ensureRowCells(row: PageBuilderSection): PageBuilderSection {
     columns,
     cells,
     kind: first?.kind ?? "empty",
-    featureId: first?.featureId,
     recordType: first?.recordType,
     recordId: first?.recordId,
     recordMode: first?.recordMode,
@@ -659,31 +472,6 @@ export type PairingCellUsage = {
   rowLabel: string;
   cellIndex: number;
 };
-
-/** Cells that still store this pairingId. Delete of the pairing must fail while any exist. */
-export function remapPairingIds(
-  state: PageBuilderState,
-  remap: Map<string, string>,
-): PageBuilderState {
-  if (!remap.size) return state;
-  const rewrite = (rows: PageBuilderSection[] | undefined): PageBuilderSection[] =>
-    (rows ?? []).map((row) => ({
-      ...row,
-      cells: (row.cells ?? []).map((cell) => {
-        const next = cell.pairingId ? remap.get(cell.pairingId) : undefined;
-        return next ? { ...cell, pairingId: next } : cell;
-      }),
-    }));
-  const home_sections = rewrite(state.home_sections);
-  const canvases = (state.canvases ?? []).map((canvas) => ({
-    ...canvas,
-    sections: rewrite(canvas.sections),
-  }));
-  const custom = canvases[0]
-    ? { ...state.custom, ...canvases[0], sections: canvases[0].sections }
-    : { ...state.custom, sections: rewrite(state.custom.sections) };
-  return { ...state, home_sections, canvases, custom };
-}
 
 export function pairingCellUsages(
   state: PageBuilderState,
@@ -787,10 +575,6 @@ export function clampCanvasWidth(pct: unknown): number {
 export function clampMobileCanvasWidth(pct: unknown): number {
   if (pct === undefined || pct === null || pct === "") return DEFAULT_MOBILE_CANVAS_WIDTH_PCT;
   return clampCanvasWidth(pct);
-}
-
-export function clampCanvasMarginUnit(raw: unknown): CanvasMarginUnit {
-  return raw === "pct" ? "pct" : "px";
 }
 
 /** Margin is always pixels. The old percent unit is folded to pixels on load. */
@@ -970,28 +754,6 @@ export function clampSectionColumns(cols: unknown, canvasDefault?: unknown): Can
   return clampCanvasColumns(cols);
 }
 
-/** PB-15: width of a section inside its canvas (percent of the canvas, centered). */
-export function sectionWidthClass(pct: number | undefined): string {
-  switch (clampSectionWidth(pct)) {
-    case 25: return "w-[25%] mx-auto";
-    case 30: return "w-[30%] mx-auto";
-    case 35: return "w-[35%] mx-auto";
-    case 40: return "w-[40%] mx-auto";
-    case 45: return "w-[45%] mx-auto";
-    case 50: return "w-[50%] mx-auto";
-    case 55: return "w-[55%] mx-auto";
-    case 60: return "w-[60%] mx-auto";
-    case 65: return "w-[65%] mx-auto";
-    case 70: return "w-[70%] mx-auto";
-    case 75: return "w-[75%] mx-auto";
-    case 80: return "w-[80%] mx-auto";
-    case 85: return "w-[85%] mx-auto";
-    case 90: return "w-[90%] mx-auto";
-    case 95: return "w-[95%] mx-auto";
-    default: return "w-full";
-  }
-}
-
 /** Tailwind grid classes for a canvas row (1 through 8). */
 export function sectionColumnsClass(cols: number | undefined): string {
   switch (clampSectionColumns(cols)) {
@@ -1004,42 +766,6 @@ export function sectionColumnsClass(cols: number | undefined): string {
     case 8: return "grid grid-cols-1 gap-6 lg:grid-cols-8";
     default: return "grid grid-cols-1 gap-6";
   }
-}
-
-/** PB-10: Tailwind width classes for a canvas width percent (viewport-relative). */
-export function canvasWidthClass(pct: number | undefined): string {
-  switch (clampCanvasWidth(pct)) {
-    case 50: return "w-[50vw] max-w-full";
-    case 60: return "w-[60vw] max-w-full";
-    case 70: return "w-[70vw] max-w-full";
-    case 80: return "w-[80vw] max-w-full";
-    case 90: return "w-[90vw] max-w-full";
-    default: return "w-[95vw] max-w-full";
-  }
-}
-
-/** @deprecated PB-16: use sectionColumnsClass. Kept as alias for saved canvas-level default. */
-export function canvasColumnsClass(cols: number | undefined): string {
-  return sectionColumnsClass(cols);
-}
-
-/** PB-12 (Stephen, 2026-09-14 02:48): a feature can appear only ONCE per canvas.
- *  Returns the feature ids already bound on this canvas (excluding one section id). */
-export function usedFeatureIds(
-  canvas: { sections?: PageBuilderSection[] } | undefined | null,
-  exceptSectionId?: string,
-  exceptCellId?: string,
-): Set<string> {
-  const used = new Set<string>();
-  for (const row of canvas?.sections ?? []) {
-    if (row.id === exceptSectionId && !exceptCellId) continue;
-    const cells = visibleCells(ensureRowCells(row));
-    for (const cell of cells) {
-      if (exceptCellId && cell.id === exceptCellId) continue;
-      if (cell.kind === "feature" && cell.featureId) used.add(cell.featureId);
-    }
-  }
-  return used;
 }
 
 function emptySection(id: string, label: string): PageBuilderSection {
@@ -1269,7 +995,8 @@ function sectionId(raw: string, used: Set<string>): string {
 }
 
 function normalizeKind(raw: unknown): SlotKind {
-  if (raw === "feature" || raw === "record" || raw === "empty") return raw;
+  // A stored "feature" cell (Cycle Strip, Glossary, Org Board; before Elements) painted nothing: it is empty.
+  if (raw === "record" || raw === "empty") return raw;
   return "empty";
 }
 
@@ -1278,18 +1005,11 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
   if (!label) return null;
   const id =
     typeof rec.id === "string" && rec.id.trim()
-      ? sectionId(foldHomeSectionId(rec.id), used)
+      ? sectionId(rec.id, used)
       : sectionId(label, used);
   const kind = normalizeKind(rec.kind);
-  const rawFeature =
-    typeof rec.featureId === "string" ? foldDriverId(rec.featureId) : undefined;
-  const knownFeature =
-    Boolean(rawFeature) &&
-    !String(rawFeature).startsWith("home:") &&
-    PAGE_BUILDER_FEATURES.some((row) => row.id === rawFeature);
-  const featureId = rawFeature && knownFeature ? rawFeature : undefined;
   const foldedType =
-    typeof rec.recordType === "string" ? foldRecordTypeApiName(rec.recordType) : "";
+    typeof rec.recordType === "string" ? rec.recordType : "";
   const recordType =
     foldedType && PAGE_BUILDER_RECORD_TYPES.some((row) => row.id === foldedType)
       ? foldedType
@@ -1306,7 +1026,6 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
         .map((row) => row.trim().slice(0, 80))
         .slice(0, 24)
     : undefined;
-  const driver = defaultDriverFor(kind, featureId, recordType);
   const width_pct = clampSectionWidth(rec.width_pct);
   const mobile_width_pct = clampMobileSectionWidth(rec.mobile_width_pct);
   const columns = clampSectionColumns(rec.columns);
@@ -1325,48 +1044,6 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
       : rec.idManual === false
         ? false
         : isManualKey(id, label, "row");
-  if (kind === "feature" && !featureId) {
-    return ensureRowCells({
-      id,
-      label,
-      kind: "empty",
-      width_pct,
-      mobile_width_pct,
-      columns,
-      collapsed,
-      display_px,
-      height_unit,
-      height_px,
-      height_vh,
-      enabled,
-      in_menu,
-      idManual,
-      ...(heading ? { heading } : {}),
-      cells: cells as PageBuilderCell[] | undefined,
-    });
-  }
-  if (kind === "feature") {
-    return ensureRowCells({
-      id,
-      label,
-      kind,
-      featureId,
-      driver,
-      width_pct,
-      mobile_width_pct,
-      columns,
-      collapsed,
-      display_px,
-      height_unit,
-      height_px,
-      height_vh,
-      enabled,
-      in_menu,
-      idManual,
-      ...(heading ? { heading } : {}),
-      cells: cells as PageBuilderCell[] | undefined,
-    });
-  }
   if (kind === "record") {
     return ensureRowCells({
       id,
@@ -1376,7 +1053,6 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
       recordId,
       recordMode,
       recordIds,
-      driver,
       width_pct,
       mobile_width_pct,
       columns,
@@ -1524,7 +1200,7 @@ export function normalizePageBuilder(input: unknown): PageBuilderState {
   const rawOrder = hadSavedOrder
     ? rawOrderRaw
         .filter((row): row is string => typeof row === "string")
-        .map((id) => foldHomeSectionId(id))
+        .map((id) => id)
     : [];
   const seenOrder = new Set<string>();
   const order: string[] = [];
@@ -1673,16 +1349,3 @@ export function isCustomCanvasPath(pathname: string, canvas: CustomCanvas): bool
   return path === customCanvasHref(canvas);
 }
 
-/**
- * PB-05: homepage (primary canvas) render order. Builder order first, then any catalog
- * section the builder order does not know about (forward-compatible), in default order.
- * Visibility still comes from the Public menu (or Demo mode); hero is always first.
- */
-export function homepageBuilderSectionOrder(
-  saved: string[] | null | undefined,
-  visibleIds: string[],
-): string[] {
-  const catalog = new Set<string>(HOMEPAGE_SLOT_ORDER);
-  const order = Array.isArray(saved) ? saved : [...HOMEPAGE_SLOT_ORDER];
-  return order.filter((id) => (catalog.has(id) ? visibleIds.includes(id) : Boolean(id)));
-}

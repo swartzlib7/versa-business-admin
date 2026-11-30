@@ -19,10 +19,9 @@ import { RenderDriverLookupField } from "@/components/catalog/render-driver-look
 import { RecordInstanceLookupField } from "@/components/catalog/record-instance-lookup-field";
 import {
   PairingFilterField,
-  PairingInputMapField,
-  RenderOptionField,
   isSelectionFollowup,
   pairingFieldVisible,
+  pairingOptionOffered,
   useDriverCatalog,
   useStampPairingRecordType,
 } from "@/components/catalog/pairing-fields";
@@ -251,18 +250,6 @@ function FieldInput({
       />
     );
   }
-  if (field.key === "render_option") {
-    return (
-      <RenderOptionField
-        label={field.label}
-        value={value}
-        onChange={readOnly ? undefined : onChange}
-        readOnly={readOnly}
-        help={field.help}
-        driverRecordId={allValues?.driver_id}
-      />
-    );
-  }
   // 1.0.20: an Integration line's Filter, built from that line's record type (state_integrations.md I18).
   if (field.key === "flow_filter") {
     return (
@@ -284,20 +271,8 @@ function FieldInput({
         onChange={readOnly ? undefined : onChange}
         readOnly={readOnly}
         help={field.help}
-        targetType={allValues?.target_record_type}
-      />
-    );
-  }
-  if (field.key === "input_map_json") {
-    return (
-      <PairingInputMapField
-        label={field.label}
-        value={value}
-        onChange={readOnly ? undefined : onChange}
-        readOnly={readOnly}
-        help={field.help}
-        driverRecordId={allValues?.driver_id}
-        targetType={allValues?.target_record_type}
+        recordType={allValues?.target_record_type}
+        headerOnly
       />
     );
   }
@@ -446,14 +421,16 @@ function FieldInput({
           }}
         >
           <option value="">Select…</option>
-          {value && !(field.options ?? []).includes(value) ? (
-            <option value={value}>{field.hiddenLabels?.[value] ?? value} (no longer offered)</option>
+          {value && (!(field.options ?? []).includes(value) || !pairingOptionOffered(field.key, pairingEntry, value)) ? (
+            <option value={value}>{field.hiddenLabels?.[value] ?? field.optionLabels?.[(field.options ?? []).indexOf(value)] ?? value} (no longer offered)</option>
           ) : null}
-          {(field.options ?? []).map((o, i) => (
-            <option key={o} value={o}>
-              {field.optionLabels?.[i] ?? o}
-            </option>
-          ))}
+          {(field.options ?? []).map((o, i) =>
+            pairingOptionOffered(field.key, pairingEntry, o) ? (
+              <option key={o} value={o}>
+                {field.optionLabels?.[i] ?? o}
+              </option>
+            ) : null,
+          )}
         </select>
       ) : kind === "boolean" ? (
         <BooleanSwitch

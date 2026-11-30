@@ -1,5 +1,4 @@
 import '@/lib/catalog/install-durable';
-import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
 import { textValues } from '@/lib/records/text-values';
 import { takeRecordNumbers } from './record-numbers';
 import { isPrimaryAddress, locationOrgKey, siblingPrimaryIds } from '@/lib/records/location-primary';
@@ -449,7 +448,7 @@ export async function listRecordsDb(
   const db = getDb();
   const conds = [];
   if (filters.type_api_name)
-    conds.push(eq(recordTypeTable.apiName, foldRecordTypeApiName(filters.type_api_name)));
+    conds.push(eq(recordTypeTable.apiName, filters.type_api_name));
   if (filters.parent_kind)
     conds.push(eq(recordTypeTable.parentKind, filters.parent_kind));
   if (filters.parent_api_name)
@@ -517,7 +516,7 @@ export async function createRecordDb(
   const typeRows = await db
     .select()
     .from(recordTypeTable)
-    .where(eq(recordTypeTable.apiName, foldRecordTypeApiName(input.type_api_name.trim())))
+    .where(eq(recordTypeTable.apiName, input.type_api_name.trim()))
     .limit(1);
   const type = typeRows[0];
   if (!type)

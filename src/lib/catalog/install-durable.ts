@@ -29,6 +29,8 @@ import {
   type CatalogOverlay,
 } from "@/lib/catalog/durable";
 import { isPostgresDataSource } from "@/lib/db/data-source";
+import { OLDEST_UPGRADE_FROM, olderThanTheFloor } from "@/lib/upgrade/steps";
+import { renameInOverlay } from "@/lib/upgrade/old-names";
 
 const FLAG = "__versaCatalogDurableInstalled__";
 
@@ -57,7 +59,10 @@ async function stampOverlay(overlay: CatalogOverlay): Promise<CatalogOverlay> {
   return { ...overlay, organization_id };
 }
 
-function applyAll(overlay: CatalogOverlay, opts?: { systemSeedWins?: boolean }): void {
+function applyAll(stored: CatalogOverlay, opts?: { systemSeedWins?: boolean }): void {
+  // 1.0.37: a stored catalog from before 1.0.37 may hold type names from before 1.0.0. They are
+  // renamed here once; this start writes the catalog back (upgrade/old-names.ts).
+  const overlay = renameInOverlay(stored);
   hydrating = true;
   try {
     resetCatalog();
@@ -70,20 +75,29 @@ function applyAll(overlay: CatalogOverlay, opts?: { systemSeedWins?: boolean }):
   }
 }
 
+const WRITE_QUEUE_KEY = "__vbaCatalogWriteQueue__";
+
 function persistNow(): void {
   if (hydrating) return;
   // A change made before the database copy has been read at start: memory is newer than that copy.
   flags[CHANGED_KEY] = true;
-  const overlay = liveOverlay();
-  writeOverlayFile(overlay);
-  if (isPostgresDataSource()) {
-    void stampOverlay(overlay).then((stamped) => {
+  writeOverlayFile(liveOverlay());
+  // 1.0.37: one write at a time, each taking the catalog as it is when its turn comes. Before,
+  // every change started its own write, and two changes saved in quick succession (a step that
+  // saves several layouts) could reach the database in the wrong order, the older one last.
+  const queue = (flags[WRITE_QUEUE_KEY] as Promise<void> | undefined) ?? Promise.resolve();
+  flags[WRITE_QUEUE_KEY] = queue
+    .then(async () => {
+      const stamped = await stampOverlay(liveOverlay());
       writeOverlayFile(stamped);
-      void writeOverlayPostgres(stamped);
-    });
-  } else {
-    void stampOverlay(overlay).then((stamped) => writeOverlayFile(stamped));
-  }
+      if (isPostgresDataSource()) await writeOverlayPostgres(stamped);
+    })
+    .catch((err) => console.error("Catalog write failed:", err));
+}
+
+/** Resolves once every catalog change made so far is stored. */
+export async function flushDurableCatalog(): Promise<void> {
+  await (flags[WRITE_QUEUE_KEY] as Promise<void> | undefined);
 }
 
 export function ensureDurableCatalog(): void {
@@ -101,10 +115,20 @@ export function ensureDurableCatalog(): void {
     if (building) return;
     if ((overlay?.seed_pack ?? "") !== CATALOG_SEED_PACK) persistNow();
   };
+  // 1.0.37: kept, so the upgrade steps wait for the stored catalog (a step that adds to the saved
+  // layouts must see them; on an install with no catalog file they come from the database only).
+  let catalogRead: Promise<void> = Promise.resolve();
   if (isPostgresDataSource()) {
     flags[CHANGED_KEY] = false;
-    void readOverlayPostgres().then((fromDb) => {
+    catalogRead = readOverlayPostgres().then((fromDb) => {
       const rebaseDb = !!fromDb && (fromDb.seed_pack ?? "") !== CATALOG_SEED_PACK;
+      // 1.0.37: `npm run db:migrate` refuses an install this old; one started without it is told.
+      if (olderThanTheFloor(fromDb?.seed_pack)) {
+        console.error(
+          `This install was last run on a release older than ${OLDEST_UPGRADE_FROM} (catalog stamp ${fromDb?.seed_pack}). ` +
+            `This release upgrades from ${OLDEST_UPGRADE_FROM} or newer: what an older release stored may not be carried over. Restore the backup, upgrade to ${OLDEST_UPGRADE_FROM} first, then to this release.`,
+        );
+      }
       // 1.0.32: not when the catalog was changed while this read was under way (memory is newer;
       // that change has been written to the file and is on its way to the database).
       if (fromDb && !flags[CHANGED_KEY]) applyAll(fromDb, { systemSeedWins: rebaseDb });
@@ -127,20 +151,13 @@ export function ensureDurableCatalog(): void {
       .catch((err) => console.error("Encrypting stored secrets failed:", err));
   }
   if (isPostgresDataSource()) {
-    // 1.0.21: statistics stored before 1.0.21 take the install zone, before anything is sent.
-    // 1.0.20: then the integration engine (push sends, pulls), once per process.
-    void import("@/lib/statistics/fill-time-zones")
-      .then((mod) => mod.fillStatisticTimeZones())
-      .catch((err) => console.error("Filling statistic time zones failed:", err))
-      // 1.0.33: statistics that total a shipment line's Shipped move to Shipped (stock unit), once.
-      .then(() => import("@/lib/statistics/feed-upgrade"))
-      .then((mod) => mod.moveUnitsShippedToStockUnit())
-      .catch((err) => console.error("Moving Units Shipped to the stock unit failed:", err))
-      // 1.0.35: a Schedule's Integration and Location fields become bridges, once, before the
-      // engine starts (an integration on a Schedule runs at the Schedule's times).
-      .then(() => import("@/lib/relations/upgrade"))
-      .then((mod) => mod.carryScheduleFieldsToBridges())
-      .catch((err) => console.error("Carrying Schedule fields over to bridges failed (after an upgrade: npm run db:migrate):", err?.message ?? err))
+    // 1.0.36: the upgrade steps this install has not done yet, in order (upgrade/steps.ts). They
+    // finish before anything is sent: statistics have their zone, and a Schedule's integrations
+    // are bridges, before the integration engine (1.0.20) starts.
+    void catalogRead
+      .then(() => import("@/lib/upgrade/steps"))
+      .then((mod) => mod.runUpgradeSteps())
+      .catch((err) => console.error("Upgrade steps failed:", err?.message ?? err))
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err));
@@ -153,13 +170,9 @@ export function ensureDurableCatalog(): void {
   const footerLocation = import("@/lib/public/footer-location")
     .then((mod) => mod.ensureFooterLocation())
     .catch((err) => console.error("Footer Location set-up failed:", err));
-  void import("@/lib/public/ensure-cycle-strip").then((mod) => {
-    void mod.ensureCycleStripRecords();
-  });
   void import("@/lib/public/ensure-render-drivers").then((mod) => {
     void mod
       .ensureRenderDriverRecords()
-      .then(() => import("@/lib/public/ensure-pairings").then((pair) => pair.ensureUniquePairings()))
       .then(() => import("@/lib/site-pack").then(async (site) => {
         await site.installSitePackIfPending();
         await site.refreshSitePackPages();
@@ -179,8 +192,6 @@ export function ensureDurableCatalog(): void {
       .then(() => import("@/lib/stock/setup"))
       .then(async (mod) => {
         await mod.ensureStockLocation();
-        // 1.0.30: shipments shipped before this version never take stock out.
-        await mod.ensureShipmentsStamped().catch((err) => console.error("Stock: listing shipments shipped before 1.0.30 failed (run npm run db:migrate):", err?.message ?? err));
       })
       .catch((err) => console.error("Stock Location set-up failed:", err));
   }

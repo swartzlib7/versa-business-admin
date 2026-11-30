@@ -7,7 +7,6 @@ import { adapter } from "@/lib/data/adapter";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { readCosts, readLevels, readMovements, type MovementRow } from "@/lib/stock/ledger";
 import { isStockedProduct } from "@/lib/stock/posting";
 import { REORDER_GROUP, unitsOfProduct } from "@/lib/stock/units";
@@ -137,7 +136,7 @@ export type MovementView = MovementRow & {
 /** The document's number (its Number automatically field), else its name. */
 function documentLabel(record: RecordInstance | null): string {
   if (!record) return "(deleted)";
-  const object = getRecordType(foldRecordTypeApiName(record.type_api_name))?.object_api_name || record.type_api_name;
+  const object = getRecordType(record.type_api_name)?.object_api_name || record.type_api_name;
   const numberField = listFieldDefinitions(object).find((f) => f.auto_number);
   return (numberField && text(record.data?.[numberField.api_name])) || record.name;
 }
@@ -175,7 +174,7 @@ export async function productStock(productId: string): Promise<
     }
 > {
   const product = await getRecord(productId);
-  if (!product || foldRecordTypeApiName(product.type_api_name) !== "production_product") return null;
+  if (!product || product.type_api_name !== "production_product") return null;
   const units = unitsOfProduct(product);
   const [{ rows }, costs, movements] = await Promise.all([
     stockList({ product: productId }),
@@ -213,7 +212,7 @@ export async function productStock(productId: string): Promise<
 /** 1.0.31: just a product's stock unit and its Units (what a Unit list on a form offers). */
 export async function productUnits(productId: string): Promise<{ id: string; stock_unit: string; units: Array<{ unit: string; factor: number }> } | null> {
   const product = await getRecord(productId);
-  if (!product || foldRecordTypeApiName(product.type_api_name) !== "production_product") return null;
+  if (!product || product.type_api_name !== "production_product") return null;
   const units = unitsOfProduct(product);
   return { id: product.id, stock_unit: units.stock, units: [...units.factors].filter(([u]) => u !== units.stock).map(([unit, factor]) => ({ unit, factor })) };
 }

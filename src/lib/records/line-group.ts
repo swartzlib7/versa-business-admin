@@ -5,13 +5,11 @@
  */
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { textValues } from "@/lib/records/text-values";
 import { mainGroupKey } from "@/lib/records/line-groups";
 
 export function defaultLineGroup(typeApiName: string): string | undefined {
-  const folded = foldRecordTypeApiName(typeApiName);
-  const object = getRecordType(folded)?.object_api_name || folded;
+  const object = getRecordType(typeApiName)?.object_api_name || typeApiName;
   // 1.0.29: fields of an extra lines group (line_group) never name the main group.
   return mainGroupKey(listFieldDefinitions(object)) || undefined;
 }

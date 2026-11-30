@@ -4,7 +4,6 @@
  * Instances are keyed by type_api_name + parent_kind + parent_api_name.
  */
 
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { isPrimaryAddress, locationOrgKey } from "@/lib/records/location-primary";
 import { cleanAutoNumber, nextAutoNumber } from "@/lib/records/auto-number";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
@@ -79,8 +78,8 @@ export function listInstances(filters: {
 }): RecordInstance[] {
   let rows = [...mutableInstances];
   if (filters.type_api_name) {
-    const want = foldRecordTypeApiName(filters.type_api_name);
-    rows = rows.filter((r) => foldRecordTypeApiName(r.type_api_name) === want);
+    const want = filters.type_api_name;
+    rows = rows.filter((r) => r.type_api_name === want);
   }
   if (filters.parent_kind) rows = rows.filter((r) => r.parent_kind === filters.parent_kind);
   if (filters.parent_api_name)
@@ -262,12 +261,12 @@ export function updateInstance(id: string, input: UpdateInstanceInput): UpdateIn
 }
 
 function demoteOtherPrimaryLocations(keep: RecordInstance): void {
-  if (foldRecordTypeApiName(keep.type_api_name) !== 'location') return;
+  if (keep.type_api_name !== 'location') return;
   if (!isPrimaryAddress(keep.data.is_primary)) return;
   const orgKey = locationOrgKey(keep.data, keep.org_id ?? '');
   if (!orgKey) return;
   for (const row of mutableInstances) {
-    if (row.id === keep.id || foldRecordTypeApiName(row.type_api_name) !== 'location') continue;
+    if (row.id === keep.id || row.type_api_name !== 'location') continue;
     if (locationOrgKey(row.data, row.org_id ?? '') !== orgKey) continue;
     if (!isPrimaryAddress(row.data.is_primary)) continue;
     row.data = { ...row.data, is_primary: 'false' };

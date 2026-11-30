@@ -11,22 +11,11 @@
  * Schedule's next time, never a past one. From then on its own Every (seconds) is not used, so the
  * names are written to the log.
  *
- * Runs once per install: the step is then named in the site settings (`upgrade_steps_done`), so a
+ * Runs once per install, as the upgrade step `schedule-fields-to-bridges` (upgrade/steps.ts), so a
  * bridge removed afterwards stays removed.
  */
-export const SCHEDULE_BRIDGES_STEP = "schedule-fields-to-bridges";
 
 export async function carryScheduleFieldsToBridges(): Promise<number> {
-  const g = globalThis as Record<string, unknown>;
-  if (g.__vbaScheduleBridgesCarried__) return 0;
-  g.__vbaScheduleBridgesCarried__ = true;
-  const { isPostgresDataSource } = await import("@/lib/db/data-source");
-  if (!isPostgresDataSource()) return 0;
-  const settings = await import("@/lib/fixtures/site-settings");
-  // The server loads the settings before anything else; a script that has not is not the place.
-  if (!settings.siteSettingsHydrated()) return 0;
-  const done = settings.getSiteSettingsFixture().upgrade_steps_done ?? [];
-  if (done.includes(SCHEDULE_BRIDGES_STEP)) return 0;
   const { adapter } = await import("@/lib/data/adapter");
   if (!adapter.listRecords) return 0;
   const { addBridge } = await import("@/lib/relations/store");
@@ -48,9 +37,6 @@ export async function carryScheduleFieldsToBridges(): Promise<number> {
       }
     }
   }
-  settings.upsertSiteSettingsFixture({ upgrade_steps_done: [...done, SCHEDULE_BRIDGES_STEP] });
-  await settings.flushSiteSettings();
-  if (carried) console.log(`Schedules: ${carried} Integration and Location value(s) carried over to bridges (the Related box on each Schedule).`);
   if (onSchedule.length) {
     console.log(`Schedules: the integration(s) on ${onSchedule.join(", ")} now run at the schedule's times, not on their own Every (seconds). Remove one from its schedule to put it back.`);
   }

@@ -6,9 +6,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { adapter } from "@/lib/data/adapter";
-import { listFieldDefinitions, retiredFields } from "@/lib/fixtures/catalog";
+import { listFieldDefinitions, unusedRetiredFields } from "@/lib/fixtures/catalog";
 import { createInstance, getInstance, updateInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { afterRecordWrite, isIntegrated, objectFor, prepareRecordWrite, type WriteLine } from "@/lib/records/pipeline";
 
@@ -30,9 +29,12 @@ function copyContent(source: RecordInstance): { data: Record<string, string>; li
     ...fields.filter((f) => f.read_only).map((f) => f.api_name),
     // 1.0.26: a copy takes the next number, not the source's.
     ...fields.filter((f) => f.auto_number).map((f) => f.api_name),
-    // 1.0.35: a retired field's value stays on the record that holds it; a copy starts without it.
-    ...retiredFields(objectFor(source.type_api_name)).map((f) => f.api_name),
   ]);
+  // 1.0.35: a retired field's value stays on the record that holds it; a copy starts without it,
+  // on the record and on its lines (1.0.36). Only fields nothing uses any more: one that code
+  // still writes (a Driver Pairing's Record mode) is copied like any other.
+  const retired = new Set(unusedRetiredFields(objectFor(source.type_api_name)).map((f) => f.api_name));
+  for (const name of retired) drop.add(name);
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(source.data ?? {})) if (!drop.has(k)) data[k] = String(v ?? "");
   // Lines get new ids; a line that points at another line (e.g. a parent task) follows the copy.
@@ -42,6 +44,7 @@ function copyContent(source: RecordInstance): { data: Record<string, string>; li
   const lines: WriteLine[] = (source.lines ?? []).map((line) => {
     const lineData: Record<string, string> = {};
     for (const [k, v] of Object.entries(line.data ?? {})) {
+      if (retired.has(k)) continue;
       const text = String(v ?? "");
       lineData[k] = allocationLinks.includes(k) ? "" : (idMap.get(text) ?? text);
     }
@@ -98,14 +101,14 @@ export async function cloneRecord(id: string, userId: string | null): Promise<Ac
   if (!source) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
   const { data, lines } = copyContent(source);
   let status = source.status;
-  if (foldRecordTypeApiName(source.type_api_name) === "treasury_transaction") {
+  if (source.type_api_name === "treasury_transaction") {
     // A copied document starts as a draft of its own.
     for (const k of ["document_number", "paid_date", "converted_from_id"]) delete data[k];
     data.status = "draft";
     status = "draft";
   }
   // 1.0.29: a copy of a record that moves stock (a receipt, a count) starts unposted.
-  const posting = getRecordType(foldRecordTypeApiName(source.type_api_name))?.stock_posting;
+  const posting = getRecordType(source.type_api_name)?.stock_posting;
   if (posting) {
     const statusField = listFieldDefinitions(objectFor(source.type_api_name)).find((f) => f.api_name === posting.status_field);
     const start = statusField?.default_value ?? "";
@@ -121,7 +124,7 @@ export async function cloneRecord(id: string, userId: string | null): Promise<Ac
 export async function convertToInvoice(id: string, userId: string | null): Promise<ActionResult> {
   const source = await getRecord(id);
   if (!source) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
-  if (foldRecordTypeApiName(source.type_api_name) !== "treasury_transaction") {
+  if (source.type_api_name !== "treasury_transaction") {
     return { ok: false, status: 400, code: "NOT_A_TRANSACTION", message: "Only Treasury transactions convert to an invoice." };
   }
   const kind = String(source.data?.document_kind ?? "");
@@ -221,7 +224,7 @@ export async function shipmentLinesFromInvoice(id: string, userId: string | null
 export async function fillRunMaterials(id: string, userId: string | null): Promise<ActionResult> {
   const current = await getRecord(id);
   if (!current || !adapter.updateRecord) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
-  const cfg = getRecordType(foldRecordTypeApiName(current.type_api_name))?.stock_posting;
+  const cfg = getRecordType(current.type_api_name)?.stock_posting;
   if (cfg?.kind !== "run" || !cfg.output) {
     return { ok: false, status: 400, code: "NOT_A_RUN", message: "Only a production run is filled from a Bill of Materials." };
   }
@@ -266,7 +269,7 @@ export function conditionHolds(data: Record<string, unknown> | null | undefined,
 export async function runSetAction(id: string, key: string, userId: string | null): Promise<ActionResult> {
   const current = await getRecord(id);
   if (!current || !adapter.updateRecord) return { ok: false, status: 404, code: "NOT_FOUND", message: `Record '${id}' not found.` };
-  const type = getRecordType(foldRecordTypeApiName(current.type_api_name));
+  const type = getRecordType(current.type_api_name);
   const action = (type?.actions ?? []).find((a) => a.key === key && a.set);
   if (!action?.set) return { ok: false, status: 400, code: "UNKNOWN_ACTION", message: `${type?.label ?? "This record type"} has no button "${key}" that sets a field.` };
   const data: Record<string, string> = {};

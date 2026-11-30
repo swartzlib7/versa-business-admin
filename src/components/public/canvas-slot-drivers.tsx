@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { StatGraphTwinPreview } from "@/components/statistics/stat-graph-twin-preview";
-import { PublicGlossaryBook, PublicOrgBoard } from "@/components/glossary/public-surfaces";
 import { HtmlBlock } from "@/components/public/html-editor";
 import { SignupForm } from "@/components/public/signup-form";
 import { ShadowHtml } from "@/components/public/shadow-html";
@@ -26,15 +25,9 @@ export type CanvasSlotStat = {
   lines: Array<{ series: number; slot: number; value: number }>;
 };
 
-/** PB-03: the Home hero strip, shared so the canvas driver paints it identically. */
+/** The Home hero strip: the six steps of Page Builder → Branding → Cycle Strip. Not a canvas driver. */
 export function CycleStrip({ steps }: { steps: CycleStep[] }) {
-  if (steps.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Cycle Strip has no enabled steps. Enable steps in Public Content settings.
-      </p>
-    );
-  }
+  if (steps.length === 0) return null;
   return (
     <div className="flex flex-nowrap gap-2 sm:gap-4">
       {steps.map((item, index) => (
@@ -58,10 +51,8 @@ export function CycleStrip({ steps }: { steps: CycleStep[] }) {
 
 /**
  * PB-03 (2026-09-13) - visitor-side paint for a bound canvas slot.
- * Same drivers the operator surfaces use: Cycle Strip reuses the hero strip
- * (CycleStrip); Glossary/Org Board reuse the public surfaces; Statistics
- * reuses StatGraphTwinPreview with server-provided values + lines so the
- * public page never calls the session-authed lines API.
+ * Statistics reuses StatGraphTwinPreview with server-provided values + lines
+ * so the public page never calls the session-authed lines API.
  */
 function StatisticsGrid({
   stat,
@@ -219,7 +210,6 @@ function ProjectCards({ project }: { project: ProjectPaint }) {
 
 export function CanvasSlotDriver({
   driver,
-  cycleSteps,
   stat,
   html,
   pageCard,
@@ -237,7 +227,6 @@ export function CanvasSlotDriver({
   pageStyles,
 }: {
   driver?: string;
-  cycleSteps?: CycleStep[];
   stat?: CanvasSlotStat | null;
   html?: string;
   /** Pages record body format. `page` paints isolated with the canvas stylesheet. */
@@ -257,15 +246,12 @@ export function CanvasSlotDriver({
   pageNumber?: number;
 }) {
   const kind = paintKind(driver, renderOutput);
-  if (kind === "cycle-strip") return <CycleStrip steps={cycleSteps ?? []} />;
   if (kind === "signup-form") return <SignupForm />;
-  if (kind === "glossary-book") return <PublicGlossaryBook />;
-  if (kind === "org-board") return <PublicOrgBoard />;
   if (kind === "stat-graph") {
     if (!stat) {
       return (
         <p className="text-sm text-muted-foreground">
-          Statistic unavailable. Check the binding record id in the Inspector.
+          Statistic unavailable. Open this Element in Page Builder → Canvas → Elements and pick its Statistic.
         </p>
       );
     }
@@ -443,7 +429,7 @@ export function CanvasSlotDriver({
       </Glass>
     );
   }
-  if (kind === "location-card" || kind === "contacts-cards") {
+  if (kind === "location-card") {
     return <LocationCard contact={contact} withMap={renderOutput === "location-map"} />;
   }
   return null;

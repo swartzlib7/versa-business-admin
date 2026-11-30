@@ -8,7 +8,7 @@ import { cascadeDeleteObjectForRecordType } from '@/lib/fixtures/catalog';
 import { deleteInstance, listInstances } from '@/lib/fixtures/record-instances';
 import { deleteLayoutConfig } from '@/lib/catalog/layout-storage';
 import { validateTenantApiName } from '@/lib/catalog/custom-namespace';
-import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
+import { isRemovedRecordType } from '@/lib/catalog/removed';
 import { renameInSlot } from '@/lib/catalog/value-rules';
 
 export type RecordStructure = 'list' | 'header' | 'header_lines';
@@ -422,7 +422,7 @@ export const recordTypes: RecordTypeDefinition[] = [
     api_name: 'custom',
     label: 'Custom',
     description:
-      'Parent for Environment Custom listings: Statistics, Cycle Strip, and Pages. Elements and Rendering Drivers live on Page Builder → Canvas.',
+      'Parent for Environment Custom listings: Statistics and Pages. Elements and Rendering Drivers live on Page Builder → Canvas.',
     parent_kind: 'environment',
     parent_api_name: 'custom',
     structure: 'list',
@@ -445,36 +445,6 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'page',
-  },
-  {
-    id: 'rt-page_element',
-    api_name: 'page_element',
-    label: 'Elements',
-    description:
-      'Legacy Palette dump. Not a staff Custom tab. Type remains under Custom.',
-    parent_kind: 'environment',
-    parent_api_name: 'custom',
-    structure: 'list',
-    show_as_tab: false,
-    sort_order: 30,
-    active: true,
-    is_system: true,
-    object_api_name: 'page_element',
-  },
-  {
-    id: 'rt-cycle_strip',
-    api_name: 'cycle_strip',
-    label: 'Cycle Strip',
-    description:
-      'Retired. The six homepage steps live on Page Builder → Branding → Cycle Strip.',
-    parent_kind: 'environment',
-    parent_api_name: 'custom',
-    structure: 'list',
-    show_as_tab: false,
-    sort_order: 10,
-    active: false,
-    is_system: true,
-    object_api_name: 'cycle_strip',
   },
   {
     id: 'rt-render_driver',
@@ -1008,8 +978,7 @@ export function applyRecordTypeOverlay(overlay: {
   const keyOf = (row: RecordTypeDefinition) => row.api_name;
   const over = (overlay.recordTypes ?? []).map((row) => ({
     ...row,
-    api_name: foldRecordTypeApiName(row.api_name),
-    object_api_name: foldRecordTypeApiName(row.object_api_name || row.api_name),
+    object_api_name: row.object_api_name || row.api_name,
   }));
   const map = new Map(over.map((row) => [keyOf(row), row]));
   const seen = new Set<string>();
@@ -1025,9 +994,8 @@ export function applyRecordTypeOverlay(overlay: {
     seen.add(row.api_name);
   }
   for (const row of over) {
-    // executive_task was removed (Project task lines, 2026-10-14). A stale
-    // overlay must not bring the tab back.
-    if (row.api_name === "executive_task") continue;
+    // A record type a release removed (catalog/removed.ts) does not come back out of the stored copy.
+    if (isRemovedRecordType(row.api_name)) continue;
     if (!seen.has(row.api_name)) out.push(row);
   }
   setRecordTypeLive(out);
@@ -1053,8 +1021,7 @@ export function listRecordTypes(filters?: {
 
 export function getRecordType(apiName: string): RecordTypeDefinition | undefined {
   ensureRecordTypesHydrated();
-  const name = foldRecordTypeApiName(apiName);
-  return recordTypeLive().find((r) => r.api_name === name);
+  return recordTypeLive().find((r) => r.api_name === apiName);
 }
 
 export interface CreateRecordTypeInput {

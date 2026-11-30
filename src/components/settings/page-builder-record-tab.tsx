@@ -41,11 +41,6 @@ const TABS: Record<
   },
 };
 
-export const ELEMENTS_SUB_TABS: { id: ElementsSubKind; label: string }[] = [
-  { id: "pairings", label: "Elements" },
-  { id: "render-drivers", label: "Rendering Drivers" },
-];
-
 export function PageBuilderRecordTab({
   kind,
 }: {

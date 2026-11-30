@@ -41,7 +41,6 @@ import {
   removeEmptyColumn,
   patchRowCell,
   swapCellBindings,
-  usedFeatureIds,
   rowElementCount,
   visibleCells,
   type CanvasContentMode,
@@ -69,11 +68,11 @@ import {
   SectionWidthSlider,
   type CellDragSource,
 } from "@/components/settings/page-builder-controls";
-import type { CycleStep } from "@/lib/public/site-types";
 import { fetchCellPaint } from "@/lib/public/resolve-cell-paint-client";
 import type { ResolvedCellPaint } from "@/lib/public/resolve-cell-paint";
 import { useTwinSlot } from "@/components/zones/twin-slot-context";
-import type { BindWizardRequest } from "@/components/settings/element-bind-wizard";
+/** Which Cell an Element is being placed in. */
+type CellTarget = { rowId: string; cellIndex: number; canvas: "primary" | "custom" };
 import { defaultOutputId } from "@/lib/public/render-drivers";
 
 const BLANK_LABEL = "__blank__";
@@ -84,7 +83,6 @@ function rowPatchNeedsCells(patch: Partial<PageBuilderSection>): boolean {
     "columns" in patch ||
     "cells" in patch ||
     "kind" in patch ||
-    "featureId" in patch ||
     "recordType" in patch ||
     "recordId" in patch ||
     "recordMode" in patch ||
@@ -92,10 +90,6 @@ function rowPatchNeedsCells(patch: Partial<PageBuilderSection>): boolean {
     "driver" in patch
   );
 }
-
-type PreviewData = {
-  cycleSteps: CycleStep[];
-};
 
 function rowUnderPointer(list: "home" | "custom", x: number, y: number): number | null {
   const hit = document.elementFromPoint(x, y);
@@ -107,12 +101,10 @@ function rowUnderPointer(list: "home" | "custom", x: number, y: number): number 
 
 function CellPaint({
   cell,
-  cycleSteps,
 }: {
   cell: PageBuilderCell;
   cellIndex: number;
   row: PageBuilderSection;
-  cycleSteps: CycleStep[];
 }) {
   const [paint, setPaint] = useState<ResolvedCellPaint>({});
   useEffect(() => {
@@ -133,7 +125,6 @@ function CellPaint({
     <div className="h-full min-h-0 w-full min-w-0 overflow-auto p-1">
       <CanvasSlotDriver
         driver={paint.driver}
-        cycleSteps={cycleSteps}
         stat={paint.stat ?? null}
         html={paint.html}
         htmlFormat={paint.htmlFormat}
@@ -171,8 +162,6 @@ export function PageBuilderPanel() {
     cellIndex: number;
   } | null>(null);
   const [preview, setPreview] = useState(false);
-  const [previewLoaded, setPreviewLoaded] = useState(false);
-  const [previewData, setPreviewData] = useState<PreviewData>({ cycleSteps: [] });
   const [homeOrder, setHomeOrder] = useState<string[]>(DEFAULT_HOME_SECTION_ORDER);
   const [homeSections, setHomeSections] = useState<PageBuilderSection[]>(defaultHomeSections());
   const [homeDrag, setHomeDrag] = useState<number | null>(null);
@@ -271,22 +260,6 @@ export function PageBuilderPanel() {
         setError("Could not load Page Builder.");
         setLoaded(true);
       });
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/settings/system", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("cycle"))))
-      .then((json: { data?: Record<string, unknown> }) => {
-        const raw = Array.isArray(json.data?.cycle_steps) ? (json.data?.cycle_steps as CycleStep[]) : [];
-        const steps = raw.filter((s) => {
-          const showNumber = s.numberEnabled && s.number.trim();
-          const showTitle = s.titleEnabled && s.title.trim();
-          const showDesc = s.descEnabled && s.desc.trim();
-          return Boolean(showNumber || showTitle || showDesc);
-        });
-        setPreviewData((prev) => ({ ...prev, cycleSteps: steps }));
-      })
-      .catch(() => undefined);
   }, []);
 
   const persist = async (
@@ -457,14 +430,12 @@ export function PageBuilderPanel() {
     if (!addCell) return;
     applyCellBind(
       {
-        recordType: (element.recordType || "page") as BindWizardRequest["recordType"],
         rowId: addCell.rowId,
         cellIndex: addCell.cellIndex,
         canvas: addCell.canvas,
       },
       {
         kind: "record",
-        featureId: undefined,
         recordType: element.recordType,
         recordId: element.recordId === "*" ? undefined : element.recordId,
         recordMode: element.recordId === "*" ? "all" : "single",
@@ -477,7 +448,7 @@ export function PageBuilderPanel() {
     setAddCell(null);
   };
 
-  const applyCellBind = (req: BindWizardRequest, patch: Partial<PageBuilderCell>) => {
+  const applyCellBind = (req: CellTarget, patch: Partial<PageBuilderCell>) => {
     if (req.canvas === "primary") {
       const row = homeSections.find((s) => s.id === req.rowId);
       if (row) patchHomeSection(req.rowId, patchRowCell(row, req.cellIndex, patch));
@@ -685,7 +656,6 @@ export function PageBuilderPanel() {
         kind: "canvas-driver",
         driver: paint.driver,
         label: cellBindingLabel(cell),
-        cycleSteps: previewData.cycleSteps,
         html: paint.html,
         contact: paint.contact,
         integration: paint.integration,
@@ -699,27 +669,6 @@ export function PageBuilderPanel() {
     });
   };
 
-  const openPreview = async () => {
-    setPreview(true);
-    if (previewLoaded) return;
-    try {
-      const res = await fetch("/api/settings/system", { credentials: "include" });
-      if (res.ok) {
-        const json: { data?: Record<string, unknown> } = await res.json();
-        const raw = Array.isArray(json.data?.cycle_steps) ? (json.data?.cycle_steps as CycleStep[]) : [];
-        const steps = raw.filter((s) => {
-          const showNumber = s.numberEnabled && s.number.trim();
-          const showTitle = s.titleEnabled && s.title.trim();
-          const showDesc = s.descEnabled && s.desc.trim();
-          return Boolean(showNumber || showTitle || showDesc);
-        });
-        setPreviewData((prev) => ({ ...prev, cycleSteps: steps }));
-      }
-    } catch {
-      // Preview degrades to Empty-slot hints; no editor error for preview data.
-    }
-    setPreviewLoaded(true);
-  };
 
   const openRecordBrowser = async (rowId: string, cellIndex: number, recordType: string) => {
     const key = `${rowId}:${cellIndex}`;
@@ -813,8 +762,8 @@ export function PageBuilderPanel() {
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">Saved. Hard-refresh the public site to see the menu.</p> : null}
       <p className="text-xs text-muted-foreground">
-        Plus on an empty Cell picks a Rendering Driver, then which records to show.
-        Drag a bound Element to another Cell or Row to move it (occupied Cells swap).
+        Plus on an empty Cell lists the Elements and places the one you pick. Drag a placed Element to
+        another Cell or Row to move it (occupied Cells swap).
       </p>
 
       <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
@@ -1166,7 +1115,6 @@ export function PageBuilderPanel() {
                             cell={cell}
                             cellIndex={cellIndex}
                             row={homeRow}
-                            cycleSteps={previewData.cycleSteps}
                           />
                         )
                       }
@@ -1184,9 +1132,6 @@ export function PageBuilderPanel() {
                       <ElementConfigSection>
                         <RowCellConfigGrid
                           row={homeRow}
-                          usedFeatures={(cellId) =>
-                            usedFeatureIds({ sections: homeSections }, undefined, cellId)
-                          }
                           browserKey={browserKey}
                           browserRows={browserRows}
                           browserSearch={browserSearch}
@@ -1253,7 +1198,7 @@ export function PageBuilderPanel() {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => (preview ? setPreview(false) : void openPreview())}
+              onClick={() => setPreview(!preview)}
               aria-pressed={preview}
               title={preview ? "Close preview" : "Preview this canvas"}
               aria-label={preview ? "Close preview" : "Preview this canvas"}
@@ -1635,7 +1580,6 @@ export function PageBuilderPanel() {
                           cell={cell}
                           cellIndex={cellIndex}
                           row={row}
-                          cycleSteps={previewData.cycleSteps}
                         />
                       )
                     }
@@ -1657,7 +1601,6 @@ export function PageBuilderPanel() {
                     <ElementConfigSection>
                       <RowCellConfigGrid
                         row={row}
-                        usedFeatures={(cellId) => usedFeatureIds(editCanvas, undefined, cellId)}
                         browserKey={browserKey}
                         browserRows={browserRows}
                         browserSearch={browserSearch}
@@ -1778,7 +1721,6 @@ export function PageBuilderPanel() {
                             cell={cell}
                             cellIndex={cellIndex}
                             row={row}
-                            cycleSteps={previewData.cycleSteps}
                           />
                         ),
                       )}

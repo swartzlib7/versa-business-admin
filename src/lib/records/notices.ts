@@ -7,13 +7,12 @@
  *               the never-post list (shipped before stock was kept)
  */
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import type { RecordNotice } from "@/lib/records/shipments";
 
 export type { RecordNotice };
 
 export async function recordNotices(record: RecordInstance): Promise<RecordNotice[]> {
-  const type = foldRecordTypeApiName(record.type_api_name);
+  const type = record.type_api_name;
   const out: RecordNotice[] = [];
   if (type === "production_shipment") {
     const { shipmentNotices } = await import("@/lib/records/shipments");

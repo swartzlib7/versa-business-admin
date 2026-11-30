@@ -38,7 +38,6 @@ import { adapter } from "@/lib/data/adapter";
 import { listAllFieldDefinitions, listFieldDefinitions, type FieldDefinition } from "@/lib/fixtures/catalog";
 import { getInstance, listInstances, updateInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { textValues } from "@/lib/records/text-values";
 import { checkKnownFields } from "@/lib/records/known-fields";
 import { deriveStatHeaderData } from "@/lib/statistics/model";
@@ -62,8 +61,7 @@ const num = (v: unknown) => {
 };
 
 export function objectFor(typeApiName: string): string {
-  const folded = foldRecordTypeApiName(typeApiName);
-  return getRecordType(folded)?.object_api_name || folded;
+  return getRecordType(typeApiName)?.object_api_name || typeApiName;
 }
 
 /**
@@ -192,7 +190,7 @@ export async function prepareRecordWrite(args: {
   /** 1.0.31: fill a production run's materials from the Bill of Materials now (the button). */
   refillMaterials?: boolean;
 }): Promise<PrepareResult> {
-  const type = foldRecordTypeApiName(args.typeApiName);
+  const type = args.typeApiName;
   const object = objectFor(type);
   const fields = listFieldDefinitions(object);
   // 1.0.22: values are stored as text; a JSON list sent as a value is kept as its JSON text.
@@ -452,7 +450,7 @@ export async function afterRecordWrite(
     }
   }
   // 8. 1.0.29: a record that moves stock brings the ledger in line with its status (ledger.ts).
-  if (getRecordType(foldRecordTypeApiName(saved.type_api_name))?.stock_posting) {
+  if (getRecordType(saved.type_api_name)?.stock_posting) {
     try {
       const { syncStockPosting } = await import("@/lib/stock/ledger");
       const synced = await syncStockPosting(saved, String(saved.data?.last_modified_by ?? "") || null);
@@ -461,7 +459,7 @@ export async function afterRecordWrite(
         const { writeCostBack } = await import("@/lib/stock/cost-back");
         await writeCostBack(saved);
         // 1.0.31: a run that posted gets the figures the ledger worked out.
-        const cfg = getRecordType(foldRecordTypeApiName(saved.type_api_name))?.stock_posting;
+        const cfg = getRecordType(saved.type_api_name)?.stock_posting;
         if (cfg?.kind === "run") {
           const { writeRunCosts } = await import("@/lib/stock/production");
           await writeRunCosts(saved, cfg);

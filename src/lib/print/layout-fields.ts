@@ -4,12 +4,10 @@
  */
 import { listAllFieldDefinitions } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { checkLayout } from "@/lib/print/template";
 
 export function layoutFieldSets(typeApiName: string): { header: Set<string>; lines: Set<string> } {
-  const type = foldRecordTypeApiName(typeApiName);
-  const object = getRecordType(type)?.object_api_name || type;
+  const object = getRecordType(typeApiName)?.object_api_name || typeApiName;
   const header = new Set<string>(["name", "status"]);
   const lines = new Set<string>();
   for (const f of listAllFieldDefinitions()) {
@@ -25,7 +23,7 @@ export function layoutFieldSets(typeApiName: string): { header: Set<string>; lin
  * Returns a plain message, or null when the template is fine.
  */
 export function printTemplateProblem(data: Record<string, string>): string | null {
-  const target = foldRecordTypeApiName(String(data.target_record_type ?? "").trim());
+  const target = String(data.target_record_type ?? "").trim();
   if (!target) return "Prints: choose the record type this template prints.";
   const type = getRecordType(target);
   if (!type || target === "print_template") return `Prints: "${target}" is not a record type that can be printed.`;

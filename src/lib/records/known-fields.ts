@@ -16,9 +16,13 @@
  * - 1.0.35: a retired field (`retired` on its definition) is known, and the value a record already
  *   holds is left alone, but a save that sets a new value on it is refused (RETIRED_FIELD) with the
  *   way to do it now. Otherwise the value would be stored and do nothing.
+ * - 1.0.36: that refusal is for retired fields nothing reads or writes any more, on a record or on
+ *   its lines. A retired field that code still uses is accepted until that code is gone. A field a
+ *   release removed (catalog/removed.ts) is unknown like any other, and the message says it was
+ *   removed and what to use.
  */
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
-import { fieldApiNamesWithHidden, listFieldDefinitions, retiredFields, type FieldDefinition } from "@/lib/fixtures/catalog";
+import { fieldApiNamesWithHidden, listFieldDefinitions, unusedRetiredFields, type FieldDefinition } from "@/lib/fixtures/catalog";
+import { removedField } from "@/lib/catalog/removed";
 import { getRecordType } from "@/lib/fixtures/record-types";
 
 /** Keys every record may carry that are not catalog fields on every type. */
@@ -109,16 +113,23 @@ export function checkKnownFields<L extends LineIn>(args: {
     !SYSTEM_KEYS.has(key) &&
     !(base && Object.prototype.hasOwnProperty.call(base, key) && String(base[key] ?? "") === value);
 
-  for (const field of retiredFields(args.object)) {
-    const value = args.data[field.api_name];
-    if (value === undefined || value.trim() === "") continue;
-    if (args.baseline && String(args.baseline[field.api_name] ?? "") === value) continue;
-    return {
+  const storedLines = new Map((args.baselineLines ?? []).map((line) => [line.id, line.data ?? {}]));
+  for (const field of unusedRetiredFields(args.object)) {
+    const refused: KnownFieldsResult<L> = {
       ok: false,
       code: "RETIRED_FIELD",
       unknown: [field.api_name],
       message: `${args.label}: "${field.api_name}" (${field.label}) was retired in ${field.retired?.in} and no longer does anything. ${field.retired?.use}`,
     };
+    const value = args.data[field.api_name];
+    if (value !== undefined && value.trim() !== "" && !(args.baseline && String(args.baseline[field.api_name] ?? "") === value)) return refused;
+    for (const line of args.lines ?? []) {
+      const lineValue = line.data?.[field.api_name];
+      if (lineValue === undefined || lineValue.trim() === "") continue;
+      const base = line.id ? storedLines.get(line.id) : undefined;
+      if (base && String(base[field.api_name] ?? "") === lineValue) continue;
+      return refused;
+    }
   }
 
   const data: Record<string, string> = {};
@@ -158,6 +169,11 @@ export function checkKnownFields<L extends LineIn>(args: {
         (lineNames.length ? ` Line fields: ${lineNames.join(", ")}.` : ""),
     );
   }
+  const object = args.object;
+  for (const key of new Set([...headerUnknown, ...lineUnknown])) {
+    const gone = removedField(object, key);
+    if (gone) parts.push(`"${key}" (${gone.label}) was removed in ${gone.removed_in}. ${gone.note}`);
+  }
   parts.push("Nothing was saved. An admin can add a field in Records Editor.");
   return { ok: false, message: parts.join(" "), unknown: [...headerUnknown, ...lineUnknown] };
 }
@@ -193,9 +209,8 @@ export function recordTopLevelProblem(
   body: Record<string, unknown>,
   allowed: readonly string[],
 ): string | null {
-  const type = foldRecordTypeApiName(typeApiName);
-  const recordType = getRecordType(type);
-  return topLevelFieldProblem(recordType?.object_api_name || type, recordType?.label ?? type, body, allowed);
+  const recordType = getRecordType(typeApiName);
+  return topLevelFieldProblem(recordType?.object_api_name || typeApiName, recordType?.label ?? typeApiName, body, allowed);
 }
 
 const ORGANIZATION_BODY_KEYS = ["name", "is_person", "org_type", "parent_organization_id", "data"];

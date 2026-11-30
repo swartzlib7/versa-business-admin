@@ -16,7 +16,6 @@ import {
   text,
   jsonb,
   timestamp,
-  date,
   integer,
   boolean,
   uniqueIndex,
@@ -111,165 +110,15 @@ export const authToken = pgTable('auth_token', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Party (Collaboration zone — single table + party_kind)
-export const parties = pgTable(
-  'parties',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    organizationId: text('organization_id').notNull().references(() => organizations.id),
-    partyKind: text('party_kind').notNull(),
-    name: text('name').notNull(),
-    status: text('status').notNull().default('active'),
-    data: jsonb('data').notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    check(
-      'parties_kind_check',
-      sql`${table.partyKind} IN ('vendor', 'customer', 'partner', 'branch')`,
-    ),
-  ],
-);
-
-// Project
-export const projects = pgTable(
-  'projects',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    organizationId: text('organization_id').notNull().references(() => organizations.id),
-    name: text('name').notNull(),
-    description: text('description').notNull().default(''),
-    status: text('status').notNull().default('active'),
-    ownerUserId: text('owner_user_id').references(() => users.id),
-    priority: text('priority').notNull().default('normal'),
-    startDate: date('start_date'),
-    targetDate: date('target_date'),
-    data: jsonb('data').notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    check(
-      'projects_status_check',
-      sql`${table.status} IN ('active', 'paused', 'completed', 'archived')`,
-    ),
-    check(
-      'projects_priority_check',
-      sql`${table.priority} IN ('low', 'normal', 'high')`,
-    ),
-  ],
-);
-
-// Product
-export const products = pgTable(
-  'products',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    organizationId: text('organization_id').notNull().references(() => organizations.id),
-    name: text('name').notNull(),
-    tagline: text('tagline').notNull().default(''),
-    description: text('description').notNull().default(''),
-    category: text('category'),
-    status: text('status').notNull().default('available'),
-    data: jsonb('data').notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    check(
-      'products_status_check',
-      sql`${table.status} IN ('available', 'beta', 'coming-soon')`,
-    ),
-  ],
-);
+// 1.0.37: the tables parties, projects and products are gone (migration 0029). Projects and
+// products are records (executive_project, production_product); parties was never used.
 
 // 1.0.20: the old `integrations` table is gone (migration 0023); integrations are
 // `vendor_integration` records (state_integrations.md §3.7).
 
-// ---------------------------------------------------------------------------
-// Catalog tables (metadata layer)
-// ---------------------------------------------------------------------------
-
-export const valueSet = pgTable('value_set', {
-  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-  apiName: text('api_name').notNull().unique(),
-  label: text('label').notNull(),
-  description: text('description').notNull().default(''),
-});
-
-export const valueSetItem = pgTable(
-  'value_set_item',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    valueSetId: text('value_set_id').notNull().references(() => valueSet.id),
-    apiValue: text('api_value').notNull(),
-    label: text('label').notNull(),
-    sortOrder: integer('sort_order').notNull().default(0),
-    active: boolean('active').notNull().default(true),
-  },
-  (table) => [
-    uniqueIndex('value_set_item_vs_api_idx').on(table.valueSetId, table.apiValue),
-  ],
-);
-
-export const fieldDefinition = pgTable(
-  'field_definition',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    objectApiName: text('object_api_name').notNull(),
-    apiName: text('api_name').notNull(),
-    label: text('label').notNull(),
-    dataType: text('data_type').notNull(),
-    isSystem: boolean('is_system').notNull().default(false),
-    isRequired: boolean('is_required').notNull().default(false),
-    defaultValue: text('default_value'),
-    valueSetApiName: text('value_set_api_name'),
-    lookupObjectApiName: text('lookup_object_api_name'),
-    // #245 Slice E1 (rev E section 4.2 lookup_field, C2): delete rule for lookup
-    // fields. NULL reads as the locked default 'orphan' (plain lookup);
-    // 'cascade' (master-detail) is opt-in per field.
-    lookupDeleteRule: text('lookup_delete_rule'),
-    sortOrder: integer('sort_order').notNull().default(0),
-    active: boolean('active').notNull().default(true),
-  },
-  (table) => [
-    uniqueIndex('field_def_obj_api_idx').on(table.objectApiName, table.apiName),
-    check(
-      'field_def_lookup_delete_rule_check',
-      sql`${table.lookupDeleteRule} IS NULL OR ${table.lookupDeleteRule} IN ('cascade', 'orphan')`,
-    ),
-    check(
-      'field_def_data_type_check',
-      sql`${table.dataType} IN ('text', 'long_text', 'number', 'boolean', 'date', 'datetime', 'picklist', 'multipicklist', 'lookup', 'email', 'url', 'phone', 'currency')`,
-    ),
-  ],
-);
-
-export const layoutDefinition = pgTable(
-  'layout_definition',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    objectApiName: text('object_api_name').notNull(),
-    apiName: text('api_name').notNull(),
-    label: text('label').notNull(),
-    layoutType: text('layout_type').notNull(),
-    version: integer('version').notNull().default(1),
-    body: jsonb('body').notNull().default({}),
-    isDefault: boolean('is_default').notNull().default(false),
-  },
-  (table) => [
-    uniqueIndex('layout_def_obj_api_ver_idx').on(
-      table.objectApiName,
-      table.apiName,
-      table.version,
-    ),
-    check(
-      'layout_def_type_check',
-      sql`${table.layoutType} IN ('detail', 'edit', 'list')`,
-    ),
-  ],
-);
+// 1.0.36: the tables value_set, value_set_item, field_definition and layout_definition are gone
+// (migration 0028). Nothing read them: the catalog is the release's seed plus the install's
+// overlay (catalog_overlay).
 
 // ---------------------------------------------------------------------------
 // Horizon 1 core persistence (#245 Slice E1, rev E section 4.2, 2026-08-31)

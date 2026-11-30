@@ -1,9 +1,76 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.35 (2026-11-29)
+**Current:** 1.0.37 (2026-11-30)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.37 — the oldest version to upgrade from, and old upgrade code removed
+
+**Migration 0029** (`npm run db:migrate`). No new libraries. Catalog seed pack `1.0.37-r1`. **Back up first** with `npm run backup`: the migration drops three tables. Upgrade steps are in the Ops Manual, section 5.2.35.
+
+Nothing on the screens changes. This release states which versions can upgrade, and removes the code that kept repairing what very old versions stored.
+
+- **An install on 1.0.17 or newer upgrades to this release in one jump.** An older install upgrades to 1.0.17 first, is started once, and then upgrades to this release.
+  - `npm run db:migrate` checks this before it changes anything. On an older install it stops, says which version the install is on and what to do, and changes nothing.
+  - Records Editor → Retired → Upgrade steps shows the version.
+- **Names from before 1.0.0 are rewritten once, where your install still stores them.** Until now they were translated every time they were read and never written back.
+  - Record types: `environment_stat` is `statistics`, `public_html` is `page`, `communication_report` is `inspection_report`.
+  - Home page rows and their menu links: `metrics` is `statistics`, `support` is `inspections-reports`, `contact` is `contacts`.
+  - Canvas Cells that still name a driver from before Elements (1.0.3), such as `html-block` or `stat-graph`, now name today's driver and the Render output that paints the same.
+  - An install that never held an old name is not changed.
+- **A request must use today's record type names.** `GET /api/records?type=environment_stat` finds nothing, and a record made under `public_html` is refused. Until now the old names were quietly accepted. Use `statistics`, `page` and `inspection_report`.
+- **Layouts you saved before 1.0.23 get the fields added since, once.** Statistics: Scale Name, Period target, Target per step, the Source section, Time zone. Every type with Documents & Photos: a Documents section. Until now they were added each time the layout was read and never saved. A field you already placed, even with Visible off, is left alone.
+- **Three database tables are dropped:** `projects`, `products` and `parties`. Projects and products have been records since 0.7. The migration first copies any row of the two old tables that is not a record yet, with the same id. `parties` was never used.
+- **Work that no longer runs at every start:**
+  - moving Elements and Cells off old driver names, and deleting old driver records;
+  - merging duplicate Elements (a save has refused a duplicate since 1.0.3);
+  - copying the catalog row from before 1.0.0 to the Primary Org's row;
+  - copying the old `projects` and `products` tables into records.
+- **Fixed:**
+  - Two catalog changes saved in quick succession (two layouts, a field and its layout) could reach the database in the wrong order, so the older one was stored last. Catalog writes now go one at a time.
+  - `npm run db:seed` deleted five accounts by email address on every run (accounts that releases before 0.7.145 created). It no longer deletes anything.
+- **Removed from the code:** `name-aliases.ts` and about seventy calls of it, the old driver name table, the Element de-duplication, the five layout additions made on read, the copy from the old tables, and the `contacts-cards` paint kind.
+- **For developers and agents:** `docs/production/state/state_upgradability.md` §11.8. Old stored data is never repaired on read: a release that needs it adds an upgrade step.
+
+## 1.0.36 — retiring and removing: the first clean-up
+
+**Migration 0028** (`npm run db:migrate`). No new libraries. Catalog seed pack `1.0.36-r1`. **Back up first** with `npm run backup`: this release takes stored values out of records. Upgrade steps are in the Ops Manual, section 5.2.34.
+
+Until now a field that was replaced was hidden and stayed for good. From this release, a field is hidden first and removed by a later release, and nothing stays hidden without saying why.
+
+- **Records Editor → Retired** (new tab) lists everything that is hidden and why:
+  - **Retired, waiting to be removed:** what to use now, what in VBA still uses it, and how many records on your install still hold a value.
+  - **Kept off the screens on purpose:** working fields VBA fills in itself.
+  - **Hidden on this install:** fields someone hid here.
+  - **Removed by a release.**
+  - **Upgrade steps**, and whether your install has run each.
+  - The same list over the API: `GET /api/catalog/retired`.
+- **Removed in this release**, because nothing read or wrote them:
+  - **Policies:** Scope, Owner (text), Summary, Line title, Line notes. A policy has **Owner** and, on its lines, **Title** and **Body**.
+  - **Projects:** Milestone title, Milestone date. A project's lines are its tasks.
+  - **Inspections & Reports:** Ticket subject, Ticket status, Ticket notes.
+  - **Rendering Drivers:** seven recipe and input fields.
+  - **The Cycle Strip record type.** It had been retired and held no records. The Cycle Strip on the home page is unchanged (Page Builder → Branding).
+  - **The Page Element record type** ("Elements", the legacy palette) and its two pick lists, Element driver and Element kind. It was an early list of what a canvas Cell could show, from before Elements; nothing filled or read it, and its driver list still named the Cycle Strip. Elements (Page Builder → Canvas → Elements) are unchanged.
+  - **One pick list value:** Homepage slot "Contacts".
+- **What happens to values your records still held.** On the first start they are saved to a file, `.data/removed/removed-1.0.36-<time>.json` (the record's id and name with each value), and then taken out of the records. The start-up log says how many. No file is written when nothing was held. Delete the file once you have checked the upgrade.
+- **A save that sets a removed field is refused**, like any field the record type does not have; the message says it was removed in 1.0.36 and what to use.
+- **A retired field that nothing uses refuses new values**, now on a record's lines too. A shipment line's old free-text **Unit** (`line_unit`, replaced by `line_uom` in 1.0.32) answers `400 RETIRED_FIELD`. A line that already holds one keeps it and still saves. Clone leaves it behind.
+- **Retired but still here**, each with its reason in the list: a Schedule's Integration and Location (removed by the next clean-up), a shipment line's Unit, the five hidden Driver Pairing fields, the old Statistics value fields, a Project's Owner (text), a Page's Homepage slot, a User's Bio and Department, and the Quote pick list value.
+- **Upgrade work runs once.** The repairs earlier releases made at every start are now upgrade steps: each runs once per install and is recorded. One of them scanned every statistic at every start until now.
+- **Four unused database tables are dropped** (`value_set`, `value_set_item`, `field_definition`, `layout_definition`). Nothing read them. `npm run db:seed` no longer fills them.
+- **Canvas drivers, checked one by one.** Every driver was placed on a page with every Render output and every Selection it offers. Eleven drivers can be placed and all eleven paint. What the check found, now fixed:
+  - **Statistics** offered Selection **Filter**, which painted "Statistic unavailable". A Statistics Element shows one statistic, so it now offers **One** only.
+  - **An Element's Filter** let you pick a field only for Pages, Statistics, Inspections, Contacts and Locations. It now lists the fields of the Element's own record type (Projects, Schedules, Integrations, Assets and the rest), and for an Organization board the fields every record has.
+  - **Add element** (Plus on a Cell) and the **Elements** list showed api names and ids (`executive_project`, `rd-project-header`, a record id). They now show the record type's label, the driver's name and the record's name, or "Every record".
+  - **An Organization board Element made over the API** without `target_record_type` was saved and painted nothing. The save now stamps the type, and one already saved that way paints.
+  - **An Element's form** offered every Selection for every driver, and the save changed one the driver cannot paint without saying so. The form now offers only the Selections the driver paints.
+  - **Selection One with no record** was accepted when the record was sent as `*`. It is now refused with "Record is required".
+  - The hint on Canvas → Configuration said Plus picks a Rendering Driver. It lists Elements.
+- **Canvas driver code that could not be reached is removed:** a Cycle Strip driver, a Glossary and Org Board embed driver and two Inspections line drivers. No install could place them (no Rendering Driver record is made for them); two had nothing to paint them. The old "feature cell" kind that named them, an unused bind dialog and the old driver input map controls went with them. A test now fails when the driver list holds a driver that cannot be placed or a Render output nothing paints.
+- **Removed from the code:** 14 source files nothing used, and the routines nothing called. A new check, `node scripts/unused-files.mjs`, lists source files nothing imports.
+- **For developers and agents:** the rule is in `AGENTS.md` and `docs/production/state/state_upgradability.md` §11. A hidden field that ships must say `retired` or `internal`; a test fails otherwise.
 
 ## 1.0.35 — records bridged to each other, and an integration on a Schedule
 

@@ -11,13 +11,12 @@ import type { FieldDefinition, LayoutDefinition, ObjectDefinition, ValueSet, Val
 import type { RecordTypeDefinition } from "@/lib/fixtures/record-types";
 import type { LayoutConfig } from "@/lib/catalog/layout-storage";
 import {
-  LEGACY_CATALOG_OVERLAY_ID,
+  NO_ORG_OVERLAY_ID,
   resolveCatalogOverlayId,
 } from "@/lib/catalog/overlay-scope";
 
-export const CATALOG_OVERLAY_ID = LEGACY_CATALOG_OVERLAY_ID;
 /** D4 v1 — stamp of the product seed pack last merged into this overlay. */
-export const CATALOG_SEED_PACK = "1.0.35-r1";
+export const CATALOG_SEED_PACK = "1.0.37-r1";
 
 export type InstalledAgentPackage = {
   id: string;
@@ -147,14 +146,10 @@ export async function readOverlayPostgres(): Promise<CatalogOverlay | null> {
     const { eq } = await import("drizzle-orm");
     const db = getDb();
     const orgId = await resolveCatalogOverlayId();
+    // No Primary Org yet (the install has not been seeded): nothing is stored for it.
+    if (orgId === NO_ORG_OVERLAY_ID) return null;
     const scoped = await readOverlayRow(db, catalogOverlay, eq, orgId);
-    if (scoped) return { ...scoped, organization_id: orgId };
-    if (orgId === LEGACY_CATALOG_OVERLAY_ID) return null;
-    const legacy = await readOverlayRow(db, catalogOverlay, eq, LEGACY_CATALOG_OVERLAY_ID);
-    if (!legacy) return null;
-    const migrated = { ...legacy, organization_id: orgId };
-    await writeOverlayPostgres(migrated);
-    return migrated;
+    return scoped ? { ...scoped, organization_id: orgId } : null;
   } catch (err) {
     console.error("Catalog overlay postgres read skipped:", err);
     return null;
@@ -167,6 +162,9 @@ export async function writeOverlayPostgres(overlay: CatalogOverlay): Promise<voi
     const { catalogOverlay } = await import("@/lib/db/schema");
     const db = getDb();
     const orgId = overlay.organization_id || (await resolveCatalogOverlayId());
+    // The catalog is stored under the Primary Org. Before there is one (an install started before
+    // it was seeded) nothing can have changed it: the local file holds it until the next start.
+    if (orgId === NO_ORG_OVERLAY_ID) return;
     const next = {
       ...overlay,
       version: 1 as const,

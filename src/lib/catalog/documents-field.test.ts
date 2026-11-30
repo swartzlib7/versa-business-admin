@@ -13,17 +13,3 @@ test("every business type has Documents & Photos (Attachments); system types do 
     assert.equal(listFieldDefinitions(object).some((f) => f.data_type === "attachments"), false, object);
   }
 });
-
-test("a layout saved before 1.0.23 gets a Documents section; a placed field is left alone", async () => {
-  const { applyLayoutOverlay, getLayoutConfig } = await load();
-  applyLayoutOverlay({
-    layoutConfigs: [
-      { objectApiName: "contact", layoutType: "edit", sections: [{ id: "main", label: "Main", columns: 2, fields: [{ api_name: "name", label: "Name", visible: true, span: 1 }] }] },
-      { objectApiName: "event", layoutType: "edit", sections: [{ id: "main", label: "Main", columns: 2, fields: [{ api_name: "documents", label: "Docs", visible: false, span: 1 }] }] },
-      { objectApiName: "page", layoutType: "edit", sections: [{ id: "main", label: "Main", columns: 1, fields: [{ api_name: "name", label: "Name", visible: true, span: 1 }] }] },
-    ],
-  });
-  assert.deepEqual(getLayoutConfig("contact", "edit")?.sections.map((s) => s.id), ["main", "sec-documents"]);
-  assert.deepEqual(getLayoutConfig("event", "edit")?.sections.map((s) => s.id), ["main"]);
-  assert.deepEqual(getLayoutConfig("page", "edit")?.sections.map((s) => s.id), ["main"]);
-});

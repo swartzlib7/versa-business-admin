@@ -2,15 +2,13 @@
  * Start-up step (1.0.21): every statistic gets its own Time zone. One stored before 1.0.21
  * takes the install zone, which the first 1.0.21 start wrote from the host's zone: the
  * zone its graph lines were stamped in, so no graph moves. Its stamps are recalculated
- * anyway, which changes nothing where the zones agree. Runs once per process; a statistic
- * that has a zone is never touched.
+ * anyway, which changes nothing where the zones agree. A statistic that has a zone is never
+ * touched. 1.0.36: an upgrade step (upgrade/steps.ts `statistic-time-zones`), run once per install;
+ * every save has given a statistic its zone since 1.0.21 (records/pipeline.ts).
  */
 import { isPostgresDataSource } from "@/lib/db/data-source";
 
 export async function fillStatisticTimeZones(): Promise<number> {
-  const g = globalThis as Record<string, unknown>;
-  if (g.__vbaStatZonesFilled__) return 0;
-  g.__vbaStatZonesFilled__ = true;
   if (!isPostgresDataSource()) return 0;
   const { adapter } = await import("@/lib/data/adapter");
   if (!adapter.listRecords) return 0;
@@ -26,6 +24,5 @@ export async function fillStatisticTimeZones(): Promise<number> {
     await restampStatLinesForHeader(statistic.id);
     filled += 1;
   }
-  if (filled) console.log(`Statistics: ${filled} without a time zone now use the install zone ${zone}.`);
   return filled;
 }

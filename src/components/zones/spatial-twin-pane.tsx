@@ -332,7 +332,6 @@ function TwinBody({
         <div className="origin-top-left scale-[0.85]" style={{ width: "117%" }}>
           <CanvasSlotDriver
             driver={preview.driver}
-            cycleSteps={preview.cycleSteps ?? []}
             stat={null}
             html={preview.html}
             pageCard={preview.pageCard}

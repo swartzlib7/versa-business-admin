@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { StatGraphLine } from "@/components/statistics/stat-graph";
-import type { CycleStep } from "@/lib/public/site-types";
 import type { PublicContactCard } from "@/lib/public/resolve-contact-card";
 import type { PageRecordCard } from "@/lib/public/page-record-card";
 
@@ -35,7 +34,6 @@ export type TwinPreview =
       note?: string;
       renderOutput?: string;
       onRenderOutput?: (outputId: string) => void;
-      cycleSteps?: CycleStep[];
       html?: string;
       pageCard?: PageRecordCard | null;
       contact?: PublicContactCard;

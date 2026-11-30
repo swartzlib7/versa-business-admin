@@ -256,9 +256,3 @@ export async function composeHomeContent(
   return { demo, sampleInserted: inserted, sections };
 }
 
-export function sectionById(
-  bundle: HomeContentBundle,
-  id: string,
-): HomeSectionContent | undefined {
-  return bundle.sections.find((s) => s.id === id);
-}

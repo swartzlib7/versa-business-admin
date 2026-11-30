@@ -18,7 +18,6 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { listInstances, getInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { isPrimaryAddress } from "@/lib/records/location-primary";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
 import type { WriteLine } from "@/lib/records/pipeline";
@@ -107,7 +106,7 @@ function skuOf(product: RecordInstance | null): string {
 const truthy = (v: unknown) => /^(true|1|yes)$/i.test(text(v));
 const SHIPPED = new Set(["shipped", "delivered"]);
 const isInvoice = (r: RecordInstance) =>
-  foldRecordTypeApiName(r.type_api_name) === "treasury_transaction" && text(r.data?.document_kind) === "invoice";
+  r.type_api_name === "treasury_transaction" && text(r.data?.document_kind) === "invoice";
 
 /**
  * The invoice lines that ship: those with a Product (if none has one, every line), with a
@@ -270,7 +269,7 @@ export async function shipmentNotices(shipment: RecordInstance): Promise<RecordN
 
 /** A shipment not yet shipped takes its lines from its invoice again (what the invoice still owes). */
 export async function retakeLinesFromInvoice(shipment: RecordInstance): Promise<OwedLines> {
-  if (foldRecordTypeApiName(shipment.type_api_name) !== SHIPMENT_TYPE) {
+  if (shipment.type_api_name !== SHIPMENT_TYPE) {
     return { ok: false, status: 400, code: "NOT_A_SHIPMENT", message: "Only a shipment takes lines from an invoice." };
   }
   const invoiceId = text(shipment.data?.source_invoice_id);

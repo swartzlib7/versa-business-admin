@@ -6,7 +6,6 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
 import { isPrimaryAddress } from "@/lib/records/location-primary";
 import type { WriteLine } from "@/lib/records/pipeline";
@@ -61,7 +60,7 @@ type Built =
 
 /** A Draft receipt for a vendor bill's product lines not yet received. */
 export async function buildReceiptFromBill(bill: RecordInstance): Promise<Built> {
-  if (foldRecordTypeApiName(bill.type_api_name) !== "treasury_transaction" || text(bill.data?.document_kind) !== "bill") {
+  if (bill.type_api_name !== "treasury_transaction" || text(bill.data?.document_kind) !== "bill") {
     return { ok: false, status: 400, code: "NOT_A_BILL", message: "Only a vendor bill (a Transaction with Document kind Bill) can be received into stock." };
   }
   const before = await receivedBefore(bill.id);
@@ -110,7 +109,7 @@ export async function buildReceiptFromBill(bill: RecordInstance): Promise<Built>
  * count does not list yet. Counted starts empty for staff to fill in.
  */
 export async function countLinesToAdd(count: RecordInstance): Promise<{ ok: true; lines: WriteLine[] } | { ok: false; status: number; code: string; message: string }> {
-  if (foldRecordTypeApiName(count.type_api_name) !== COUNT_TYPE) {
+  if (count.type_api_name !== COUNT_TYPE) {
     return { ok: false, status: 400, code: "NOT_A_COUNT", message: "Fill with this Location's products works on a Stock Count." };
   }
   const location = text(count.data?.location_id);

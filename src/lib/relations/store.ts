@@ -15,7 +15,6 @@ import {
   recordRelations as relationsTable,
   recordType as recordTypeTable,
 } from "@/lib/db/schema";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import {
   checkBridgeData,
@@ -107,7 +106,7 @@ export async function loadRecordRefs(ids: string[]): Promise<Map<string, RecordR
     const header = (row.header ?? {}) as Record<string, unknown>;
     out.set(row.id, {
       id: row.id,
-      type: foldRecordTypeApiName(row.type),
+      type: row.type,
       name: typeof header.name === "string" && header.name ? header.name : row.id,
       status: typeof header.status === "string" ? header.status : "",
       org_id: row.orgId,
@@ -308,11 +307,10 @@ export async function checkRelationList(sourceType: string, list: RelationListIt
       out.push(item);
       continue;
     }
-    const source = foldRecordTypeApiName(sourceType);
     const targetType = item.organization_id && !item.record_id ? ORGANIZATION_TARGET : refs.get(item.record_id ?? "")?.type;
     if (!targetType) return fail(404, "OTHER_NOT_FOUND", `relations: record '${item.record_id ?? ""}' not found.`);
-    if (kind.source_type !== source || kind.target_type !== targetType) {
-      return fail(400, "WRONG_TYPES", `relations: ${kind.api_name} starts at one of ${typeLabel(kind.source_type)} and ends at one of ${typeLabel(kind.target_type)}. Here it starts at one of ${typeLabel(source)} and ends at one of ${typeLabel(targetType)}. From the other end, add it with POST /api/records/<id>/relations.`);
+    if (kind.source_type !== sourceType || kind.target_type !== targetType) {
+      return fail(400, "WRONG_TYPES", `relations: ${kind.api_name} starts at one of ${typeLabel(kind.source_type)} and ends at one of ${typeLabel(kind.target_type)}. Here it starts at one of ${typeLabel(sourceType)} and ends at one of ${typeLabel(targetType)}. From the other end, add it with POST /api/records/<id>/relations.`);
     }
     if (item.data === undefined) {
       out.push(item);

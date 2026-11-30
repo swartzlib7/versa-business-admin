@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { dependsOnLabel, lookupFilterWant, lookupRowMatches, type LookupFilter } from "@/lib/catalog/lookup-filter";
 import { cn } from "@/lib/utils";
 import { TYPE_LEVEL_TARGET_ID } from "@/lib/public/driver-pairings";
-import { elementTypeById } from "@/lib/public/element-types";
 
 type RecordRow = { id: string; name?: string; status?: string; data?: Record<string, unknown> };
 
@@ -43,8 +42,7 @@ export function RecordInstanceLookupField({
     if (filter?.from_field && lastWant.current !== null && lastWant.current !== want && value) onChange?.("");
     lastWant.current = want;
   }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
-  const spec = elementTypeById(recordType);
-  const typeLevel = allowTypeLevel || spec?.allowsTypeLevel || value === TYPE_LEVEL_TARGET_ID;
+  const typeLevel = allowTypeLevel || value === TYPE_LEVEL_TARGET_ID;
   const base =
     "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 
@@ -54,10 +52,7 @@ export function RecordInstanceLookupField({
       return;
     }
     const controller = new AbortController();
-    const parent = spec
-      ? `&parent_kind=${encodeURIComponent(spec.parentKind)}&parent=${encodeURIComponent(spec.parentApiName)}`
-      : "";
-    void fetch(`/api/records?type=${encodeURIComponent(recordType)}${parent}`, {
+    void fetch(`/api/records?type=${encodeURIComponent(recordType)}`, {
       credentials: "include",
       signal: controller.signal,
     })
@@ -67,7 +62,7 @@ export function RecordInstanceLookupField({
       )
       .catch(() => setRows([]));
     return () => controller.abort();
-  }, [recordType, spec]);
+  }, [recordType]);
 
   const selected = rows.find((row) => row.id === value);
   const display =

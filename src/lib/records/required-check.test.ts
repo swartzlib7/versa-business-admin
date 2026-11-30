@@ -21,6 +21,6 @@ test("Required fields: new records fill them, existing records may not empty the
   assert.equal(/\\bRecord\\b/.test(requiredProblem({ object: "driver_pairing", data: { driver_id: "d", selection_mode: "all" } }) ?? ""), false);
   // Defaults fill Required fields on a new record.
   const el: Record<string, string> = {};
-  fillRequiredDefaults("page_element", el, "header");
-  assert.equal(el.driver, "html-block");
+  fillRequiredDefaults("render_driver", el, "header");
+  assert.equal(el.bind_shape, "header");
 });

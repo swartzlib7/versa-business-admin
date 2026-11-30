@@ -3,7 +3,6 @@
 import {
   defaultOutputId,
   driverEntry,
-  foldLegacyDriver,
   outputsForDriver,
   type ElementSelectionMode,
 } from "@/lib/public/render-drivers";
@@ -38,19 +37,13 @@ export type ListedRecord = {
   data?: Record<string, unknown>;
 };
 
-export function pairingKey(
-  targetType: string,
-  targetId: string,
-  driverId: string,
-): string {
-  return `${targetType}\0${targetId}\0${driverId}`;
-}
-
 export function pairingFromRecord(row: ListedRecord): DriverPairingFields | null {
   const data = row.data ?? {};
   const driver_id = String(data.driver_id ?? "").trim();
-  const target_record_type = String(data.target_record_type ?? "").trim();
   const target_record_id = String(data.target_record_id ?? "").trim();
+  // An Element for every record of every type, saved before 1.0.36 without its type: the type is "*".
+  const target_record_type =
+    String(data.target_record_type ?? "").trim() || (target_record_id === TYPE_LEVEL_TARGET_ID ? "*" : "");
   if (!driver_id || !target_record_type || !target_record_id) return null;
   const kind = data.target_kind === "lines" ? "lines" : "header";
   const mode =
@@ -106,22 +99,6 @@ export function pairingSelectionKey(
   return `${driverId}\0one\0${targetId}`;
 }
 
-export function usedDriverIdsForTarget(
-  pairings: ListedRecord[],
-  targetType: string,
-  targetId: string,
-): Set<string> {
-  const used = new Set<string>();
-  for (const row of pairings) {
-    const fields = pairingFromRecord(row);
-    if (!fields) continue;
-    if (fields.target_record_type === targetType && fields.target_record_id === targetId) {
-      used.add(fields.driver_id);
-    }
-  }
-  return used;
-}
-
 export function findExistingPairing(
   pairings: ListedRecord[],
   targetType: string,
@@ -143,10 +120,6 @@ export function findExistingPairing(
   });
 }
 
-export function pairingDisplayName(driverLabel: string, recordName: string): string {
-  return `${driverLabel} × ${recordName}`.slice(0, 120);
-}
-
 export function codeKeyFromDriverRecord(
   row: { data?: Record<string, unknown> } | null | undefined,
 ): string {
@@ -165,9 +138,6 @@ export function derivePairingStamps(codeKey: string): {
 } {
   const entry = driverEntry(codeKey);
   const shape = entry?.bindShape ?? "header";
-  if (codeKey === "header-line-stats" || foldLegacyDriver(codeKey).output === "header-line-stats") {
-    return { target_kind: "header", record_mode: "rollup" };
-  }
   if (shape === "lines_list") return { target_kind: "lines", record_mode: "list" };
   if (shape === "line_single") return { target_kind: "lines", record_mode: "single" };
   if (shape === "lines_only") return { target_kind: "lines", record_mode: "list" };
@@ -186,15 +156,6 @@ export function pairingAllowsTypeLevel(codeKey: string): boolean {
   return Boolean(entry?.elementModes.includes("all") || entry?.compatibleTypes.includes("*"));
 }
 
-export function pairingAllowsFilter(codeKey: string): boolean {
-  return Boolean(driverEntry(codeKey)?.elementModes.includes("filter"));
-}
-
-export function pairingAllowsOne(codeKey: string): boolean {
-  const modes = driverEntry(codeKey)?.elementModes;
-  return Boolean(!modes?.length || modes.includes("one"));
-}
-
 export function stampPairingData(
   incoming: Record<string, string>,
   codeKey: string,
@@ -204,9 +165,9 @@ export function stampPairingData(
   const next = { ...incoming };
   next.target_kind = stamps.target_kind;
   next.record_mode = stamps.record_mode;
-  if (entry?.recordType && entry.recordType !== "*") {
-    next.target_record_type = entry.recordType;
-  }
+  // The driver owns the record type. A driver for every type ("*") stamps that too: an Element
+  // saved without it has no type and paints nothing.
+  if (entry?.recordType) next.target_record_type = entry.recordType;
   const modes = entry?.elementModes ?? ["one"];
   let mode = inferSelectionMode(String(next.selection_mode ?? ""), String(next.target_record_id ?? ""), next.filter_json);
   if (!modes.includes(mode)) {
@@ -220,6 +181,9 @@ export function stampPairingData(
   }
   if (mode === "all" || mode === "filter") {
     next.target_record_id = TYPE_LEVEL_TARGET_ID;
+  } else if (String(next.target_record_id ?? "") === TYPE_LEVEL_TARGET_ID) {
+    // Selection One needs its record: "every record" is not one. The Required check then asks for it.
+    next.target_record_id = "";
   }
   if (mode !== "filter") next.filter_json = "[]";
   if (!entry?.supportsFilter && mode !== "filter") next.filter_json = "[]";

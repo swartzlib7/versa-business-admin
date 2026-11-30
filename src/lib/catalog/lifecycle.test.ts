@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+(globalThis as Record<string, unknown>).__versaSampleDataHydrated__ = true;
+
+const catalog = () => import("@/lib/fixtures/catalog");
+
+test("every hidden field and picklist value that ships says why: retired or internal", async () => {
+  const { unmarkedHidden } = await import("./lifecycle");
+  assert.deepEqual(unmarkedHidden(), [], "a hidden shipped definition needs `retired: { in, use }` or `internal: \"why\"` (state_upgradability.md §11)");
+});
+
+test("nothing a release removed is shipped again under the same name", async () => {
+  const { listSeedFieldDefinitions, listSeedValueSetItems, listAllValueSets } = await catalog();
+  const { listRecordTypes } = await import("@/lib/fixtures/record-types");
+  const { REMOVED_FIELDS, REMOVED_RECORD_TYPES, REMOVED_VALUES, REMOVED_VALUE_SETS, isRemovedField } = await import("./removed");
+  const seed = new Set(listSeedFieldDefinitions().map((f) => `${f.object_api_name}.${f.api_name}`));
+  assert.deepEqual(REMOVED_FIELDS.filter((f) => seed.has(`${f.object}.${f.api_name}`)), []);
+  const types = new Set(listRecordTypes().map((t) => t.api_name));
+  assert.deepEqual(REMOVED_RECORD_TYPES.filter((t) => types.has(t.api_name)), []);
+  const sets = new Map(listAllValueSets().map((v) => [v.id, v.api_name]));
+  const values = new Set(listSeedValueSetItems().map((i) => `${sets.get(i.value_set_id)}=${i.api_value}`));
+  assert.deepEqual(REMOVED_VALUES.filter((v) => values.has(`${v.value_set}=${v.api_value}`)), []);
+  const setNames = new Set(listAllValueSets().map((v) => v.api_name));
+  assert.deepEqual(REMOVED_VALUE_SETS.filter((v) => setNames.has(v.api_name)), []);
+  assert.equal(isRemovedField("cycle_strip", "created_at"), true, "a removed record type takes every field with it");
+  assert.equal(isRemovedField("page_element", "driver"), true);
+  assert.equal(isRemovedField("executive_policy", "owner_id"), false);
+});
+
+test("a removed definition does not come back out of the install's stored catalog", async () => {
+  const { applyCatalogOverlay, resetCatalog, listAllFieldDefinitionsEverywhere, listSeedFieldDefinitions, listValueSetItemsAll } = await catalog();
+  const template = listSeedFieldDefinitions().find((f) => f.object_api_name === "executive_policy" && f.api_name === "name")!;
+  const stored = (object: string, api_name: string, extra: Record<string, unknown> = {}) => ({ ...template, id: `x-${object}-${api_name}`, object_api_name: object, api_name, label: api_name, active: false, ...extra });
+  resetCatalog();
+  applyCatalogOverlay({
+    fields: [
+      stored("executive_policy", "summary"),
+      stored("cycle_strip", "created_at"),
+      stored("communication_report", "ticket_subject"), // the type's old name is folded first
+      stored("executive_policy", "c_reviewed_by", { is_system: false, active: true }),
+      // A copy stored by an earlier release has no marks: the release's marks stand.
+      stored("schedule", "integration_id", { active: false }),
+    ],
+    valueSets: [
+      { id: "vs-page-element-driver", api_name: "page_element_driver", label: "Element driver", description: "" },
+      { id: "vs-page-element-kind", api_name: "page_element_kind", label: "Element kind", description: "" },
+    ],
+    valueSetItems: [
+      { id: "vsi-phs-contact", value_set_id: "vs-public-html-slot", api_value: "contacts", label: "Contacts", sort_order: 30, active: false },
+      { id: "vsi-ped-cycle", value_set_id: "vs-page-element-driver", api_value: "cycle-strip", label: "Cycle Strip", sort_order: 10, active: true },
+      { id: "vsi-pek-feature", value_set_id: "vs-page-element-kind", api_value: "feature", label: "Feature", sort_order: 10, active: true },
+    ],
+  });
+  const keys = new Set(listAllFieldDefinitionsEverywhere().map((f) => `${f.object_api_name}.${f.api_name}`));
+  assert.equal(keys.has("executive_policy.summary"), false);
+  assert.equal(keys.has("cycle_strip.created_at"), false);
+  assert.equal(keys.has("inspection_report.ticket_subject"), false);
+  assert.equal(keys.has("executive_policy.c_reviewed_by"), true, "a field made on the install stays");
+  const schedule = listAllFieldDefinitionsEverywhere().find((f) => f.object_api_name === "schedule" && f.api_name === "integration_id");
+  assert.equal(schedule?.retired?.in, "1.0.35");
+  assert.equal(listValueSetItemsAll("vs-public-html-slot").some((i) => i.api_value === "contacts"), false);
+  // A removed picklist goes with its values.
+  const { listAllValueSets } = await catalog();
+  assert.equal(listAllValueSets().some((v) => v.api_name === "page_element_driver" || v.api_name === "page_element_kind"), false);
+  assert.equal(listValueSetItemsAll("vs-page-element-driver").length, 0);
+  // Unless a field made on this install still uses it: then the install's copy stays.
+  resetCatalog();
+  applyCatalogOverlay({
+    fields: [stored("executive_policy", "c_shown_as", { is_system: false, active: true, data_type: "picklist", value_set_api_name: "page_element_kind" })],
+    valueSets: [{ id: "vs-page-element-kind", api_name: "page_element_kind", label: "Element kind", description: "" }],
+    valueSetItems: [{ id: "vsi-pek-feature", value_set_id: "vs-page-element-kind", api_value: "feature", label: "Feature", sort_order: 10, active: true }],
+  });
+  assert.equal(listAllValueSets().some((v) => v.api_name === "page_element_kind"), true);
+  assert.equal(listValueSetItemsAll("vs-page-element-kind").length, 1);
+  resetCatalog();
+});
+
+test("the report sorts what is hidden into retired, internal and hidden on this install", async () => {
+  const { resetCatalog, retireFieldDefinition } = await catalog();
+  const { lifecycleReport } = await import("./lifecycle");
+  resetCatalog();
+  let report = lifecycleReport(["schedule-fields-to-bridges"]);
+  const retired = (object: string, api: string) => report.retired.find((r) => r.object === object && r.api_name === api);
+  assert.equal(retired("schedule", "integration_id")?.unused, true, "nothing uses it: ready to remove");
+  assert.equal(retired("driver_pairing", "record_mode")?.unused, false);
+  assert.match(retired("driver_pairing", "record_mode")?.written_by ?? "", /every Driver Pairing save/);
+  assert.match(retired("statistics", "unit")?.read_by ?? "", /home-content/);
+  assert.equal(retired("document_kind", "quote")?.kind, "value");
+  assert.deepEqual(report.internal.map((r) => `${r.object}.${r.api_name}`).sort(), ["print_template.shipped_hash", "statistics.status"]);
+  assert.deepEqual(report.hidden_here, []);
+  assert.ok(report.removed.some((r) => r.kind === "record_type" && r.api_name === "cycle_strip"));
+  assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "render_driver" && r.api_name === "recipe_key"));
+  assert.equal(report.steps.find((s) => s.key === "schedule-fields-to-bridges")?.done, true);
+  assert.equal(report.steps.find((s) => s.key === "remove-retired-1.0.36")?.done, false);
+  // A shipped field an admin hides in Records Editor is the install's choice, not a leftover.
+  assert.equal(retireFieldDefinition("location", "notes").ok, true);
+  report = lifecycleReport();
+  assert.deepEqual(report.hidden_here.map((r) => `${r.object}.${r.api_name}:${r.shipped}`), ["location.notes:true"]);
+  resetCatalog();
+});
+
+test("upgrade steps: unique keys, in release order, and none older than the stated oldest version", async () => {
+  const { UPGRADE_STEPS, OLDEST_UPGRADE_FROM, stepsPastTheFloor } = await import("@/lib/upgrade/steps");
+  const { compareVersions } = await import("@/lib/upgrade/versions");
+  assert.equal(new Set(UPGRADE_STEPS.map((s) => s.key)).size, UPGRADE_STEPS.length);
+  for (let i = 1; i < UPGRADE_STEPS.length; i++) assert.ok(compareVersions(UPGRADE_STEPS[i - 1].since, UPGRADE_STEPS[i].since) <= 0, `${UPGRADE_STEPS[i].key} is out of order`);
+  assert.deepEqual(stepsPastTheFloor("1.0.30").map((s) => s.key), ["statistic-time-zones", "shipments-before-stock"]);
+  assert.deepEqual(stepsPastTheFloor(null), []);
+  // Once the oldest version is stated, a step no install can still need is deleted, with its code.
+  assert.deepEqual(stepsPastTheFloor(OLDEST_UPGRADE_FROM).map((s) => s.key), [], "delete these steps and the code only they call");
+  assert.ok(compareVersions("1.0.9", "1.0.36") < 0 && compareVersions("1.0.36", "1.0.36") === 0 && compareVersions("0.7", "1.0.0") < 0);
+});

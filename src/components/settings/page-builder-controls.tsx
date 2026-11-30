@@ -5,26 +5,21 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { BooleanSwitch } from "@/components/ui/boolean-switch";
 import {
-  BarChart3,
-  BookOpen,
   Boxes,
   ChevronDown,
   ClipboardCheck,
   Columns2,
   FileText,
   GripVertical,
-  Layers,
   LayoutGrid,
-  Library,
   Mail,
-  Orbit,
   Plug,
   Plus,
   Rows3,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { recordTypeLabel } from "@/lib/public/element-types";
+import { useRecordTypeLabels } from "@/components/catalog/use-record-type-labels";
 import {
   defaultOutputId,
   isKnownOutput,
@@ -66,39 +61,18 @@ import {
 } from "@/lib/public/page-builder";
 import { cn } from "@/lib/utils";
 
-export const ELEMENT_ICONS: Record<string, LucideIcon> = {
-  "cycle-strip": Orbit,
-  glossary: BookOpen,
-  "glossary-book": BookOpen,
-  "org-board": LayoutGrid,
-  "org_board": LayoutGrid,
-  statistics: Boxes,
-  "stat-graph": BarChart3,
+/** An Element's icon, by the record type it shows. */
+const ELEMENT_ICONS: Record<string, LucideIcon> = {
+  "*": LayoutGrid,
+  vendor_integration: Plug,
   page: FileText,
-  "html-block": FileText,
   inspection_report: ClipboardCheck,
-  "header-card": ClipboardCheck,
   contact: Mail,
   location: Mail,
-  "contacts-cards": Mail,
-  facets: Layers,
-  integrations: Plug,
-  knowledge: Library,
 };
 
-export function iconForBinding(cell: {
-  featureId?: string;
-  recordType?: string;
-  driver?: string;
-  id?: string;
-}): LucideIcon {
-  return (
-    ELEMENT_ICONS[cell.featureId || ""] ||
-    ELEMENT_ICONS[cell.recordType || ""] ||
-    ELEMENT_ICONS[cell.driver || ""] ||
-    ELEMENT_ICONS[cell.id || ""] ||
-    Boxes
-  );
+export function iconForBinding(cell: { recordType?: string }): LucideIcon {
+  return ELEMENT_ICONS[cell.recordType || ""] || Boxes;
 }
 
 export type PickedElement = {
@@ -119,6 +93,7 @@ export function ElementPickModal({
 }) {
   const [items, setItems] = useState<PickedElement[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const recordTypeLabel = useRecordTypeLabels();
   useEffect(() => {
     const controller = new AbortController();
     const list = (type: string) =>
@@ -169,7 +144,7 @@ export function ElementPickModal({
         ) : (
           <div className="mt-4 grid max-h-[28rem] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-6">
             {items.map((item) => {
-              const Icon = iconForBinding({ driver: item.codeKey, recordType: item.recordType });
+              const Icon = iconForBinding({ recordType: item.recordType });
               return (
                 <button
                   key={item.id}
@@ -446,11 +421,6 @@ export function RowCellStrip({
       })}
     </div>
   );
-}
-
-export function selectedCell(row: PageBuilderSection, index: number): PageBuilderCell {
-  const cells = visibleCells(ensureRowCells(row));
-  return cells[index] ?? cells[0] ?? { id: `${row.id}-c1`, kind: "empty", enabled: true };
 }
 
 export function ColumnCycleToggle({
@@ -929,7 +899,6 @@ const configFieldClass =
 
 export function RowCellConfigGrid({
   row,
-  usedFeatures,
   browserKey,
   browserRows,
   browserSearch,
@@ -942,7 +911,6 @@ export function RowCellConfigGrid({
   onConfigure,
 }: {
   row: PageBuilderSection;
-  usedFeatures: (cellId: string) => Set<string>;
   browserKey: string | null;
   browserRows: { id: string; name: string }[];
   browserSearch: string;
@@ -966,7 +934,6 @@ export function RowCellConfigGrid({
         <CellConfigColumn
           key={cell.id}
           cell={cell}
-          used={usedFeatures(cell.id)}
           browserOpen={browserKey === `${row.id}:${index}`}
           browserRows={browserRows}
           browserSearch={browserSearch}
@@ -985,7 +952,6 @@ export function RowCellConfigGrid({
 
 function CellConfigColumn({
   cell,
-  used,
   browserOpen,
   browserRows,
   browserSearch,
@@ -998,7 +964,6 @@ function CellConfigColumn({
   onConfigure,
 }: {
   cell: PageBuilderCell;
-  used: Set<string>;
   browserOpen: boolean;
   browserRows: { id: string; name: string }[];
   browserSearch: string;
@@ -1010,7 +975,6 @@ function CellConfigColumn({
   onToggleRecord: (recordId: string) => void;
   onConfigure?: () => void;
 }) {
-  void used;
   void browserOpen;
   void browserRows;
   void browserSearch;
@@ -1038,7 +1002,6 @@ function CellConfigColumn({
           id: cell.id,
           label: cell.id,
           kind: cell.kind,
-          featureId: cell.featureId,
           recordType: cell.recordType,
           recordId: cell.recordId,
           driver: cell.driver,

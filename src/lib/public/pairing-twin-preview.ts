@@ -97,7 +97,7 @@ export async function loadPairingTwinPreview(args: {
       pageCard: kind === "record-card" ? pageRecordCardFrom(page) : undefined,
     };
   }
-  if ((kind === "location-card" || kind === "contacts-cards") && targetId && targetId !== "*") {
+  if (kind === "location-card" && targetId && targetId !== "*") {
     const recRes = await fetch(`/api/records/${encodeURIComponent(targetId)}`, {
       credentials: "include",
       signal: args.signal,

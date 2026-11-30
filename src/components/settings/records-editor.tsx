@@ -4,6 +4,7 @@ import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import type { AutoNumber } from "@/lib/records/auto-number";
 import { LayoutEditorWrapper } from "@/components/settings/layout-editor-wrapper";
 import { PrintTemplatesEditor } from "@/components/print/template-maker";
+import { RetiredPanel } from "@/components/settings/retired-panel";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -325,7 +326,7 @@ const TYPE_COLS_KEY = "mc.records-editor.type-columns";
 const FIELD_COLS_KEY = "mc.records-editor.field-columns";
 const PICKLIST_COLS_KEY = "mc.records-editor.picklist-columns";
 
-const EDITOR_TABS = ["types", "fields", "picklists", "layouts", "print"] as const;
+const EDITOR_TABS = ["types", "fields", "picklists", "layouts", "print", "retired"] as const;
 type EditorTab = (typeof EDITOR_TABS)[number];
 
 function isEditorTab(value: string | null): value is EditorTab {
@@ -969,7 +970,7 @@ export function RecordsEditor() {
     <div className="space-y-3">
       <PageHeader
         title="Records Editor"
-        subtitle="Manage record types, fields, picklists, layouts and print templates."
+        subtitle="Manage record types, fields, picklists, layouts and print templates. Retired lists what is hidden and why."
         accent={theme.colors.brand}
         tabs={[
           { id: "types", label: "Type" },
@@ -977,6 +978,7 @@ export function RecordsEditor() {
           { id: "picklists", label: "Picklist" },
           { id: "layouts", label: "Layout" },
           { id: "print", label: "Print Templates" },
+          { id: "retired", label: "Retired" },
         ]}
         tabsValue={section}
         onTabChange={(id) => {
@@ -2119,6 +2121,9 @@ export function RecordsEditor() {
 
       {/* ── PRINT TEMPLATES (1.0.28) ── */}
       {section === "print" && <PrintTemplatesEditor types={types} initialType={layoutFocusType || undefined} />}
+
+      {/* ── RETIRED (1.0.36) ── */}
+      {section === "retired" && <RetiredPanel />}
     </div>
   );
 }

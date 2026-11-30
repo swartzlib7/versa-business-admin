@@ -5,7 +5,6 @@
  * Postgres; in fixture mode this is a no-op.
  */
 import { adapter } from "@/lib/data/adapter";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { parseStatHeaderConfig } from "@/lib/statistics/model";
 import { computeSourceSteps, statSourceFromData, withRecordFields } from "@/lib/statistics/source-values";
 import { writeComputedStatLines } from "@/lib/db/stat-lines-store";
@@ -24,7 +23,7 @@ async function sourceLines(
   }
   if (recordId) {
     const one = adapter.getRecord ? await adapter.getRecord(recordId) : null;
-    if (!one || foldRecordTypeApiName(one.type_api_name) !== foldRecordTypeApiName(recordType)) return [];
+    if (!one || one.type_api_name !== recordType) return [];
     return withRecordFields([one]);
   }
   const all = adapter.listRecords ? await adapter.listRecords({ type_api_name: recordType }) : [];
@@ -61,7 +60,7 @@ export async function refreshStatisticFromSource(headerId: string): Promise<{ wr
   if (!adapter.getRecord) return null;
   try {
     const header = await adapter.getRecord(headerId);
-    if (!header || foldRecordTypeApiName(header.type_api_name) !== "statistics") return null;
+    if (!header || header.type_api_name !== "statistics") return null;
     return await refreshHeader(header);
   } catch (err) {
     console.warn("Statistic source refresh failed", headerId, err);
@@ -72,23 +71,22 @@ export async function refreshStatisticFromSource(headerId: string): Promise<{ wr
 /** Recompute every statistic fed by this record type. Errors are logged, never thrown. */
 export async function refreshStatisticsFedBy(typeApiName: string): Promise<void> {
   if (!adapter.listRecords) return;
-  const type = foldRecordTypeApiName(typeApiName);
-  if (type === "statistics") return;
+  if (typeApiName === "statistics") return;
   try {
     const headers = await adapter.listRecords({ type_api_name: "statistics" });
     for (const header of headers) {
       const source = statSourceFromData(header.data ?? {});
-      if (!source || foldRecordTypeApiName(source.recordType) !== type) continue;
+      if (!source || source.recordType !== typeApiName) continue;
       await refreshHeader(header);
     }
   } catch (err) {
-    console.warn("Statistics source refresh failed for", type, err);
+    console.warn("Statistics source refresh failed for", typeApiName, err);
   }
 }
 
 /** After a records API write: a statistic recomputes itself; any other type feeds its statistics. */
 export async function refreshAfterRecordWrite(typeApiName: string, recordId: string): Promise<void> {
-  if (foldRecordTypeApiName(typeApiName) === "statistics") {
+  if (typeApiName === "statistics") {
     await refreshStatisticFromSource(recordId);
     return;
   }

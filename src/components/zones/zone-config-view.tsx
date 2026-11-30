@@ -86,7 +86,7 @@ import {
   type StatValueLine,
   type StatValueSave,
 } from "@/components/statistics/stat-values-grid";
-import { recordTypeLabel } from "@/lib/public/element-types";
+import { useRecordTypeLabels } from "@/components/catalog/use-record-type-labels";
 import { loadPairingTwinPreview } from "@/lib/public/pairing-twin-preview";
 import { pairingFieldRequired } from "@/components/catalog/pairing-fields";
 
@@ -889,6 +889,7 @@ function ListingPanel({
       .catch(() => undefined);
     return () => controller.abort();
   }, [statSourceType]);
+  const recordTypeLabel = useRecordTypeLabels();
   const statFedFrom = statSourceType
     ? statSourceLabel?.type === statSourceType
       ? statSourceLabel.label
@@ -1076,34 +1077,6 @@ function ListingPanel({
     },
     [catalogFields],
   );
-
-  useEffect(() => {
-    if (viewMode !== "instances" || panel.recordTypeApiName !== "page_element" || !selectedRowId) {
-      return;
-    }
-    const controller = new AbortController();
-    void fetch("/api/records/" + selectedRowId, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : { data: null }))
-      .then((json) => {
-        const inst = json.data as
-          | { name?: string; data?: Record<string, string> }
-          | null;
-        if (!inst) return;
-        const driver = (inst.data?.driver || "").trim();
-        if (!driver) return;
-        setPreview({
-          kind: "canvas-driver",
-          driver,
-          label: inst.name || driver,
-          note: inst.data?.preview || inst.data?.description,
-        });
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [viewMode, panel.recordTypeApiName, selectedRowId, setPreview]);
 
   useEffect(() => {
     if (
@@ -1804,9 +1777,7 @@ function ListingPanel({
           getRowId={(r) => r.id}
           getCell={(r, k) => r.cells[k] ?? ""}
           formatCell={
-            panel.recordTypeApiName === "driver_pairing"
-              ? (_row, key, raw) => (key === "target_record_type" ? recordTypeLabel(raw) : raw)
-              : panel.recordTypeApiName === "statistics" &&
+            panel.recordTypeApiName === "statistics" &&
             viewMode !== "instances" &&
             statHeader
               ? (_row, key, raw) => {

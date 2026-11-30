@@ -236,7 +236,6 @@ export default async function HomePage() {
                         >
                           <CanvasSlotDriver
                             driver={paint.driver}
-                            cycleSteps={cycle}
                             stat={paint.stat ?? null}
                             html={paint.html}
                             htmlFormat={paint.htmlFormat}

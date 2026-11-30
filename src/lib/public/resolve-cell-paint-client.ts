@@ -1,7 +1,7 @@
 "use client";
 
 import { pairingFromRecord } from "@/lib/public/driver-pairings";
-import { foldLegacyDriver, paintKind } from "@/lib/public/render-drivers";
+import { paintKind } from "@/lib/public/render-drivers";
 import { selectPairedRecords } from "@/lib/public/pairing-filter";
 import { BOARD_PAINT_KINDS, browserBoardFetchers, resolveBoardPaint } from "@/lib/public/board-resolve";
 import type { PageBuilderCell } from "@/lib/public/page-builder";
@@ -53,11 +53,9 @@ export async function fetchCellPaint(cell: PageBuilderCell): Promise<ResolvedCel
   } else {
     codeKey = codeKeyFromDriverId(fields.driver_id);
   }
-  if (codeKey.startsWith("home:")) return {};
 
   const targetId = fields.target_record_id === "*" ? undefined : fields.target_record_id;
-  const folded = foldLegacyDriver(codeKey, fields.target_record_type);
-  const renderOutput = cell.renderOutput || folded.output;
+  const renderOutput = cell.renderOutput;
   const kind = paintKind(codeKey, renderOutput);
   const out: ResolvedCellPaint = {
     driver: kind,
@@ -146,7 +144,7 @@ export async function fetchCellPaint(cell: PageBuilderCell): Promise<ResolvedCel
   const boards = fetchers ? await resolveBoardPaint(kind, fields, fetchers) : undefined;
   if (boards) out.boards = boards;
 
-  if ((kind === "location-card" || kind === "contacts-cards") && targetId) {
+  if (kind === "location-card" && targetId) {
     const recJson = await fetchJson<{ data?: RecordInstance }>(
       `/api/records/${encodeURIComponent(targetId)}`,
     );

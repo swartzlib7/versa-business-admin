@@ -16,7 +16,7 @@ VBA's design documents ship in this repo, so they are on disk next to the code. 
 | `docs/production/state/docs_manifest.md` | The list of design ("state") documents. Open the one for your area, and any it links to |
 | `docs/specs/PRODUCT_SPECIFICATION.md` | Zones, record homes, product rules |
 | `docs/production/Code and Design Patterns.md` | How things are built here |
-| `docs/production/state/state_upgradability.md` | Upgrade rules D1–D6: seed-only upgrades, hide-not-delete, `c_` tenant fields |
+| `docs/production/state/state_upgradability.md` | Upgrade rules D1–D6: seed-only upgrades, `c_` tenant fields; §11: hide first, remove by the clean-up step (1.0.36) |
 | `docs/ops/RELEASE_NOTES.md` | What is live, version by version |
 | `GET /api` | The routes this version has |
 
@@ -43,6 +43,9 @@ VBA's design documents ship in this repo, so they are on disk next to the code. 
 | Records from another system | The `external_id` field | A record with one is integrated: VBA does not recalculate or convert it |
 | Records VBA installs | `ba_sample:` (demo) and `ba_site:` (site pack) ids | Leave them out of anything that copies or sends records |
 | The API list | `src/lib/api/inventory.ts` (served at `GET /api`) | A new route is added here too |
+| Replacing a field, a record type or a pick list value | Mark the old one `retired` in `src/lib/fixtures/catalog.ts` (since when, what to use, what still reads or writes it); carry values over in an upgrade step, `src/lib/upgrade/steps.ts`; remove it in a later release through `src/lib/catalog/removed.ts` | Never just hide it (`active: false` alone fails a test), and never delete a definition without the register: the install's stored catalog would bring it back. [state_upgradability.md](../production/state/state_upgradability.md) §11 |
+| Repairing what an older version stored | An upgrade step in `src/lib/upgrade/steps.ts`: runs once per install and is recorded | Not a routine called at every start, and not a check on every read |
+| Code you replaced | Delete it in the same change; `node scripts/unused-files.mjs` lists source files nothing imports | Do not leave the old routine beside the new one |
 
 ## 4. Check facts before you write them
 

@@ -1,6 +1,6 @@
 # What Versa - Business Admin can do
 
-This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.35.** It is updated with every release.
+This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.36.** It is updated with every release.
 
 **Rule:** before you build, propose or script anything new, search this page, then `GET /api/catalog/record-types`, then the state document for the area. Most things a business needs already exist as a record type, a field behaviour or a record action.
 
@@ -38,7 +38,7 @@ Sidebar: Dashboard, Organization, Collaboration, Environment, Custom Records, Re
 
 **Records Editor**: tabs Type, Field, Picklist, Layout. Where record types, fields, value sets and form layouts are made and changed ([state_records_editor_ux.md](../production/state/state_records_editor_ux.md)).
 
-**Page Builder**: tabs Branding, Canvas (Configuration, Elements `driver_pairing`, Rendering Drivers `render_driver`), Menu, Sky Animation. Builds the public site ([state_page_builder.md](../production/state/state_page_builder.md)).
+**Page Builder**: tabs Branding, Canvas (Configuration, Elements `driver_pairing`, Rendering Drivers `render_driver`), Menu, Sky Animation. Builds the public site ([state_page_builder.md](../production/state/state_page_builder.md)). Eleven drivers can be placed; what each one selects (One, Filter, All) and paints is in that file under "Drivers that can be placed" (checked on a page in 1.0.36). An Element made over the API needs `driver_id`, `selection_mode` and, for One, `target_record_id`; the driver sets the record type.
 
 **Glossary**: sections and entries, the Org Board (divisions, hats and holders), and the UI component gallery.
 
@@ -86,7 +86,6 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Print Templates | `print_template` | Custom Records (no tab since 1.0.34; Records Editor → Print Templates) | list | 1.0.27. How a record type prints: Prints, Use when, paper, layout (JSON). Invoice, Estimate, Packing Slip, Production Run and Stock Receipt ship ready. [printing.md](printing.md) |
 | Configuration (Elements) | `driver_pairing` | Page Builder → Canvas → Elements | list | One record × one driver, placed on a Cell |
 | Rendering Drivers | `render_driver` | Page Builder → Canvas | list | Catalog of the code renderers |
-| Elements (legacy) | `page_element` | — | list | Legacy palette; not a staff tab |
 | Custom | `custom` | Environment | list | Parent for the Custom listings |
 | Organization | `organization` | Collaboration tabs, Primary Org | list | A typed table, not a `record` row. `GET /api/organizations` |
 | Zone types | `executive`, `public`, `communications`, `dissemination`, `treasury`, `production`, `qualification`, `vendor`, `customer`, `partner`, `branch` | — | list | Parents that lookups and fields can address; no tab of their own |
@@ -152,6 +151,7 @@ Never send calculated fields (Summary, Formula, Allocated, Remaining, Shipped be
 | **Press a button** (1.0.32) | Runs one of the type's `set` buttons: the field takes the button's value, saved through the pipeline (so stock posts, statistics refresh). `400 UNKNOWN_ACTION`, `409 ACTION_NOT_OFFERED` | `POST /api/records/{id}/action` with `{ key }` | — |
 | **Linked from** (1.0.15) | Every record whose lookup points at this one, grouped by type and field, with amounts and a total per group | `GET /api/records/{id}/linked` | [records-and-lines.md](records-and-lines.md) |
 | **Bridges between records** (bridging records, 1.0.35) | A bridge joins two records (or a record and an organization) and carries its own fields. Kinds: `GET /api/catalog/relation-kinds` (an integration on a Schedule, and the Environment pairs). `groups` on the GET gives one list per kind from this record's end, with a note (a Schedule's next time; which timer an Integration runs on). Add from either end; `409 EXISTS`, `400 WRONG_TYPES`, `400 UNKNOWN_KIND` | `GET` and `POST /api/records/{id}/relations`; `GET`, `PATCH`, `DELETE /api/relations/{id}` | [integrations.md](integrations.md) "On a Schedule" |
+| **What is hidden, and why** (1.0.36) | Retired fields and picklist values (what to use now, what still reads or writes each, how many records hold a value), internal fields, fields hidden on this install, what releases removed, the upgrade steps this install has run, and the oldest version an install upgrades from (`oldest_upgrade_from`, 1.0.17 since 1.0.37). On screen: Records Editor → Retired. Record type names from before 1.0.0 (`environment_stat`, `public_html`, `communication_report`) are not accepted since 1.0.37: use `statistics`, `page`, `inspection_report`. A save that sets a retired field nothing uses answers `400 RETIRED_FIELD`; one that sets a removed field answers `400` and says it was removed | `GET /api/catalog/retired` | [state_upgradability.md](../production/state/state_upgradability.md) §11 |
 | **Print** (1.0.27) | The record as a PDF with a print template (the one whose Use when fits, or one chosen); or kept in its Documents & Photos | `GET /api/records/{id}/print`, `POST /api/records/{id}/print`, `GET /api/records/{id}/print-templates` | [printing.md](printing.md) |
 | **Add lines** (1.0.14) | Appends lines without resending the list; totals and fed statistics update | `POST /api/records/{id}/lines` | [records-and-lines.md](records-and-lines.md) |
 

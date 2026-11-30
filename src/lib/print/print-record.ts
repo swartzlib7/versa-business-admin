@@ -5,7 +5,6 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { checkLayout, pageSettings, PRINT_TEMPLATE_TYPE, templatesFor, type TemplateRow } from "@/lib/print/template";
 import { layoutFieldSets } from "@/lib/print/layout-fields";
 import { loadPrintContext } from "@/lib/print/values";
@@ -30,7 +29,7 @@ export type TemplateChoice = { id: string; name: string; matches: boolean; defau
 export async function printTemplatesFor(recordId: string): Promise<{ ok: true; record: RecordInstance; templates: TemplateChoice[] } | Fail> {
   const record = await getRecord(recordId);
   if (!record) return fail(404, "NOT_FOUND", `Record '${recordId}' not found.`);
-  const list = templatesFor(await allTemplates(), foldRecordTypeApiName(record.type_api_name), record);
+  const list = templatesFor(await allTemplates(), record.type_api_name, record);
   // The default is the first that fits; when none fits, the menu still lists them all.
   return { ok: true, record, templates: list.map((t, i) => ({ id: t.id, name: t.name, matches: t.matches, default: i === 0 && t.matches })) };
 }
@@ -57,7 +56,7 @@ export async function printRecord(recordId: string, templateId?: string | null):
 
 /** Render a record with a template (stored, or a draft from the maker). */
 async function renderWith(record: RecordInstance, template: TemplateRow): Promise<Printed | Fail> {
-  const type = foldRecordTypeApiName(record.type_api_name);
+  const type = record.type_api_name;
   if (text(template.data.target_record_type) !== type) {
     return fail(400, "WRONG_TEMPLATE", `"${template.name}" prints ${text(template.data.target_record_type) || "another type"}, not this record's type (${type}).`);
   }

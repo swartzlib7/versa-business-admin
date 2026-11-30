@@ -1,5 +1,5 @@
 import { business } from "@/lib/fixtures/business";
-import { createInstance, listInstances } from "@/lib/fixtures/record-instances";
+import { listInstances } from "@/lib/fixtures/record-instances";
 import { isPostgresDataSource } from "@/lib/db/data-source";
 import { listStatLinesDb } from "@/lib/db/stat-lines-store";
 import type { FixtureSiteSettings } from "@/lib/fixtures/site-settings";
@@ -139,29 +139,6 @@ export function listPublicKnowledge() {
   }));
 }
 
-export function listPublicOperations() {
-  const projectRows = listInstances({ type_api_name: "executive_project" }).map((p) => ({
-    id: p.id,
-    name: p.name,
-    status: p.status || p.data.status || "active",
-  }));
-  const taskRows = listInstances({ type_api_name: "executive_project" }).flatMap((project) =>
-    (project.lines ?? [])
-      .filter((line) => line.line_group === "tasks")
-      .map((line) => ({
-        id: line.id,
-        name: line.data.task_title || "Task",
-        status: line.data.task_status || "todo",
-      })),
-  );
-  return {
-    projects: projectRows,
-    tasks: taskRows,
-    activeProjects: projectRows.filter((p) => p.status === "active").length,
-    openTasks: taskRows.filter((t) => t.status !== "done" && t.status !== "completed").length,
-  };
-}
-
 function seriesAround(value: number, points: number): number[] {
   const base = Math.max(0, value);
   return Array.from({ length: points }, (_, i) => {
@@ -183,36 +160,6 @@ function parseSeries(raw: string | undefined, fallbackValue: number, scale: Stat
   }
   const points = scale === "hour" ? 12 : scale === "day" ? 14 : scale === "week" ? 8 : scale === "year" ? 12 : 10;
   return seriesAround(fallbackValue, points);
-}
-
-export function ensureEnvironmentStatsSeeded(): void {
-  const existing = listInstances({ type_api_name: "statistics" });
-  if (existing.length) return;
-  const ops = listPublicOperations();
-  const seeds: Array<{ name: string; value: number; category: string; scale: StatScale }> = [
-    { name: "Locations", value: listInstances({ type_api_name: "location" }).length, category: "Environment", scale: "month" },
-    { name: "Events", value: listInstances({ type_api_name: "event" }).length, category: "Environment", scale: "week" },
-    { name: "Knowledge assets", value: listInstances({ type_api_name: "knowledge" }).length, category: "Environment", scale: "month" },
-    { name: "Schedules", value: listInstances({ type_api_name: "schedule" }).length, category: "Environment", scale: "week" },
-    { name: "Active projects", value: ops.activeProjects, category: "Operations", scale: "month" },
-    { name: "Open tasks", value: ops.openTasks, category: "Operations", scale: "week" },
-  ];
-  for (const seed of seeds) {
-    createInstance({
-      type_api_name: "statistics",
-      parent_kind: "environment",
-      parent_api_name: "knowledge",
-      name: seed.name,
-      status: "active",
-      data: {
-        value: String(seed.value),
-        unit: "",
-        category: seed.category,
-        scale: seed.scale,
-        series: JSON.stringify(seriesAround(seed.value, 10)),
-      },
-    });
-  }
 }
 
 export async function listPublicStats(): Promise<PublicStat[]> {

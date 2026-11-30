@@ -3,7 +3,6 @@ import { getSessionFromRequest, isAdmin, isAuthenticated } from '@/lib/auth';
 import { adapter } from '@/lib/data/adapter';
 import { getInstance, updateInstance } from '@/lib/fixtures/record-instances';
 import { getRecordType } from '@/lib/fixtures/record-types';
-import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
 import { afterRecordWrite, prepareRecordWrite } from '@/lib/records/pipeline';
 import { RECORD_BODY_KEYS, recordTopLevelProblem } from '@/lib/records/known-fields';
 import { defaultLineGroup, lineDataStrings } from '@/lib/records/line-group';
@@ -49,7 +48,7 @@ export async function POST(
   if (!current) {
     return NextResponse.json({ error: { code: 'NOT_FOUND', message: `Record '${id}' not found.` } }, { status: 404 });
   }
-  const typeApiName = foldRecordTypeApiName(current.type_api_name);
+  const typeApiName = current.type_api_name;
   // 1.0.24: a line field sent beside "data" instead of inside it would be ignored.
   const misplaced = recordTopLevelProblem(typeApiName, body, RECORD_BODY_KEYS.addLines);
   if (misplaced) {

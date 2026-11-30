@@ -22,7 +22,6 @@ import { isPostgresDataSource } from "@/lib/db/data-source";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { getRecordType, type StockPosting } from "@/lib/fixtures/record-types";
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
-import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { lineGroupKey, mainGroupKey } from "@/lib/records/line-groups";
 import { applyIn, applyOut, reverseIn, reverseOut, roundCost, roundQty, EMPTY_COST, type CostState } from "@/lib/stock/cost";
 
@@ -38,7 +37,7 @@ const num = (v: unknown) => {
 };
 
 export function stockPostingOf(typeApiName: string): StockPosting | undefined {
-  return getRecordType(foldRecordTypeApiName(typeApiName))?.stock_posting;
+  return getRecordType(typeApiName)?.stock_posting;
 }
 
 /** The record's status as the posting rule reads it. */
@@ -64,7 +63,7 @@ export function stockLines<L extends { line_group?: string | null; data?: Record
   cfg: StockPosting,
   lines: L[],
 ): L[] {
-  const object = getRecordType(foldRecordTypeApiName(typeApiName))?.object_api_name || typeApiName;
+  const object = getRecordType(typeApiName)?.object_api_name || typeApiName;
   const main = mainGroupKey(listFieldDefinitions(object));
   const want = cfg.line_group || main;
   return lines.filter((l) => lineGroupKey({ line_group: l.line_group ?? undefined }, main) === want);
@@ -191,7 +190,7 @@ export async function syncStockPosting(record: RecordInstance, by: string | null
   const cfg = stockPostingOf(record.type_api_name);
   if (!cfg || !isPostgresDataSource()) return { posted: 0, reversed: 0 };
   const posted = isPostedStatus(cfg, postingStatus(cfg, record));
-  const source = { id: record.id, type: foldRecordTypeApiName(record.type_api_name) };
+  const source = { id: record.id, type: record.type_api_name };
   const candidates = posted ? await postingLines(record.type_api_name, cfg, record.lines ?? []) : [];
   return getDb().transaction(async (raw) => {
     const tx = raw as unknown as Tx;

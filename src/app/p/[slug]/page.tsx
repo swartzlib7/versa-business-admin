@@ -5,7 +5,7 @@ import { PublicLayout } from "@/components/public/public-layout";
 import { PublicSection } from "@/components/public/public-section";
 import { getPublicSiteSettings } from "@/lib/fixtures/site-settings";
 import { adapter } from "@/lib/data";
-import { loadCycleSteps, normalizePublicContent } from "@/lib/public/site-content";
+import { normalizePublicContent } from "@/lib/public/site-content";
 import { footerContact } from "@/lib/public/footer-location";
 import {
   canvasForSlug,
@@ -86,7 +86,6 @@ export default async function CustomCanvasPage({
   });
 
   const pub = normalizePublicContent(site);
-  const cycleSteps = await loadCycleSteps(site);
   const paintCells = canvas.sections
     .filter(isRowOn)
     .flatMap((section) => visibleCells(ensureRowCells(section)).filter(isCellOn));
@@ -173,7 +172,6 @@ export default async function CustomCanvasPage({
                       >
                         <CanvasSlotDriver
                           driver={paint.driver}
-                          cycleSteps={cycleSteps}
                           stat={paint.stat ?? null}
                           html={paint.html}
                           htmlFormat={paint.htmlFormat}

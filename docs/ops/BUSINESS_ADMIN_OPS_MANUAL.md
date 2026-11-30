@@ -116,7 +116,7 @@ COA does **not** `agictl project add` a second name. If `agictl project list` ha
 | Enablement | Setup seeds the reserved Project. COA does not register a duplicate |
 | Clone + boot | Public HTTPS or SSH, `main`, `npm ci`, `.env.local`, build, start, health — after PU agrees |
 | API | `GET /api` catalog, Settings → API, conventions, `c_` / `ba_sample:` |
-| D1–D6 | Seed-only upgrades, overlay, hide-not-delete, agent packages |
+| D1–D6 | Seed-only upgrades, overlay, hide first then remove by a later release's clean-up step (D2 as amended in 1.0.36, state_upgradability.md §11), agent packages |
 | Day-2 | Exact-PID restart, backups, stale UI; first-host install §2.8 |
 
 When the Primary User asks COA to install or implement Versa - Business Admin, COA loads `business_admin` and executes it.
@@ -424,6 +424,8 @@ Public GitHub is **`main`**. This checkout is pull-only. Do not commit product c
 8. Only then: enable new system record types/fields in UI  
 
 **Every upgrade runs `npm run db:migrate`**, even when the version notes below say "No new migration". It only applies migrations the database does not have yet, so on a current database it changes nothing. Run it before the new process serves traffic.
+
+**The oldest version to upgrade from is 1.0.17** (since 1.0.37). An install on 1.0.17 or newer goes to the newest version in one upgrade. An older install first upgrades to 1.0.17 and is started once (install release 1.0.17 with the usual steps), and then upgrades to the newest. `npm run db:migrate` refuses an older install and changes nothing (§5.2.35).
 
 **Skipping versions:** go straight to the newest version in **one** upgrade (back up, pull, `npm ci`, `npm run db:migrate`, build, restart). Do not deploy the versions in between one by one. **Before the first start, do the "Before the first start" step of every skipped version** (today only §5.2.15, the data key, when coming from 1.0.17 or older): some settings only take effect if they are in place on that start. The one `npm run db:migrate` applies every missing migration (1.0.9 brings `0020`), and the first start rebases the catalog onto the newest seed pack, so all new fields and types arrive together. Then read the §5.2.x section of every skipped version, oldest first, for its notes on existing data. Check the installed version first: `curl -sS localhost:<port>/api/health`.
 
@@ -784,6 +786,38 @@ Same steps as §5.2.1. **Migration 0027** (`npm run db:migrate`): one column, `d
 
 Health reports `"version":"1.0.35"`.
 
+### 5.2.34 Existing install to 1.0.36 (retiring and removing: the first clean-up)
+
+Same steps as §5.2.1. **Migration 0028** (`npm run db:migrate`): drops four tables nothing reads (`value_set`, `value_set_item`, `field_definition`, `layout_definition`). No new libraries. Catalog seed pack `1.0.36-r1`.
+
+- **Back up first** (`npm run backup`). This release takes stored values out of records, and the migration drops tables.
+- **On the first start**, once (upgrade step `remove-retired-1.0.36`): the values records still hold in the fields this release removed are written to `.data/removed/removed-1.0.36-<time>.json`, then taken out of the records and their lines. Any Cycle Strip or Page Element ("Elements", the legacy palette) records are written there and deleted with their record type. The log line starts "Upgrade step remove-retired-1.0.36:" and gives the counts and the file. An install that held none of them gets no log line and no file.
+- **The file** holds, per value: the record's id, its name, the field, the value (and the line's id). Nothing reads it. Keep it until the upgrade has been checked, then delete it. It is not part of `npm run backup`.
+- **What is removed:** Release Notes 1.0.36, or Records Editor → Retired → "Removed by a release".
+- **Upgrade steps** now run from one list, each once per install, recorded in the site settings (`upgrade_steps_done`). On the first start of 1.0.36 an install runs any it has not recorded (each finds nothing to do when its work was done by an earlier release). A step that fails is logged ("Upgrade step <key> failed and will be tried again at the next start") and stops the steps after it; fix the cause (usually `npm run db:migrate`) and restart.
+- **Scripts and agents:** a save that sets a removed field answers `400` and says it was removed. A new shipment line that sets `line_unit` answers `400 RETIRED_FIELD`; use `line_uom`. `GET /api/catalog/retired` lists what is retired and what still uses each.
+- **`npm run db:seed`** no longer fills the value set tables (they are gone). It still creates the Primary Org and the first accounts only when missing.
+- Check after the restart: health shows `"version":"1.0.36"`; Records Editor has a **Retired** tab; its "Upgrade steps" list says **Done** on every row; "Retired, waiting to be removed" shows how many records still hold a value in each.
+
+Health reports `"version":"1.0.36"`.
+
+### 5.2.35 Existing install to 1.0.37 (the oldest version to upgrade from; old upgrade code removed)
+
+Same steps as §5.2.1. **Migration 0029** (`npm run db:migrate`): copies any row of the old `projects` and `products` tables that is not a record yet (same id), then drops `projects`, `products` and `parties`. No new libraries. Catalog seed pack `1.0.37-r1`.
+
+- **Back up first** (`npm run backup`). The migration drops tables, and the first start rewrites stored names.
+- **Your install must be on 1.0.17 or newer.** `npm run db:migrate` reads the install's catalog stamp first. On an older install it prints "This install was last run on a release older than 1.0.17 ... Nothing was changed." and exits with an error. Then: restore nothing (nothing changed), upgrade to 1.0.17, start it once, and upgrade again. 1.0.16 writes the same stamp as 1.0.17 and is not told apart.
+- **On the first start**, once each (Records Editor → Retired → Upgrade steps):
+  - `old-names`: record type, home page row and driver names from before 1.0.3 are rewritten in the site settings, the stored catalog and five record fields. Log line "Upgrade step old-names:" with what was rewritten; no line when the install held none.
+  - `saved-layout-additions`: layouts saved before 1.0.23 get the fields added since and are saved. Log line "Upgrade step saved-layout-additions: N saved layout(s) ...".
+  - `old-catalog-row`: the catalog row `site` from before 1.0.0 is deleted when the Primary Org has its own.
+- **Scripts and agents** must name record types by today's names: `statistics`, `page`, `inspection_report`. `environment_stat`, `public_html` and `communication_report` are no longer accepted.
+- **`npm run db:seed`** no longer deletes the five accounts that releases before 0.7.145 seeded, and its summary counts projects and products as records.
+- **Starting 1.0.37 without `npm run db:migrate`** logs "This install was last run on a release older than 1.0.17" on an install that is too old, and on any install the usual errors of a missing migration. Stop it, run the migrate step, start again.
+- Check after the restart: health shows `"version":"1.0.37"`; Records Editor → Retired → "Upgrade steps" lists eight steps, each **Done**, and says installs older than 1.0.17 must upgrade to it first; the home page and your canvases paint as before; a Statistics form you had customised shows Time zone.
+
+Health reports `"version":"1.0.37"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -830,7 +864,7 @@ Install/uninstall API is live: `c_`-prefixed seeds, hide-not-delete of system fi
 The planned big-bang cutover was superseded by incremental delivery:
 
 - **Storage:** fixture mode → `.data/catalog.json`; postgres → `catalog_overlay` table. Legacy `site`-keyed overlay rows migrate to the Primary Org on boot (0.7.132).
-- **Merge:** system seed ∪ overlay on boot; system fields hide-not-delete; new custom fields enforce the `c_` prefix (0.7.106).
+- **Merge:** system seed ∪ overlay on boot; a system field an admin hides is hidden, not deleted, and one a release retires is hidden first and removed by a later release (1.0.36, §5.2.34); new custom fields enforce the `c_` prefix (0.7.106).
 - **Version stamp:** `overlay.seed_pack` records which seed-pack generation the overlay merged against (0.7.106).
 - **Agent packages:** install/uninstall API writes `c_` seeds and overlay rows scoped to the Primary Org (0.7.132).
 - **Operator rules:** back up `.data/catalog.json` / `catalog_overlay` before any seed work; never re-seed wipe `c_*`; verify Primary-Org scope after a migration boot.
@@ -892,6 +926,8 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-30 | §5.2.35: upgrade to 1.0.37 (the oldest version to upgrade from is 1.0.17 and `npm run db:migrate` refuses an older install; migration 0029 drops `projects`, `products`, `parties`; three upgrade steps rewrite old names and saved layouts once; old record type names are no longer accepted). §5.2 says the oldest version. |
+| 2026-11-29 | §5.2.34: upgrade to 1.0.36 (migration 0028 drops four unused tables; the first clean-up takes removed fields out of records after saving their values to `.data/removed`; upgrade steps run once from one list; Records Editor → Retired) |
 | 2026-11-29 | §5.2.33: upgrade to 1.0.35 (migration 0027; the Related box and the kinds of link; an integration on a Schedule runs at the Schedule's times; a Schedule's Integration and Location fields carried over to bridges once and retired). |
 | 2026-11-29 | §5.2.32: upgrade to 1.0.34 (no migration; Print Templates tab leaves Custom Records, Records Editor lists every template; pick list values that come with VBA take a label and can be hidden, and are no longer deleted). |
 | 2026-11-28 | §5.2.31: upgrade to 1.0.33 (no migration; Units Shipped counts the stock unit, one-time move of shipment statistics; rules follow a renamed pick list value; dark panel behind the home slides on light themes). |

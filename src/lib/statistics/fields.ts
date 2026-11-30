@@ -44,15 +44,6 @@ export function formatStatLineValue(raw: string | number | null | undefined): st
   return n.toFixed(2);
 }
 
-export const STAT_REMOVED_FIELD_APIS = [
-  "value",
-  "unit",
-  "category",
-  "scale",
-  "series",
-  "status",
-] as const;
-
 const LIVE = new Set<string>([...STAT_HEADER_FIELD_APIS, ...STAT_LINE_FIELD_APIS]);
 
 export function isLiveStatField(apiName: string): boolean {

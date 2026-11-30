@@ -16,7 +16,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 | Line field | What it holds |
 |---|---|
 | `line_product_id`, `line_sku`, `line_description`, `line_box` | The product, its SKU or variant as text, and which box it is in |
-| `line_uom` (1.0.32) | The unit of Ordered, Shipped before and Shipped: one of the product's units (empty = its stock unit; `400 UNIT_NOT_FOR_PRODUCT`). Create shipment copies the invoice line's `line_uom`. `line_stock_qty` (worked out) is Shipped in the stock unit, which is what leaves stock. The free-text `line_unit` is hidden: don't send it |
+| `line_uom` (1.0.32) | The unit of Ordered, Shipped before and Shipped: one of the product's units (empty = its stock unit; `400 UNIT_NOT_FOR_PRODUCT`). Create shipment copies the invoice line's `line_uom`. `line_stock_qty` (worked out) is Shipped in the stock unit, which is what leaves stock. The free-text `line_unit` is retired: a new value answers `400 RETIRED_FIELD` (1.0.36); a line that already holds one keeps it |
 | `line_qty_ordered` | The invoice line's quantity |
 | `line_qty_previous` | Shipped before: worked out on every save from this invoice's earlier shipments. Don't send it |
 | `line_qty_shipped` | What this shipment sends |

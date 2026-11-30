@@ -37,9 +37,6 @@ const STAMP = "__shipments_before_stock_1_0_30__";
  * is never listed.
  */
 export async function ensureShipmentsStamped(): Promise<number> {
-  const g = globalThis as Record<string, unknown>;
-  if (g.__vbaShipmentsStamped__) return 0;
-  g.__vbaShipmentsStamped__ = true;
   const { sql } = await import("drizzle-orm");
   const { getDb } = await import("@/lib/db/client");
   const db = getDb();
@@ -57,6 +54,5 @@ export async function ensureShipmentsStamped(): Promise<number> {
       RETURNING record_id`),
   ).length;
   await db.execute(sql`INSERT INTO stock_posting_skip (record_id, reason) VALUES (${STAMP}, 'marker: shipments shipped before 1.0.30 are listed') ON CONFLICT (record_id) DO NOTHING`);
-  if (added) console.log(`Stock: ${added} shipment${added === 1 ? "" : "s"} shipped before this version will take nothing out of stock.`);
   return added;
 }

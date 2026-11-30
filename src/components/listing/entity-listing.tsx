@@ -28,10 +28,9 @@ import { RenderDriverLookupField } from "@/components/catalog/render-driver-look
 import { RecordInstanceLookupField } from "@/components/catalog/record-instance-lookup-field";
 import {
   PairingFilterField,
-  PairingInputMapField,
-  RenderOptionField,
   isSelectionFollowup,
   pairingFieldVisible,
+  pairingOptionOffered,
   useDriverCatalog,
   useStampPairingRecordType,
 } from "@/components/catalog/pairing-fields";
@@ -45,6 +44,7 @@ import { SummaryValueField } from "@/components/catalog/summary-value-field";
 import { parseRecordFiles } from "@/lib/records/record-file-refs";
 import { TextListField } from "@/components/catalog/text-list-field";
 import { RecordMultiLookupField, RecordNames } from "@/components/catalog/record-multi-lookup-field";
+import { RecordTypeName } from "@/components/catalog/record-type-name";
 import { parseTextList } from "@/lib/records/list-values";
 import { FrequencyStartField } from "@/components/statistics/frequency-start-field";
 import { HtmlEditor, normalizePageBodyFormat } from "@/components/public/html-editor";
@@ -688,17 +688,6 @@ function FieldInput({
       />
     );
   }
-  if (field.key === "render_option") {
-    return (
-      <RenderOptionField
-        label={field.label}
-        value={value}
-        onChange={locked ? undefined : onChange}
-        readOnly={locked}
-        driverRecordId={allValues?.driver_id}
-      />
-    );
-  }
   // 1.0.20: an Integration line's Filter, built from that line's record type (state_integrations.md I18).
   if (field.key === "flow_filter") {
     return (
@@ -719,19 +708,8 @@ function FieldInput({
         value={value}
         onChange={locked ? undefined : onChange}
         readOnly={locked}
-        targetType={allValues?.target_record_type}
-      />
-    );
-  }
-  if (field.key === "input_map_json") {
-    return (
-      <PairingInputMapField
-        label={field.label}
-        value={value}
-        onChange={locked ? undefined : onChange}
-        readOnly={locked}
-        driverRecordId={allValues?.driver_id}
-        targetType={allValues?.target_record_type}
+        recordType={allValues?.target_record_type}
+        headerOnly
       />
     );
   }
@@ -877,14 +855,16 @@ function FieldInput({
           }}
         >
           <option value="">Select…</option>
-          {value && !(field.options ?? []).includes(value) ? (
-            <option value={value}>{field.hiddenLabels?.[value] ?? value} (no longer offered)</option>
+          {value && (!(field.options ?? []).includes(value) || !pairingOptionOffered(field.key, pairingEntry, value)) ? (
+            <option value={value}>{field.hiddenLabels?.[value] ?? field.optionLabels?.[(field.options ?? []).indexOf(value)] ?? value} (no longer offered)</option>
           ) : null}
-          {(field.options ?? []).map((o, i) => (
-            <option key={o} value={o} disabled={field.disabledOptions?.includes(o)}>
-              {field.optionLabels?.[i] ?? o}
-            </option>
-          ))}
+          {(field.options ?? []).map((o, i) =>
+            pairingOptionOffered(field.key, pairingEntry, o) ? (
+              <option key={o} value={o} disabled={field.disabledOptions?.includes(o)}>
+                {field.optionLabels?.[i] ?? o}
+              </option>
+            ) : null,
+          )}
         </select>
       ) : kind === "slider" ? (
         <div className="flex items-center gap-3">
@@ -1136,6 +1116,17 @@ export function EntityListing<T extends Record<string, unknown>>({
     // 1.0.20: filters read as text ("ID is one of …"), not JSON.
     if (key === "flow_filter" || key === "filter_json") return describeFilter(raw);
     if (formatCell) return formatCell(row, key, raw);
+    // 1.0.36: an Element's Driver shows its name, its Record type the type's label, its Record the record's name.
+    if (field?.lookupObjectApiName === "render_driver") {
+      return raw.trim() ? <RecordNames value={raw} recordType="render_driver" /> : "";
+    }
+    if (field?.lookupObjectApiName === "record_type") return raw.trim() ? <RecordTypeName type={raw} /> : "";
+    if (field?.lookupObjectApiName === "record") {
+      const id = raw.trim();
+      if (id === "*") return getCell(row, "selection_mode") === "filter" ? "Records that match the Filter" : "Every record";
+      const type = getCell(row, "target_record_type").trim();
+      return id && type && type !== "*" ? <RecordNames value={id} recordType={type} /> : id;
+    }
     if (field?.kind === "select" && field.optionLabels) {
       const i = field.options?.indexOf(raw) ?? -1;
       if (i >= 0) return field.optionLabels[i] ?? raw;

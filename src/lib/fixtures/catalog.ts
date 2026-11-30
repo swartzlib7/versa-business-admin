@@ -14,7 +14,7 @@ import { listInstances } from './record-instances';
 import { getRecordType } from './record-types';
 import { validateTenantApiName } from '@/lib/catalog/custom-namespace';
 import { PLATFORM_DEFAULT_FIELDS } from '@/lib/catalog/platform-fields';
-import { foldRecordTypeApiName } from '@/lib/catalog/name-aliases';
+import { isRemovedField, isRemovedRecordType, isRemovedValue, isRemovedValueSet } from '@/lib/catalog/removed';
 
 export type CatalogDataType =
   | 'text'
@@ -66,6 +66,8 @@ export interface ValueSetItem {
    * install. Those two outlast a new release; everything else about it follows the release.
    */
   edited?: boolean;
+  /** 1.0.36: a hidden value that ships with VBA says why it is still here (see FieldDefinition.retired). */
+  retired?: { in: string; use: string; read_by?: string } | null;
 }
 
 export interface FieldDefinition {
@@ -101,11 +103,19 @@ export interface FieldDefinition {
    */
   default_formula?: string | null;
   /**
-   * 1.0.35: the field is retired. It is hidden (`active: false`), keeps the values records hold,
-   * and a save that sets a new value on it is refused with `use` as the way to do it now
-   * (records/known-fields.ts). The clean-up step that removes retired fields is open item OI-31.
+   * 1.0.35: the field is retired. It is hidden (`active: false`) and keeps the values records
+   * hold until a later release removes it (catalog/removed.ts; state_upgradability.md §11).
+   * `use` is the way to do it now. 1.0.36: `read_by` and `written_by` name the code that still
+   * reads or writes it, which is what keeps it from being removed. While neither is set nothing
+   * uses it, so a save that sets a new value is refused with `use` (records/known-fields.ts).
    */
-  retired?: { in: string; use: string } | null;
+  retired?: { in: string; use: string; read_by?: string; written_by?: string } | null;
+  /**
+   * 1.0.36: a working field kept off the screens on purpose (the reason). Not a leftover.
+   * Every shipped field that is hidden says which it is: `retired` or `internal`
+   * (catalog/lifecycle.test.ts).
+   */
+  internal?: string | null;
   /** 1.0.15: lookup fields - only offer target records whose `field` equals `value`. */
   lookup_filter?: LookupFilter | null;
   /**
@@ -532,18 +542,6 @@ export const valueSets: ValueSet[] = [
     api_name: 'product_kind',
     label: 'Product kind',
     description: 'AGi products.type: service, product, subscription, expense.',
-  },
-  {
-    id: 'vs-page-element-kind',
-    api_name: 'page_element_kind',
-    label: 'Element kind',
-    description: 'How a Page Builder Element binds: feature, record type, or homepage row.',
-  },
-  {
-    id: 'vs-page-element-driver',
-    api_name: 'page_element_driver',
-    label: 'Element driver',
-    description: 'Rendering driver the Page Builder Cell asks to paint.',
   },
   {
     id: 'vs-render-driver-bind-shape',
@@ -1488,7 +1486,6 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-sr-other', value_set_id: 'vs-staff-role', api_value: 'other', label: 'Other', sort_order: 80, active: true },
   { id: 'vsi-phs-facets', value_set_id: 'vs-public-html-slot', api_value: 'facets', label: 'Facets', sort_order: 10, active: true },
   { id: 'vsi-phs-about', value_set_id: 'vs-public-html-slot', api_value: 'about', label: 'About', sort_order: 20, active: true },
-  { id: 'vsi-phs-contact', value_set_id: 'vs-public-html-slot', api_value: 'contacts', label: 'Contacts', sort_order: 30, active: false },
   { id: 'vsi-phs-custom', value_set_id: 'vs-public-html-slot', api_value: 'custom', label: 'Custom', sort_order: 40, active: true },
   { id: 'vsi-pbf-html', value_set_id: 'vs-page-body-format', api_value: 'html', label: 'HTML', sort_order: 10, active: true },
   { id: 'vsi-pbf-text', value_set_id: 'vs-page-body-format', api_value: 'text', label: 'Text', sort_order: 20, active: true },
@@ -1498,7 +1495,7 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-polstat-archived', value_set_id: 'vs-policy-status', api_value: 'archived', label: 'Archived', sort_order: 30, active: true },
   { id: 'vsi-dk-transaction', value_set_id: 'vs-document-kind', api_value: 'transaction', label: 'Transaction', sort_order: 10, active: true },
   // 1.0.31: Quote is hidden (the same thing as Estimate; Primary User 2026-11-28). Kept, not deleted: transactions saved as Quote still read and convert.
-  { id: 'vsi-dk-quote', value_set_id: 'vs-document-kind', api_value: 'quote', label: 'Quote', sort_order: 20, active: false },
+  { id: 'vsi-dk-quote', value_set_id: 'vs-document-kind', api_value: 'quote', label: 'Quote', sort_order: 20, active: false, retired: { in: '1.0.31', use: 'Estimate is the same thing.', read_by: 'transactions saved as Quote still show, print and convert to an invoice (records/record-actions.ts)' } },
   { id: 'vsi-dk-estimate', value_set_id: 'vs-document-kind', api_value: 'estimate', label: 'Estimate', sort_order: 30, active: true },
   { id: 'vsi-dk-invoice', value_set_id: 'vs-document-kind', api_value: 'invoice', label: 'Invoice', sort_order: 40, active: true },
   // 1.0.15: a vendor's bill (Classification Disbursement); BOM lines are matched to it.
@@ -1615,21 +1612,6 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-pk-service', value_set_id: 'vs-product-kind', api_value: 'service', label: 'Service', sort_order: 20, active: true },
   { id: 'vsi-pk-subscription', value_set_id: 'vs-product-kind', api_value: 'subscription', label: 'Subscription', sort_order: 30, active: true },
   { id: 'vsi-pk-expense', value_set_id: 'vs-product-kind', api_value: 'expense', label: 'Expense', sort_order: 40, active: true },
-  { id: 'vsi-pek-feature', value_set_id: 'vs-page-element-kind', api_value: 'feature', label: 'Feature', sort_order: 10, active: true },
-  { id: 'vsi-pek-record', value_set_id: 'vs-page-element-kind', api_value: 'record', label: 'Record type', sort_order: 20, active: true },
-  { id: 'vsi-pek-home', value_set_id: 'vs-page-element-kind', api_value: 'home', label: 'Homepage row', sort_order: 30, active: true },
-  { id: 'vsi-ped-cycle', value_set_id: 'vs-page-element-driver', api_value: 'cycle-strip', label: 'Cycle Strip', sort_order: 10, active: true },
-  { id: 'vsi-ped-glossary', value_set_id: 'vs-page-element-driver', api_value: 'glossary-book', label: 'Glossary of Terms', sort_order: 20, active: true },
-  { id: 'vsi-ped-org', value_set_id: 'vs-page-element-driver', api_value: 'org-board', label: 'Org Board', sort_order: 30, active: true },
-  { id: 'vsi-ped-stat', value_set_id: 'vs-page-element-driver', api_value: 'stat-graph', label: 'Statistics graph', sort_order: 40, active: true },
-  { id: 'vsi-ped-html', value_set_id: 'vs-page-element-driver', api_value: 'html-block', label: 'HTML page', sort_order: 50, active: true },
-  { id: 'vsi-ped-support', value_set_id: 'vs-page-element-driver', api_value: 'home:inspections-reports', label: 'Inspections & Reports', sort_order: 60, active: true },
-  { id: 'vsi-ped-facets', value_set_id: 'vs-page-element-driver', api_value: 'home:facets', label: 'Facets', sort_order: 70, active: true },
-  { id: 'vsi-ped-integ', value_set_id: 'vs-page-element-driver', api_value: 'home:integrations', label: 'Integrations', sort_order: 80, active: true },
-  { id: 'vsi-ped-metrics', value_set_id: 'vs-page-element-driver', api_value: 'home:statistics', label: 'Statistics', sort_order: 90, active: true },
-  { id: 'vsi-ped-knowledge', value_set_id: 'vs-page-element-driver', api_value: 'home:knowledge', label: 'Knowledge', sort_order: 100, active: true },
-  { id: 'vsi-ped-about', value_set_id: 'vs-page-element-driver', api_value: 'home:about', label: 'About', sort_order: 110, active: true },
-  { id: 'vsi-ped-contact', value_set_id: 'vs-page-element-driver', api_value: 'home:contacts', label: 'Contacts', sort_order: 120, active: true },
   { id: 'vsi-rdbs-header', value_set_id: 'vs-render-driver-bind-shape', api_value: 'header', label: 'Header only', sort_order: 10, active: true },
   { id: 'vsi-rdbs-lines-list', value_set_id: 'vs-render-driver-bind-shape', api_value: 'lines_list', label: 'Header + lines', sort_order: 20, active: true },
   { id: 'vsi-rdbs-line-single', value_set_id: 'vs-render-driver-bind-shape', api_value: 'line_single', label: 'Header + lines (one line)', sort_order: 30, active: true },
@@ -1729,6 +1711,7 @@ export const fieldDefinitions: FieldDefinition[] = [
     lookup_object_api_name: 'department',
     sort_order: 60,
     active: false,
+    retired: { in: '1.0.36', use: 'A user has no department.', read_by: 'user reads and GET /api/public/staff return it (db/postgres-adapter.ts)', written_by: 'POST and PATCH /api/users store it' },
   },
   {
     id: 'fd-user-created-by',
@@ -1771,6 +1754,7 @@ export const fieldDefinitions: FieldDefinition[] = [
     lookup_object_api_name: null,
     sort_order: 100,
     active: false,
+    retired: { in: '1.0.36', use: 'A user has no bio; a staff member\'s text is on the Staff record.', read_by: 'user reads and GET /api/public/staff return it (db/postgres-adapter.ts)', written_by: 'POST and PATCH /api/users store it' },
   },
   {
     id: 'fd-user-title',
@@ -2627,19 +2611,14 @@ export const layoutDefinitions: LayoutDefinition[] = [
 // the seed deterministic instead of relying on runtime mutation.
 const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-executive_policy-name', object_api_name: 'executive_policy', api_name: 'name', label: 'Policy title', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header' },
-  { id: 'fld-executive_policy-scope', object_api_name: 'executive_policy', api_name: 'scope', label: 'Scope', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'policy_scope', lookup_object_api_name: null, sort_order: 20, active: false, zone_role: 'header' },
-  { id: 'fld-executive_policy-owner', object_api_name: 'executive_policy', api_name: 'owner', label: 'Owner (text)', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: false, zone_role: 'header' },
   { id: 'fld-executive_policy-owner_id', object_api_name: 'executive_policy', api_name: 'owner_id', label: 'Owner', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'communication_staff', sort_order: 31, active: true, zone_role: 'header' },
-  { id: 'fld-executive_policy-summary', object_api_name: 'executive_policy', api_name: 'summary', label: 'Summary', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: false, zone_role: 'header' },
-  { id: 'fld-executive_policy-line_title', object_api_name: 'executive_policy', api_name: 'line_title', label: 'Line title', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: false, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_policy-title', object_api_name: 'executive_policy', api_name: 'title', label: 'Title', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 51, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_policy-status', object_api_name: 'executive_policy', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'draft', value_set_api_name: 'policy_status', lookup_object_api_name: null, sort_order: 70, active: true, zone_role: 'header' },
-  { id: 'fld-executive_policy-line_notes', object_api_name: 'executive_policy', api_name: 'line_notes', label: 'Line notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: false, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_policy-body', object_api_name: 'executive_policy', api_name: 'body', label: 'Body', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 61, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_policy-render_as_html', object_api_name: 'executive_policy', api_name: 'render_as_html', label: 'Render as HTML', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 62, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_project-name', object_api_name: 'executive_project', api_name: 'name', label: 'Project name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true , zone_role: 'header' },
   { id: 'fld-executive_project-status', object_api_name: 'executive_project', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'zone_project_status', lookup_object_api_name: null, sort_order: 20, active: true , zone_role: 'header' },
-  { id: 'fld-executive_project-owner', object_api_name: 'executive_project', api_name: 'owner', label: 'Owner (text)', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: false, zone_role: 'header' },
+  { id: 'fld-executive_project-owner', object_api_name: 'executive_project', api_name: 'owner', label: 'Owner (text)', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A project\'s owner is its Owner field (owner_id).', read_by: 'the public Project Gantt board shows it when the project has no owner name (public/board-paint.ts)' } },
   { id: 'fld-executive_project-owner_id', object_api_name: 'executive_project', api_name: 'owner_id', label: 'Owner', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'communication_staff', sort_order: 31, active: true, zone_role: 'header' },
   // 1.0.15: one customer per project; a project has many transactions (Transaction -> Project).
   { id: 'fld-executive_project-customer_org_id', object_api_name: 'executive_project', api_name: 'customer_org_id', label: 'Customer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 15, active: true, zone_role: 'header', lookup_filter: { field: 'org_type', value: 'customer' } },
@@ -2669,8 +2648,6 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   // #185 Slice A (rev E section 7.2 + rev A section 4.2): line fields for the
   // 4 corrected header_lines objects - first lines group per type. zone_role
   // 'list' + show_in_column (policy line-field pattern, #218).
-  { id: 'fld-executive_project-milestone_title', object_api_name: 'executive_project', api_name: 'milestone_title', label: 'Milestone title', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: false, zone_role: 'list', show_in_column: false },
-  { id: 'fld-executive_project-milestone_date', object_api_name: 'executive_project', api_name: 'milestone_date', label: 'Milestone date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: false, zone_role: 'list', show_in_column: false },
   { id: 'fld-executive_project-task_title', object_api_name: 'executive_project', api_name: 'task_title', label: 'Task', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_project-task_parent_id', object_api_name: 'executive_project', api_name: 'task_parent_id', label: 'Parent task', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 71, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-executive_project-task_assignee_id', object_api_name: 'executive_project', api_name: 'task_assignee_id', label: 'Assignee', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'communication_staff', sort_order: 72, active: true, zone_role: 'list', show_in_column: true },
@@ -2723,58 +2700,32 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-communication_report-status', object_api_name: 'inspection_report', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 20, active: true },
   { id: 'fld-communication_report-summary', object_api_name: 'inspection_report', api_name: 'summary', label: 'Summary', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true },
   { id: 'fld-communication_report-notes', object_api_name: 'inspection_report', api_name: 'notes', label: 'Data', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true },
-  { id: 'fld-communication_report-ticket_subject', object_api_name: 'inspection_report', api_name: 'ticket_subject', label: 'Ticket subject', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: false },
-  { id: 'fld-communication_report-ticket_status', object_api_name: 'inspection_report', api_name: 'ticket_status', label: 'Ticket status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'open', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 60, active: false },
-  { id: 'fld-communication_report-ticket_notes', object_api_name: 'inspection_report', api_name: 'ticket_notes', label: 'Ticket notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: false },
   { id: 'fld-custom-name', object_api_name: 'custom', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
   { id: 'fld-custom-notes', object_api_name: 'custom', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 20, active: true },
   { id: 'fld-custom-status', object_api_name: 'custom', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 30, active: true },
   { id: 'fld-public_html-name', object_api_name: 'page', api_name: 'name', label: 'Title', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
-  { id: 'fld-public_html-slot', object_api_name: 'page', api_name: 'slot', label: 'Homepage slot', data_type: 'picklist', is_system: true, is_required: false, default_value: 'custom', value_set_api_name: 'public_html_slot', lookup_object_api_name: null, sort_order: 20, active: false },
+  { id: 'fld-public_html-slot', object_api_name: 'page', api_name: 'slot', label: 'Homepage slot', data_type: 'picklist', is_system: true, is_required: false, default_value: 'custom', value_set_api_name: 'public_html_slot', lookup_object_api_name: null, sort_order: 20, active: false, retired: { in: '1.0.36', use: 'Pages are placed with Page Builder.', read_by: 'GET /api/public/home-content finds the Facets page by it (public/demo-content.ts)', written_by: 'the sample pack (sample-data/pack.ts)' } },
   { id: 'fld-public_html-status', object_api_name: 'page', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 30, active: true },
   { id: 'fld-public_html-body_format', object_api_name: 'page', api_name: 'body_format', label: 'Render as', data_type: 'picklist', is_system: true, is_required: false, default_value: 'html', value_set_api_name: 'page_body_format', lookup_object_api_name: null, sort_order: 35, active: true },
   { id: 'fld-public_html-body_html', object_api_name: 'page', api_name: 'body_html', label: 'Body', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true },
-  { id: 'fld-page_element-name', object_api_name: 'page_element', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
-  { id: 'fld-page_element-driver', object_api_name: 'page_element', api_name: 'driver', label: 'Driver', data_type: 'picklist', is_system: true, is_required: true, default_value: 'html-block', value_set_api_name: 'page_element_driver', lookup_object_api_name: null, sort_order: 20, active: true },
-  { id: 'fld-page_element-kind', object_api_name: 'page_element', api_name: 'kind', label: 'Kind', data_type: 'picklist', is_system: true, is_required: true, default_value: 'feature', value_set_api_name: 'page_element_kind', lookup_object_api_name: null, sort_order: 30, active: true },
-  { id: 'fld-page_element-record_type', object_api_name: 'page_element', api_name: 'record_type', label: 'Record type', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true },
-  { id: 'fld-page_element-feature_id', object_api_name: 'page_element', api_name: 'feature_id', label: 'Feature id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true },
-  { id: 'fld-page_element-preview', object_api_name: 'page_element', api_name: 'preview', label: 'Preview note', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true },
-  { id: 'fld-page_element-description', object_api_name: 'page_element', api_name: 'description', label: 'Description', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true },
-  { id: 'fld-page_element-status', object_api_name: 'page_element', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 80, active: true },
-  { id: 'fld-cycle_strip-name', object_api_name: 'cycle_strip', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-name_enabled', object_api_name: 'cycle_strip', api_name: 'name_enabled', label: 'Show name', data_type: 'boolean', is_system: true, is_required: false, default_value: 'true', value_set_api_name: null, lookup_object_api_name: null, sort_order: 20, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-number', object_api_name: 'cycle_strip', api_name: 'number', label: 'Number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-number_enabled', object_api_name: 'cycle_strip', api_name: 'number_enabled', label: 'Show number', data_type: 'boolean', is_system: true, is_required: false, default_value: 'true', value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-description', object_api_name: 'cycle_strip', api_name: 'description', label: 'Description', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-description_enabled', object_api_name: 'cycle_strip', api_name: 'description_enabled', label: 'Show description', data_type: 'boolean', is_system: true, is_required: false, default_value: 'true', value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-sort_order', object_api_name: 'cycle_strip', api_name: 'sort_order', label: 'Sort order', data_type: 'number', is_system: true, is_required: false, default_value: '10', value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true, zone_role: 'header' },
-  { id: 'fld-cycle_strip-status', object_api_name: 'cycle_strip', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 80, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-name', object_api_name: 'render_driver', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-code_key', object_api_name: 'render_driver', api_name: 'code_key', label: 'Code key', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 20, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-bind_shape', object_api_name: 'render_driver', api_name: 'bind_shape', label: 'Shape', data_type: 'picklist', is_system: true, is_required: true, default_value: 'header', value_set_api_name: 'render_driver_bind_shape', lookup_object_api_name: null, sort_order: 30, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-compatible_record_type', object_api_name: 'render_driver', api_name: 'compatible_record_type', label: 'Record type', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'record_type', sort_order: 40, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-description', object_api_name: 'render_driver', api_name: 'description', label: 'Description', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'header' },
   { id: 'fld-render_driver-status', object_api_name: 'render_driver', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'header' },
-  { id: 'fld-render_driver-recipe_key', object_api_name: 'render_driver', api_name: 'recipe_key', label: 'Recipe key', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: false, zone_role: 'list', show_in_column: true },
-  { id: 'fld-render_driver-recipe_label', object_api_name: 'render_driver', api_name: 'recipe_label', label: 'Recipe', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 80, active: false, zone_role: 'list', show_in_column: true },
-  { id: 'fld-render_driver-recipe_tiles', object_api_name: 'render_driver', api_name: 'recipe_tiles', label: 'Tiles', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: false, zone_role: 'list', show_in_column: true },
-  { id: 'fld-render_driver-inputs_json', object_api_name: 'render_driver', api_name: 'inputs_json', label: 'Inputs', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 200, active: false, zone_role: 'header' },
-  { id: 'fld-render_driver-outputs_json', object_api_name: 'render_driver', api_name: 'outputs_json', label: 'Outputs', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 210, active: false, zone_role: 'header' },
-  { id: 'fld-render_driver-supports_filter', object_api_name: 'render_driver', api_name: 'supports_filter', label: 'Supports filter', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 220, active: false, zone_role: 'header' },
-  { id: 'fld-render_driver-supports_pagination', object_api_name: 'render_driver', api_name: 'supports_pagination', label: 'Supports pagination', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 230, active: false, zone_role: 'header' },
   { id: 'fld-driver_pairing-name', object_api_name: 'driver_pairing', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
   { id: 'fld-driver_pairing-driver_id', object_api_name: 'driver_pairing', api_name: 'driver_id', label: 'Driver', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'render_driver', sort_order: 20, active: true },
   { id: 'fld-driver_pairing-render_option', object_api_name: 'driver_pairing', api_name: 'render_option', label: 'Render Option', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 25, active: true },
   { id: 'fld-driver_pairing-target_record_type', object_api_name: 'driver_pairing', api_name: 'target_record_type', label: 'Record type', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'record_type', sort_order: 30, active: true },
   { id: 'fld-driver_pairing-selection_mode', object_api_name: 'driver_pairing', api_name: 'selection_mode', label: 'Selection Type', data_type: 'picklist', is_system: true, is_required: true, default_value: 'one', value_set_api_name: 'driver_pairing_selection_mode', lookup_object_api_name: null, sort_order: 35, active: true },
   { id: 'fld-driver_pairing-target_record_id', object_api_name: 'driver_pairing', api_name: 'target_record_id', label: 'Record', data_type: 'lookup', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: 'record', sort_order: 40, active: true },
-  { id: 'fld-driver_pairing-target_kind', object_api_name: 'driver_pairing', api_name: 'target_kind', label: 'Target kind', data_type: 'picklist', is_system: true, is_required: true, default_value: 'header', value_set_api_name: 'driver_pairing_target_kind', lookup_object_api_name: null, sort_order: 50, active: false },
-  { id: 'fld-driver_pairing-input_map_json', object_api_name: 'driver_pairing', api_name: 'input_map_json', label: 'Input map', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: false },
-  { id: 'fld-driver_pairing-record_mode', object_api_name: 'driver_pairing', api_name: 'record_mode', label: 'Record mode', data_type: 'picklist', is_system: true, is_required: false, default_value: 'single', value_set_api_name: 'driver_pairing_record_mode', lookup_object_api_name: null, sort_order: 70, active: false },
+  { id: 'fld-driver_pairing-target_kind', object_api_name: 'driver_pairing', api_name: 'target_kind', label: 'Target kind', data_type: 'picklist', is_system: true, is_required: true, default_value: 'header', value_set_api_name: 'driver_pairing_target_kind', lookup_object_api_name: null, sort_order: 50, active: false, retired: { in: '1.0.36', use: 'Nothing to set: a pairing works from its driver, record type, selection and filter.', written_by: 'every Driver Pairing save, the site pack and the sample data (public/driver-pairings.ts); nothing uses the value' } },
+  { id: 'fld-driver_pairing-input_map_json', object_api_name: 'driver_pairing', api_name: 'input_map_json', label: 'Input map', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: false, retired: { in: '1.0.36', use: 'Nothing to set: a pairing works from its driver, record type, selection and filter.', written_by: 'every Driver Pairing save, the site pack and the sample data (public/driver-pairings.ts); nothing uses the value' } },
+  { id: 'fld-driver_pairing-record_mode', object_api_name: 'driver_pairing', api_name: 'record_mode', label: 'Record mode', data_type: 'picklist', is_system: true, is_required: false, default_value: 'single', value_set_api_name: 'driver_pairing_record_mode', lookup_object_api_name: null, sort_order: 70, active: false, retired: { in: '1.0.36', use: 'Nothing to set: a pairing works from its driver, record type, selection and filter.', written_by: 'every Driver Pairing save, the site pack and the sample data (public/driver-pairings.ts); nothing uses the value' } },
   { id: 'fld-driver_pairing-filter_json', object_api_name: 'driver_pairing', api_name: 'filter_json', label: 'Filter', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 42, active: true },
-  { id: 'fld-driver_pairing-page_size', object_api_name: 'driver_pairing', api_name: 'page_size', label: 'Page size', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: false },
-  { id: 'fld-driver_pairing-page', object_api_name: 'driver_pairing', api_name: 'page', label: 'Page', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: false },
+  { id: 'fld-driver_pairing-page_size', object_api_name: 'driver_pairing', api_name: 'page_size', label: 'Page size', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: false, retired: { in: '1.0.36', use: 'Nothing to set: a pairing works from its driver, record type, selection and filter.', written_by: 'every Driver Pairing save, the site pack and the sample data (public/driver-pairings.ts); nothing uses the value' } },
+  { id: 'fld-driver_pairing-page', object_api_name: 'driver_pairing', api_name: 'page', label: 'Page', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: false, retired: { in: '1.0.36', use: 'Nothing to set: a pairing works from its driver, record type, selection and filter.', written_by: 'every Driver Pairing save, the site pack and the sample data (public/driver-pairings.ts); nothing uses the value' } },
   { id: 'fld-driver_pairing-status', object_api_name: 'driver_pairing', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 110, active: true },
   { id: 'fld-communication_staff-name', object_api_name: 'communication_staff', api_name: 'name', label: 'Staff member', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
   { id: 'fld-communication_staff-role', object_api_name: 'communication_staff', api_name: 'role', label: 'Role', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'staff_role', lookup_object_api_name: null, sort_order: 20, active: true },
@@ -2892,7 +2843,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_shipment-line_sku', object_api_name: 'production_shipment', api_name: 'line_sku', label: 'SKU / variant', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 105, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_description', object_api_name: 'production_shipment', api_name: 'line_description', label: 'Description', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true },
   // 1.0.32: hidden (free text). The unit of a shipment line is line_uom, tied to its product.
-  { id: 'fld-production_shipment-line_unit', object_api_name: 'production_shipment', api_name: 'line_unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: false, zone_role: 'list' },
+  { id: 'fld-production_shipment-line_unit', object_api_name: 'production_shipment', api_name: 'line_unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: false, zone_role: 'list', retired: { in: '1.0.32', use: 'The unit of a shipment line is line_uom, one of its product\'s units.' } },
   { id: 'fld-production_shipment-line_qty_ordered', object_api_name: 'production_shipment', api_name: 'line_qty_ordered', label: 'Ordered', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 120, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-production_shipment-line_qty_previous', object_api_name: 'production_shipment', api_name: 'line_qty_previous', label: 'Shipped before', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 125, active: true, zone_role: 'list', show_in_column: true, read_only: true },
   { id: 'fld-production_shipment-line_qty_shipped', object_api_name: 'production_shipment', api_name: 'line_qty_shipped', label: 'Shipped', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 130, active: true, zone_role: 'list', show_in_column: true },
@@ -2989,7 +2940,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-print_template-layout', object_api_name: 'print_template', api_name: 'layout', label: 'Layout (JSON)', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true },
   { id: 'fld-print_template-notes', object_api_name: 'print_template', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true },
   { id: 'fld-print_template-shipped_key', object_api_name: 'print_template', api_name: 'shipped_key', label: 'Shipped as', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, read_only: true },
-  { id: 'fld-print_template-shipped_hash', object_api_name: 'print_template', api_name: 'shipped_hash', label: 'Shipped content', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 62, active: false, read_only: true },
+  { id: 'fld-print_template-shipped_hash', object_api_name: 'print_template', api_name: 'shipped_hash', label: 'Shipped content', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 62, active: false, read_only: true, internal: 'How VBA tells a template still as shipped from one edited on the install (print/pack.ts).' },
   { id: 'fld-qualification_examination-name', object_api_name: 'qualification_examination', api_name: 'name', label: 'Examination', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
   { id: 'fld-qualification_examination-status', object_api_name: 'qualification_examination', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 20, active: true },
   { id: 'fld-qualification_examination-notes', object_api_name: 'qualification_examination', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true },
@@ -3099,19 +3050,19 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   // 1.0.32: a second filter (both must hold).
   { id: 'fld-environment_stat-source_filter_field_2', object_api_name: 'statistics', api_name: 'source_filter_field_2', label: 'And only where', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 88, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-source_filter_value_2', object_api_name: 'statistics', api_name: 'source_filter_value_2', label: 'equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 89, active: true, zone_role: 'header' },
-  { id: 'fld-environment_stat-status', object_api_name: 'statistics', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 90, active: false, zone_role: 'header' },
+  { id: 'fld-environment_stat-status', object_api_name: 'statistics', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 90, active: false, zone_role: 'header', internal: 'The record\'s own Status is stored under this name.' },
   { id: 'fld-environment_stat-line_value', object_api_name: 'statistics', api_name: 'line_value', label: 'Line value', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-environment_stat-line_slot', object_api_name: 'statistics', api_name: 'line_slot', label: 'Line slot', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-environment_stat-line_stamp', object_api_name: 'statistics', api_name: 'line_stamp', label: 'Stamp', data_type: 'datetime', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-environment_stat-created_by', object_api_name: 'statistics', api_name: 'created_by', label: 'Created by', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'user', sort_order: 200, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-last_modified_by', object_api_name: 'statistics', api_name: 'last_modified_by', label: 'Last modified by', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'user', sort_order: 210, active: true, zone_role: 'header' },
-  // Legacy flat-stat fields (Name/Value/Unit/Category/Scale/Series). Hidden,
-  // not deleted — Frequency type replaced Scale; captured lines replaced Series.
-  { id: 'fld-environment_stat-value', object_api_name: 'statistics', api_name: 'value', label: 'Value', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 900, active: false, zone_role: 'header' },
-  { id: 'fld-environment_stat-unit', object_api_name: 'statistics', api_name: 'unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 910, active: false, zone_role: 'header' },
-  { id: 'fld-environment_stat-category', object_api_name: 'statistics', api_name: 'category', label: 'Category', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 920, active: false, zone_role: 'header' },
-  { id: 'fld-environment_stat-scale', object_api_name: 'statistics', api_name: 'scale', label: 'Scale', data_type: 'picklist', is_system: true, is_required: false, default_value: 'month', value_set_api_name: 'stat_scale', lookup_object_api_name: null, sort_order: 930, active: false, zone_role: 'header' },
-  { id: 'fld-environment_stat-series', object_api_name: 'statistics', api_name: 'series', label: 'Series', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 940, active: false, zone_role: 'header' },
+  // The old flat fields (Value/Unit/Category/Scale/Series). Retired: Frequency type replaced Scale,
+  // captured lines replaced Series. Still read by listPublicStats, which is what keeps them here.
+  { id: 'fld-environment_stat-value', object_api_name: 'statistics', api_name: 'value', label: 'Value', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 900, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A statistic\'s values are its lines (Statistics, Table), and Frequency type replaced Scale.', read_by: 'GET /api/public/home-content (public/site-content.ts listPublicStats)' } },
+  { id: 'fld-environment_stat-unit', object_api_name: 'statistics', api_name: 'unit', label: 'Unit', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 910, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A statistic\'s values are its lines (Statistics, Table), and Frequency type replaced Scale.', read_by: 'GET /api/public/home-content (public/site-content.ts listPublicStats)' } },
+  { id: 'fld-environment_stat-category', object_api_name: 'statistics', api_name: 'category', label: 'Category', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 920, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A statistic\'s values are its lines (Statistics, Table), and Frequency type replaced Scale.', read_by: 'GET /api/public/home-content (public/site-content.ts listPublicStats)' } },
+  { id: 'fld-environment_stat-scale', object_api_name: 'statistics', api_name: 'scale', label: 'Scale', data_type: 'picklist', is_system: true, is_required: false, default_value: 'month', value_set_api_name: 'stat_scale', lookup_object_api_name: null, sort_order: 930, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A statistic\'s values are its lines (Statistics, Table), and Frequency type replaced Scale.', read_by: 'GET /api/public/home-content (public/site-content.ts listPublicStats)' } },
+  { id: 'fld-environment_stat-series', object_api_name: 'statistics', api_name: 'series', label: 'Series', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 940, active: false, zone_role: 'header', retired: { in: '1.0.36', use: 'A statistic\'s values are its lines (Statistics, Table), and Frequency type replaced Scale.', read_by: 'GET /api/public/home-content (public/site-content.ts listPublicStats)' } },
 
   // Collaboration / Vendor / {Credentials | Integrations | Exchange}
   { id: 'fld-vendor_credential-name', object_api_name: 'vendor_credential', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header' },
@@ -3393,42 +3344,58 @@ export function applyCatalogOverlay(overlay: {
     return out;
   };
 
-  const foldFields = (rows: FieldDefinition[] | undefined) =>
-    (rows ?? []).map((row) => ({
-      ...row,
-      object_api_name: foldRecordTypeApiName(row.object_api_name),
-    }));
-  const foldLayouts = (rows: LayoutDefinition[] | undefined) =>
-    (rows ?? []).map((row) => ({
-      ...row,
-      object_api_name: foldRecordTypeApiName(row.object_api_name),
-    }));
   const seedFields = [...fieldDefinitions, ...facultyRecordFieldSeed];
   const systemSeedWins = Boolean(overlay.systemSeedWins);
+  // 1.0.36: what a release removed (catalog/removed.ts) does not come back out of the stored copy.
+  const storedFields = (overlay.fields ?? []).filter((row) => !isRemovedField(row.object_api_name, row.api_name));
   catalogLive().fields = merge(
     seedFields,
-    foldFields(overlay.fields),
+    storedFields,
     fieldKey,
     (row) => systemSeedWins && row.is_system,
   ).map((row) => {
     const seed = seedFields.find((s) => fieldKey(s) === fieldKey(row));
-    return seed ? { ...row, is_system: seed.is_system, id: seed.id } : row;
+    // Whether a shipped field is retired or internal is the release's to say, never the stored copy's.
+    return seed ? { ...row, is_system: seed.is_system, id: seed.id, retired: seed.retired ?? null, internal: seed.internal ?? null } : row;
   });
-  catalogLive().valueSets = merge(valueSets, overlay.valueSets, vsKey, () => systemSeedWins);
+  // A removed picklist goes with its values, unless a field made on this install still uses it.
+  const setsInUse = new Set(catalogLive().fields.map((f) => f.value_set_api_name).filter(Boolean));
+  const droppedSets = new Set((overlay.valueSets ?? []).filter((v) => isRemovedValueSet(v.api_name) && !setsInUse.has(v.api_name)).map((v) => v.id));
+  catalogLive().valueSets = merge(valueSets, overlay.valueSets?.filter((v) => !droppedSets.has(v.id)), vsKey, () => systemSeedWins);
+  const setName = new Map(catalogLive().valueSets.map((v) => [v.id, v.api_name]));
+  const storedItems = overlay.valueSetItems?.filter((i) => !droppedSets.has(i.value_set_id) && !isRemovedValue(setName.get(i.value_set_id) ?? "", i.api_value));
   // 1.0.34: a new release puts shipped values back, except the label and Offered of a value this
   // install changed (`edited`): a renamed "Draft" stays renamed, a hidden unit stays hidden.
-  const mine = new Map((overlay.valueSetItems ?? []).filter((i) => i.edited).map((i) => [itemKey(i), i]));
+  const mine = new Map((storedItems ?? []).filter((i) => i.edited).map((i) => [itemKey(i), i]));
+  const seedItems = new Map(valueSetItems.map((i) => [itemKey(i), i]));
   catalogLive().valueSetItems = merge(
     valueSetItems,
-    overlay.valueSetItems,
+    storedItems,
     itemKey,
     () => systemSeedWins,
   ).map((row) => {
     const kept = systemSeedWins ? mine.get(itemKey(row)) : undefined;
-    return kept ? { ...row, label: kept.label, active: kept.active, edited: true } : row;
+    const next = kept ? { ...row, label: kept.label, active: kept.active, edited: true } : row;
+    const seed = seedItems.get(itemKey(row));
+    return seed ? { ...next, retired: seed.retired ?? null } : next;
   });
-  catalogLive().layouts = merge(layoutDefinitions, foldLayouts(overlay.layouts), layoutKey, () => systemSeedWins);
-  catalogLive().objects = merge(objectDefinitions, overlay.objects, objectKey, () => systemSeedWins);
+  catalogLive().layouts = merge(
+    layoutDefinitions,
+    (overlay.layouts ?? []).filter((row) => !isRemovedRecordType(row.object_api_name)),
+    layoutKey,
+    () => systemSeedWins,
+  );
+  catalogLive().objects = merge(objectDefinitions, overlay.objects?.filter((row) => !isRemovedRecordType(row.api_name)), objectKey, () => systemSeedWins);
+}
+
+/** 1.0.36: the release's own field definitions, before the install's overlay (catalog/lifecycle.ts). */
+export function listSeedFieldDefinitions(): FieldDefinition[] {
+  return [...fieldDefinitions, ...facultyRecordFieldSeed];
+}
+
+/** 1.0.36: the release's own picklist values. */
+export function listSeedValueSetItems(): ValueSetItem[] {
+  return [...valueSetItems];
 }
 
 export function resetCatalog(): void {
@@ -3471,9 +3438,8 @@ export function listValueSetItemsAll(valueSetId: string): ValueSetItem[] {
 
 export function listFieldDefinitions(objectApiName: string): FieldDefinition[] {
   ensureCatalogHydrated();
-  const object = foldRecordTypeApiName(objectApiName);
   return catalogLive().fields
-    .filter((f) => f.object_api_name === object && f.active)
+    .filter((f) => f.object_api_name === objectApiName && f.active)
     .sort((a, b) => a.sort_order - b.sort_order);
 }
 
@@ -3481,17 +3447,24 @@ export function listFieldDefinitions(objectApiName: string): FieldDefinition[] {
  * Every field name the object has, hidden ones included (1.0.24). A hidden field (`active: false`)
  * still holds values that screens write, such as a Driver Pairing's Record mode.
  */
-/** 1.0.35: the object's retired fields (hidden; a save may not set a new value on them). */
+/** 1.0.35: the object's retired fields (hidden; waiting to be removed). */
 export function retiredFields(objectApiName: string): FieldDefinition[] {
   ensureCatalogHydrated();
-  const object = foldRecordTypeApiName(objectApiName);
-  return catalogLive().fields.filter((f) => f.object_api_name === object && !!f.retired);
+  return catalogLive().fields.filter((f) => f.object_api_name === objectApiName && !!f.retired);
+}
+
+/**
+ * 1.0.36: the retired fields nothing reads or writes any more. A save may not set a new value on
+ * them, and a copy of a record leaves their values behind. A retired field that code still reads
+ * or writes is accepted until that code is gone.
+ */
+export function unusedRetiredFields(objectApiName: string): FieldDefinition[] {
+  return retiredFields(objectApiName).filter((f) => !f.retired?.read_by && !f.retired?.written_by);
 }
 
 export function fieldApiNamesWithHidden(objectApiName: string): Set<string> {
   ensureCatalogHydrated();
-  const object = foldRecordTypeApiName(objectApiName);
-  return new Set(catalogLive().fields.filter((f) => f.object_api_name === object).map((f) => f.api_name));
+  return new Set(catalogLive().fields.filter((f) => f.object_api_name === objectApiName).map((f) => f.api_name));
 }
 
 export function getDefaultLayout(
@@ -3499,10 +3472,9 @@ export function getDefaultLayout(
   layoutType: LayoutDefinition['layout_type'],
 ): LayoutDefinition | undefined {
   ensureCatalogHydrated();
-  const object = foldRecordTypeApiName(objectApiName);
   return catalogLive().layouts.find(
     (l) =>
-      l.object_api_name === object &&
+      l.object_api_name === objectApiName &&
       l.layout_type === layoutType &&
       l.is_default,
   );

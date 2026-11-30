@@ -41,7 +41,6 @@ export const DEMO_TOUR_ROW_IDS = [
   "assets",
   "schedules",
   "knowledge",
-  // "contact" folds to "contacts" when a canvas is saved (name-aliases.ts).
   "contacts",
 ] as const;
 
