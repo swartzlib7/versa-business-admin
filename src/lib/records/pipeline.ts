@@ -209,7 +209,7 @@ export async function prepareRecordWrite(args: {
       baseline: args.current?.data ?? null,
       baselineLines: args.current?.lines ?? null,
     });
-    if (!checked.ok) return { ok: false, code: "UNKNOWN_FIELD", message: checked.message };
+    if (!checked.ok) return { ok: false, code: checked.code ?? "UNKNOWN_FIELD", message: checked.message };
     data = checked.data;
     lines = checked.lines;
     // 1.0.25: a filtered lookup holds a record its filter offers (only changed values are checked).

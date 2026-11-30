@@ -27,6 +27,7 @@ import {
   preserveDriverHeaderData,
 } from '@/lib/public/render-driver-locks';
 import { TASK_LINE_GROUP, taskLinesProblem } from '@/lib/records/project-task-lines';
+import { isPostgresDataSource } from '@/lib/db/data-source';
 
 // #245 Slice E1 (rev E section 4.2): Horizon 1 persistence. When the adapter
 // implements the record methods (DATA_SOURCE=postgres), reads/writes go through
@@ -205,8 +206,18 @@ export async function PATCH(
       record_id?: string;
       organization_id?: string;
       relation_kind?: string;
+      data?: Record<string, unknown>;
     }> | undefined,
   } satisfies UpdateInstanceInput;
+  // 1.0.35: bridges of a known kind join the kind's two types and carry only its fields.
+  if (current && input.relations && isPostgresDataSource()) {
+    const { checkRelationList } = await import('@/lib/relations/store');
+    const relationsChecked = await checkRelationList(current.type_api_name, input.relations);
+    if (!relationsChecked.ok) {
+      return NextResponse.json({ error: { code: relationsChecked.code, message: relationsChecked.message } }, { status: relationsChecked.status });
+    }
+    input.relations = relationsChecked.relations;
+  }
   // 1.0.15 save pipeline: derived fields, formulas, summaries, allocation checks.
   if (current) {
     const prepared = await prepareRecordWrite({

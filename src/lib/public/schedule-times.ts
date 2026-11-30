@@ -45,10 +45,11 @@ function filledSlots(slots: string[]): string[] {
   return slots.map((row) => row.trim()).filter(Boolean);
 }
 
-/** Hide the repeating-rule box. Show count and unit, one instant, or the custom list. */
+/** Hide the repeating-rule box. Show Starts at, count and unit (recurring), one instant, or the custom list. */
 export function scheduleFieldHidden(key: string, kind: string | undefined): boolean {
   if (key === "interval_iso") return true;
   if (key === "interval_count" || key === "interval_unit") return kind === "one-time" || kind === "custom";
+  if (key === "starts_at") return kind === "one-time" || kind === "custom";
   if (key === "occurs_at") return kind !== "one-time";
   if (key === "custom_slots") return kind !== "custom";
   return false;

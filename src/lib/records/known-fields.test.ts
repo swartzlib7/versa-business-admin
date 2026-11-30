@@ -66,3 +66,21 @@ test("a field beside data is refused with where to put it; route keys are not", 
   assert.equal(fine.ok, true);
   if (fine.ok) assert.deepEqual(fine.data, { phone: "555", is_active: true }, "values keep their own type");
 });
+
+test("a retired field keeps the value a record holds and refuses a new one, saying what to do instead (1.0.35)", async () => {
+  const { checkKnownFields } = await load();
+  const fresh = checkKnownFields({ object: "schedule", label: "Schedules", data: { name: "Nightly", integration_id: "int-1" } });
+  assert.equal(fresh.ok, false);
+  if (fresh.ok) return;
+  assert.equal(fresh.code, "RETIRED_FIELD");
+  assert.deepEqual(fresh.unknown, ["integration_id"]);
+  assert.match(fresh.message, /"integration_id" \(Integration\) was retired in 1\.0\.35 and no longer does anything\./);
+  assert.match(fresh.message, /"kind": "schedule_integration"/);
+  // The value the record already holds comes back unchanged with every save from a form: it passes.
+  const same = checkKnownFields({ object: "schedule", label: "Schedules", data: { name: "Nightly", integration_id: "int-1", location_id: "" }, baseline: { integration_id: "int-1" } });
+  assert.equal(same.ok, true);
+  // A different value is a new value.
+  const changed = checkKnownFields({ object: "schedule", label: "Schedules", data: { location_id: "loc-2" }, baseline: { location_id: "loc-1" } });
+  assert.equal(changed.ok, false);
+  if (!changed.ok) assert.match(changed.message, /schedule_location/);
+});

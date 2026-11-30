@@ -66,18 +66,6 @@ async function releaseOtherPrimaryAddresses(keepId: string, orgKey: string): Pro
   }
 }
 
-async function scheduleIntegrationTaken(integrationId: string, exceptId?: string): Promise<boolean> {
-  const db = getDb();
-  const rows = await db
-    .select({ id: recordTable.id, header: recordTable.header })
-    .from(recordTable)
-    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
-    .where(eq(recordTypeTable.apiName, 'schedule'));
-  return rows.some((row) => {
-    const header = (row.header ?? {}) as Record<string, unknown>;
-    return String(header.integration_id ?? '') === integrationId && row.id !== exceptId;
-  });
-}
 import { listRecordTypes } from '@/lib/fixtures/record-types';
 import { listFieldDefinitions } from '@/lib/fixtures/catalog';
 import type {
@@ -318,6 +306,7 @@ async function loadRelations(
       targetRecordId: recordRelationsTable.targetRecordId,
       targetOrganizationId: recordRelationsTable.targetOrganizationId,
       relationKind: recordRelationsTable.relationKind,
+      data: recordRelationsTable.data,
     })
     .from(recordRelationsTable)
     .where(inArray(recordRelationsTable.sourceRecordId, recordIds))
@@ -362,6 +351,7 @@ async function loadRelations(
         target_name: recordNames.get(r.targetRecordId) ?? r.targetRecordId,
         target_kind: 'record',
         relation_kind: r.relationKind,
+        data: r.data ?? {},
       });
     } else if (r.targetOrganizationId) {
       list.push({
@@ -371,6 +361,7 @@ async function loadRelations(
         target_name: orgNames.get(r.targetOrganizationId) ?? r.targetOrganizationId,
         target_kind: 'organization',
         relation_kind: r.relationKind,
+        data: r.data ?? {},
       });
     }
     map.set(r.sourceRecordId, list);
@@ -551,16 +542,6 @@ export async function createRecordDb(
   header.status = input.status || String(header.status ?? '').trim() || 'active';
   header = sealSecretFields(type.apiName, header, null);
 
-  if (type.apiName === 'schedule' && header.integration_id) {
-    const taken = await scheduleIntegrationTaken(header.integration_id);
-    if (taken) {
-      return {
-        ok: false,
-        code: 'SCHEDULE_INTEGRATION',
-        message: 'That integration already has a schedule.',
-      };
-    }
-  }
 
   const stableId = input.id?.trim();
   let recordId: string;
@@ -607,6 +588,7 @@ export async function createRecordDb(
           sourceRecordId: recordId,
           targetRecordId: rel.record_id,
           relationKind: rel.relation_kind ?? 'related',
+          data: rel.data ?? {},
         });
       } else if (rel.organization_id) {
         await db.insert(recordRelationsTable).values({
@@ -614,6 +596,7 @@ export async function createRecordDb(
           sourceRecordId: recordId,
           targetOrganizationId: rel.organization_id,
           relationKind: rel.relation_kind ?? 'related',
+          data: rel.data ?? {},
         });
       }
     }
@@ -657,16 +640,6 @@ export async function updateRecordDb(
     .where(eq(recordTypeTable.id, cur[0].recordTypeId))
     .limit(1);
   if (curType[0]?.apiName) nextHeader = sealSecretFields(curType[0].apiName, nextHeader, curHeader);
-  if (curType[0]?.apiName === 'schedule' && nextHeader.integration_id) {
-    const taken = await scheduleIntegrationTaken(nextHeader.integration_id, id);
-    if (taken) {
-      return {
-        ok: false,
-        code: 'SCHEDULE_INTEGRATION',
-        message: 'That integration already has a schedule.',
-      };
-    }
-  }
 
   // #249 Slice E2 (rev E section 2.5): org field is user-changeable per record.
   // Validate the target organization exists before moving the record.
@@ -722,26 +695,39 @@ export async function updateRecordDb(
   }
 
   // #249 Slice E2: relations replace-in-full (same fixture semantics as lines).
+  // 1.0.35: a bridge that is in the new list already (same kind, same other end) is kept as it is,
+  // with its own fields and the moment it was made (an integration's Timing on a Schedule, and the
+  // rule that a Schedule's past times do not run for it). Only the others are removed and added.
   if (input.relations !== undefined) {
-    await db
-      .delete(recordRelationsTable)
+    const kindOf = (rel: { relation_kind?: string }) => rel.relation_kind ?? 'related';
+    const keyOf = (kind: string, recordId?: string | null, orgId?: string | null) => `${kind}|${recordId ?? ''}|${orgId ?? ''}`;
+    const existing = await db
+      .select()
+      .from(recordRelationsTable)
       .where(eq(recordRelationsTable.sourceRecordId, id));
+    const kept = new Map(existing.map((row) => [keyOf(row.relationKind, row.targetRecordId, row.targetOrganizationId), row]));
+    const wanted = new Set<string>();
     for (const rel of input.relations) {
-      if (rel.record_id) {
-        await db.insert(recordRelationsTable).values({
-          orgId: cur[0].orgId,
-          sourceRecordId: id,
-          targetRecordId: rel.record_id,
-          relationKind: rel.relation_kind ?? 'related',
-        });
-      } else if (rel.organization_id) {
-        await db.insert(recordRelationsTable).values({
-          orgId: cur[0].orgId,
-          sourceRecordId: id,
-          targetOrganizationId: rel.organization_id,
-          relationKind: rel.relation_kind ?? 'related',
-        });
+      if (!rel.record_id && !rel.organization_id) continue;
+      const key = keyOf(kindOf(rel), rel.record_id ?? null, rel.record_id ? null : rel.organization_id);
+      wanted.add(key);
+      const row = kept.get(key);
+      if (row) {
+        if (rel.data !== undefined) {
+          await db.update(recordRelationsTable).set({ data: rel.data, updatedAt: new Date() }).where(eq(recordRelationsTable.id, row.id));
+        }
+        continue;
       }
+      await db.insert(recordRelationsTable).values({
+        orgId: cur[0].orgId,
+        sourceRecordId: id,
+        ...(rel.record_id ? { targetRecordId: rel.record_id } : { targetOrganizationId: rel.organization_id }),
+        relationKind: kindOf(rel),
+        data: rel.data ?? {},
+      });
+    }
+    for (const [key, row] of kept) {
+      if (!wanted.has(key)) await db.delete(recordRelationsTable).where(eq(recordRelationsTable.id, row.id));
     }
   }
 

@@ -173,6 +173,8 @@ export type EntityListingProps<T extends Record<string, unknown>> = {
   expandedRowId?: string | null;
   onExpandedRowChange?: (id: string | null) => void;
   renderExpandedRow?: (row: T) => ReactNode;
+  /** 1.0.35: drawn under the built-in Edit Record form of a row (the Related box of a flat record). */
+  renderEditExtra?: (row: T) => ReactNode;
   /** When set with renderExpandedRow, listing Edit expands that row into edit mode (one editor). */
   expandedEditing?: boolean;
   onRowEdit?: (row: T) => void;
@@ -1098,6 +1100,7 @@ export function EntityListing<T extends Record<string, unknown>>({
   expandedRowId,
   onExpandedRowChange,
   renderExpandedRow,
+  renderEditExtra,
   expandedEditing = false,
   onRowEdit,
   onRowCancelEdit,
@@ -1612,6 +1615,7 @@ export function EntityListing<T extends Record<string, unknown>>({
                             commitLabel="Update row"
                             deriveDraft={deriveDraft}
                           />
+                          {renderEditExtra ? <div className="px-4 pb-4 sm:px-6">{renderEditExtra(row)}</div> : null}
                           </div>
                         </td>
                       </tr>

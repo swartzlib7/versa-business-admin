@@ -1,6 +1,6 @@
 # What Versa - Business Admin can do
 
-This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.34.** It is updated with every release.
+This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.35.** It is updated with every release.
 
 **Rule:** before you build, propose or script anything new, search this page, then `GET /api/catalog/record-types`, then the state document for the area. Most things a business needs already exist as a record type, a field behaviour or a record action.
 
@@ -79,7 +79,7 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Locations | `location` | Environment | list | Address, phone, email, Organization, Primary address, Holds stock (1.0.29) |
 | Events | `event` | Environment | list | |
 | Knowledge | `knowledge` | Environment | list | Documents, recordings, photos, research |
-| Schedules | `schedule` | Environment | list | Location lookup; shown as a calendar on the public site |
+| Schedules | `schedule` | Environment | list | Kind, Starts at and interval (or one time, or custom times); runs the integrations bridged to it (1.0.35); shown as a calendar on the public site. `integration_id` and `location_id` are retired (1.0.35): use bridges |
 | Statistics | `statistics` | Custom Records | header and lines | Values are stored as graph lines keyed by statistic, series and slot. [statistics.md](statistics.md) |
 | Pages | `page` | Custom Records | list | Visitor pages; body as text or HTML |
 | Vehicle Mileage Logs | `treasury_vehicle_mileage_log` | Custom Records | header and lines | One log per vehicle and tax year; lines are trips (1.0.14) |
@@ -151,7 +151,7 @@ Never send calculated fields (Summary, Formula, Allocated, Remaining, Shipped be
 | **Notices** (1.0.30) | What to know about a record that its fields don't say, each with `code`, `level`, `message` and `steps`: a shipment whose invoice changed after it was made (`INVOICE_CHANGED`), one whose invoice is gone (`INVOICE_GONE`), one shipped before stock was kept (`SHIPPED_BEFORE_STOCK`). Empty for most records | `GET /api/records/{id}/notices` | [shipments.md](shipments.md) |
 | **Press a button** (1.0.32) | Runs one of the type's `set` buttons: the field takes the button's value, saved through the pipeline (so stock posts, statistics refresh). `400 UNKNOWN_ACTION`, `409 ACTION_NOT_OFFERED` | `POST /api/records/{id}/action` with `{ key }` | — |
 | **Linked from** (1.0.15) | Every record whose lookup points at this one, grouped by type and field, with amounts and a total per group | `GET /api/records/{id}/linked` | [records-and-lines.md](records-and-lines.md) |
-| **Relations** | Explicit inbound and outbound relations with display names; `POST /api/records` can create them | `GET /api/records/{id}/relations` | — |
+| **Bridges between records** (bridging records, 1.0.35) | A bridge joins two records (or a record and an organization) and carries its own fields. Kinds: `GET /api/catalog/relation-kinds` (an integration on a Schedule, and the Environment pairs). `groups` on the GET gives one list per kind from this record's end, with a note (a Schedule's next time; which timer an Integration runs on). Add from either end; `409 EXISTS`, `400 WRONG_TYPES`, `400 UNKNOWN_KIND` | `GET` and `POST /api/records/{id}/relations`; `GET`, `PATCH`, `DELETE /api/relations/{id}` | [integrations.md](integrations.md) "On a Schedule" |
 | **Print** (1.0.27) | The record as a PDF with a print template (the one whose Use when fits, or one chosen); or kept in its Documents & Photos | `GET /api/records/{id}/print`, `POST /api/records/{id}/print`, `GET /api/records/{id}/print-templates` | [printing.md](printing.md) |
 | **Add lines** (1.0.14) | Appends lines without resending the list; totals and fed statistics update | `POST /api/records/{id}/lines` | [records-and-lines.md](records-and-lines.md) |
 

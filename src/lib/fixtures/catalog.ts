@@ -100,6 +100,12 @@ export interface FieldDefinition {
    * formula until someone types a different value; clearing it follows again.
    */
   default_formula?: string | null;
+  /**
+   * 1.0.35: the field is retired. It is hidden (`active: false`), keeps the values records hold,
+   * and a save that sets a new value on it is refused with `use` as the way to do it now
+   * (records/known-fields.ts). The clean-up step that removes retired fields is open item OI-31.
+   */
+  retired?: { in: string; use: string } | null;
   /** 1.0.15: lookup fields - only offer target records whose `field` equals `value`. */
   lookup_filter?: LookupFilter | null;
   /**
@@ -3050,8 +3056,13 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-schedule-interval_count', object_api_name: 'schedule', api_name: 'interval_count', label: 'Interval count', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true },
   { id: 'fld-schedule-interval_unit', object_api_name: 'schedule', api_name: 'interval_unit', label: 'Interval unit', data_type: 'picklist', is_system: true, is_required: false, default_value: 'week', value_set_api_name: 'interval_unit', lookup_object_api_name: null, sort_order: 60, active: true },
   { id: 'fld-schedule-interval_iso', object_api_name: 'schedule', api_name: 'interval_iso', label: 'Interval (ISO 8601)', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true },
-  { id: 'fld-schedule-integration_id', object_api_name: 'schedule', api_name: 'integration_id', label: 'Integration', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'vendor_integration', sort_order: 25, active: true },
-  { id: 'fld-schedule-location_id', object_api_name: 'schedule', api_name: 'location_id', label: 'Location', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 26, active: true },
+  // 1.0.35: a Schedule's one Integration and one Location became bridges (many of each): the
+  // Related box on the Schedule, kinds schedule_integration and schedule_location. The values
+  // records held were carried over at the first start (relations/upgrade.ts).
+  { id: 'fld-schedule-integration_id', object_api_name: 'schedule', api_name: 'integration_id', label: 'Integration', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'vendor_integration', sort_order: 25, active: false, retired: { in: '1.0.35', use: 'Put an integration on a schedule with a bridge: POST /api/records/<schedule id>/relations { "kind": "schedule_integration", "record_id": "<integration id>" } (on screen: the Related box on the Schedule).' } },
+  { id: 'fld-schedule-location_id', object_api_name: 'schedule', api_name: 'location_id', label: 'Location', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 26, active: false, retired: { in: '1.0.35', use: 'Give a schedule its Locations with bridges: POST /api/records/<schedule id>/relations { "kind": "schedule_location", "record_id": "<location id>" } (on screen: the Related box on the Schedule).' } },
+  // 1.0.35: where a Recurring schedule counts from (schedules/occurrences.ts). A wall clock in the install's time zone.
+  { id: 'fld-schedule-starts_at', object_api_name: 'schedule', api_name: 'starts_at', label: 'Starts at', data_type: 'datetime', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 71, active: true },
   { id: 'fld-schedule-occurs_at', object_api_name: 'schedule', api_name: 'occurs_at', label: 'Occurs at', data_type: 'datetime', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 72, active: true },
   { id: 'fld-schedule-custom_slots', object_api_name: 'schedule', api_name: 'custom_slots', label: 'Custom times', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 74, active: true },
   // I5.6.35 S-4 (2026-09-12): Statistics -> Environment header + lines model.
@@ -3470,6 +3481,13 @@ export function listFieldDefinitions(objectApiName: string): FieldDefinition[] {
  * Every field name the object has, hidden ones included (1.0.24). A hidden field (`active: false`)
  * still holds values that screens write, such as a Driver Pairing's Record mode.
  */
+/** 1.0.35: the object's retired fields (hidden; a save may not set a new value on them). */
+export function retiredFields(objectApiName: string): FieldDefinition[] {
+  ensureCatalogHydrated();
+  const object = foldRecordTypeApiName(objectApiName);
+  return catalogLive().fields.filter((f) => f.object_api_name === object && !!f.retired);
+}
+
 export function fieldApiNamesWithHidden(objectApiName: string): Set<string> {
   ensureCatalogHydrated();
   const object = foldRecordTypeApiName(objectApiName);

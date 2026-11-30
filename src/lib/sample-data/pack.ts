@@ -242,10 +242,11 @@ function vendorSchedules(): SampleRecordSeed[] {
       interval_iso: intervalIso(count, unit),
       external_id: sampleExternalId("schedule", key),
     },
-    refs: {
-      integration_id: sampleExternalId("integration", key),
-      location_id: sampleExternalId("location", "hq"),
-    },
+    // 1.0.35: a Schedule's integrations and Locations are bridges (relations/kinds.ts).
+    relations: [
+      { relation_kind: "schedule_integration", target_external_id: sampleExternalId("integration", key) },
+      { relation_kind: "schedule_location", target_external_id: sampleExternalId("location", "hq") },
+    ],
   }));
   rows.push({
     type_api_name: "schedule",
@@ -259,10 +260,10 @@ function vendorSchedules(): SampleRecordSeed[] {
       custom_slots: customSlotsJson([`${sampleDay(9)}T09:00`, `${sampleDay(23)}T15:30`, `${sampleDay(41)}T11:00`]),
       external_id: sampleExternalId("schedule", "buffer"),
     },
-    refs: {
-      integration_id: sampleExternalId("integration", "buffer"),
-      location_id: sampleExternalId("location", "hq"),
-    },
+    relations: [
+      { relation_kind: "schedule_integration", target_external_id: sampleExternalId("integration", "buffer") },
+      { relation_kind: "schedule_location", target_external_id: sampleExternalId("location", "hq") },
+    ],
   });
   return rows;
 }

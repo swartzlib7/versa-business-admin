@@ -136,6 +136,11 @@ export function ensureDurableCatalog(): void {
       .then(() => import("@/lib/statistics/feed-upgrade"))
       .then((mod) => mod.moveUnitsShippedToStockUnit())
       .catch((err) => console.error("Moving Units Shipped to the stock unit failed:", err))
+      // 1.0.35: a Schedule's Integration and Location fields become bridges, once, before the
+      // engine starts (an integration on a Schedule runs at the Schedule's times).
+      .then(() => import("@/lib/relations/upgrade"))
+      .then((mod) => mod.carryScheduleFieldsToBridges())
+      .catch((err) => console.error("Carrying Schedule fields over to bridges failed (after an upgrade: npm run db:migrate):", err?.message ?? err))
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err));

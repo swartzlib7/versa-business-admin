@@ -30,7 +30,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SubTabBar } from "@/components/ui/sub-tab-bar";
 import { OrganizationsPanel, OrgTypeListingPanel, PrimaryOrgPanel } from "@/components/organizations/organizations-panel";
-import { DivisionConfigPanel, RecordRelationsPanel } from "@/components/zones/element-config-panel";
+import { DivisionConfigPanel } from "@/components/zones/element-config-panel";
+import { RelatedBox } from "@/components/zones/related-box";
 import { LayoutDrivenForm } from "@/components/catalog/layout-driven-form";
 import { useSavedRuntimeLayouts } from "@/lib/catalog/use-saved-runtime-layouts";
 import { dataTypeToUiKind, helpForField, optionsFromValueSets, type ValueSetOptionSource } from "@/lib/catalog/layout-to-fields";
@@ -1961,6 +1962,13 @@ function ListingPanel({
               ? (row) => renderExpandedRow(row.id)
               : undefined
           }
+          // 1.0.35: a flat record (Schedule, Location, Event, Knowledge) opens as the Edit Record
+          // form in its list; its bridges show under that form.
+          renderEditExtra={
+            panel.recordTypeApiName && !isHeaderLines && !isStatLines
+              ? (row) => <RelatedBox key={"related-" + row.id} recordId={row.id} accent={accent} />
+              : undefined
+          }
           expandedEditing={viewMode === "instances" ? expandedEditing : undefined}
           onRowEdit={
             viewMode === "instances" && onRowEdit
@@ -2809,7 +2817,7 @@ function TabPanel({
                 onRecordCreated={openCreatedRecord}
                 flashMessage={flash?.id === recordId ? flash.message : ""}
               />
-              <RecordRelationsPanel key={"relations-" + recordId} recordId={recordId} accent={accent} />
+              <RelatedBox key={"relations-" + recordId} recordId={recordId} accent={accent} />
               <LinkedFromPanel key={"linked-" + recordId} recordId={recordId} accent={accent} />
               <ListingPanel
                 panel={{ ...panel, id: panel.id + "-detail", summary: "" }}

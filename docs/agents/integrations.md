@@ -78,6 +78,29 @@ curl -sS -X POST "https://<domain>/api/statistics/<statistic id>/lines" \
 
 HTTP Basic (`-u email:password`) was removed in 1.0.20 and answers `401 BASIC_REMOVED`.
 
+## On a Schedule (1.0.35)
+
+An Integration that is bridged to a Schedule runs at the Schedule's times; `interval_seconds` is then not used. One on no Schedule runs every `interval_seconds`, as before.
+
+```bash
+# Put an integration on a schedule, 15 minutes after each of the schedule's times
+curl -sS -X POST "$BASE/api/records/$SCHEDULE_ID/relations" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"kind":"schedule_integration","record_id":"'"$INTEGRATION_ID"'","data":{"offset_minutes":15}}'
+# Which timer applies, and the next run (groups[].note and rows[].summary)
+curl -sS "$BASE/api/records/$INTEGRATION_ID/relations" -H "Authorization: Bearer $TOKEN"
+# Change the Timing; take it off the schedule
+curl -sS -X PATCH "$BASE/api/relations/$BRIDGE_ID" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"data":{"offset_minutes":0}}'
+curl -sS -X DELETE "$BASE/api/relations/$BRIDGE_ID" -H "Authorization: Bearer $TOKEN"
+```
+
+- `offset_minutes`: 0 is at the time, 15 is 15 minutes after, -15 is 15 minutes before. A whole number.
+- A Schedule's times: Recurring counts from `starts_at` (a wall clock in the install's time zone, e.g. `2026-11-30T23:00`) every `interval_count` × `interval_unit`; One-time is `occurs_at`; Custom is `custom_slots`. With `starts_at` empty a Recurring Schedule counts from when it was made.
+- Only a Schedule with status `active` runs anything. A Schedule's past times never run for an integration bridged later. After a stop, the latest missed time runs once.
+- A failed run (`last_error` set) is tried again every `interval_seconds` until a run succeeds; after five failed calls in a row the status becomes `error` and it stops. Fix the cause and set the status to `active`.
+- An integration can be on several Schedules. Bridged to none, it is back on `interval_seconds`.
+- Do not set `integration_id` or `location_id` on a Schedule: both are retired and the save answers `400 RETIRED_FIELD`. A Schedule's Locations are bridges of kind `schedule_location`.
+- Add the bridge with the call above, or list it in a record save's `relations` (`{ "relation_kind": "schedule_integration", "record_id": "<integration id>", "data": { ... } }`, on the Schedule). A save that lists `relations` replaces the record's own outgoing bridges: the ones it lists stay as they are, the others are removed.
+
 ## Checking
 
 - Integration `last_run_at`, `last_result` (push: what was sent; pull: each line's window `from … to …` in the partner's clock and how many were new), `last_error`, status. `error` = five failed sends in a row or a refused token; fix the cause, set it to `active`.

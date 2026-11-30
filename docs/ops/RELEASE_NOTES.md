@@ -1,9 +1,25 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.34 (2026-11-29)
+**Current:** 1.0.35 (2026-11-29)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.35 — records bridged to each other, and an integration on a Schedule
+
+**Migration 0027** (`npm run db:migrate`). No new libraries. Catalog seed pack `1.0.35-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.33.
+
+- **A Related box on records.** An open record shows the records it is bridged to, one list per kind of bridge, and you add and remove them there. The bridges (bridging records) join two records without either one holding a field for the other, so a Schedule can have many integrations and an integration can be on many Schedules. Seven kinds come with VBA: an integration on a Schedule, and the pairs of the Environment (Event and Schedule, Schedule and Location, Event and Location, Knowledge and Location, Knowledge and Event, Knowledge and Schedule). The same list shows from either end.
+- **An integration on a Schedule runs at the Schedule's times.** Open a Schedule (Environment → Schedule) and use **Add an integration** in its Related box. From then on that integration runs when the Schedule says, and its own **Every (seconds)** is used only to try again after a run that failed. An integration on no Schedule runs on Every (seconds), as before. The Related box on the Integration says which of the two applies and when the next run is.
+- **Timing.** Each integration on a Schedule has a **Timing**: at the time, or a number of minutes before or after it. "Ledger export at the time, Audit report 15 minutes after" is two integrations on one Schedule.
+- **Schedules have Starts at.** A Recurring Schedule counts from **Starts at** ("every 1 day from 1 November, 23:00"). Days, weeks, months and years follow the calendar in the install's time zone, so 23:00 stays 23:00 when the clocks change, and the 31st falls on the last day of a shorter month. With Starts at empty, the count starts when the Schedule was made; the Related box says so.
+- **What a Schedule does not do.** Only an **Active** Schedule runs anything. A Schedule's past times never run for an integration added later. After the server was stopped, the latest missed time runs once at the start. 
+- **A run that fails is tried again.** An integration on a Schedule whose run failed runs again every **Every (seconds)** until a run succeeds; its Related box says so. After five failed calls in a row it stops with status **Error**, as an integration on no Schedule does. A failure from before it was put on the Schedule is not tried again: it waits for the Schedule's next time.
+- **A Schedule's Integration and Location fields are retired.** A Schedule had one of each, and nothing read them. Both are now bridges (many of each). On the first start the values your Schedules hold are carried over to bridges. **Check this after upgrading:** an integration that was named on a Schedule now runs at that Schedule's times, not every few seconds. The start-up log names those Schedules. To put one back on its own timer, remove it from the Schedule.
+- **Retired fields refuse new values.** A save that sets `integration_id` or `location_id` on a Schedule answers `400 RETIRED_FIELD` and says what to do instead. Before, a retired field took the value and did nothing with it.
+- **Fixed: Preview with in the print template maker stopped at 300 records.** It listed only the 300 oldest records of the type, so an install with more invoices than that could not preview a template with a recent one. It now lists them all.
+- **Removed:** the rule "That integration already has a schedule" (an integration can be on several), the read-only Relations panel (the Related box replaces it), and the Records Editor address `?record=<id>` that only that panel's links used.
+- **Over the API:** `GET /api/catalog/relation-kinds` lists the kinds of bridge. `GET /api/records/<id>/relations` adds `groups` (per kind: heading, the bridge's own fields, a note, the rows). `POST /api/records/<id>/relations` with `{ "kind", "record_id", "data" }` adds a bridge from either end. `PATCH /api/relations/<id>` with `{ "data": { "offset_minutes": 15 } }` changes its Timing; `DELETE /api/relations/<id>` removes it. A record save that sends `relations` keeps the bridges it lists as they are, and is refused when a bridge joins the wrong two types.
 
 ## 1.0.34 — print templates in one place, every pick list value can be edited
 

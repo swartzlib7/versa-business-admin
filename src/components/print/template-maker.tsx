@@ -416,7 +416,7 @@ function TemplateMaker({ type, typeLabel, template, onBack }: { type: string; ty
     });
     void api<{ data?: Array<{ id: string; name: string }> }>(`/api/records?type=${encodeURIComponent(type)}`).then((r) => {
       const rows = (r.json?.data ?? []).map((x) => ({ id: x.id, name: x.name }));
-      setRecords(rows.slice(0, 300));
+      setRecords(rows);
       setPreviewRecord((cur) => cur || rows[0]?.id || "");
     });
   }, [type, template, typeLabel]);

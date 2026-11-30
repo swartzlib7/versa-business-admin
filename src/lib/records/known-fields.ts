@@ -13,9 +13,12 @@
  *   them back unchanged and still saves.
  * - An unknown key sent empty is dropped instead of refused: it would store nothing.
  * - Lines are checked the same way, against the line's stored values by line id.
+ * - 1.0.35: a retired field (`retired` on its definition) is known, and the value a record already
+ *   holds is left alone, but a save that sets a new value on it is refused (RETIRED_FIELD) with the
+ *   way to do it now. Otherwise the value would be stored and do nothing.
  */
 import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
-import { fieldApiNamesWithHidden, listFieldDefinitions, type FieldDefinition } from "@/lib/fixtures/catalog";
+import { fieldApiNamesWithHidden, listFieldDefinitions, retiredFields, type FieldDefinition } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
 
 /** Keys every record may carry that are not catalog fields on every type. */
@@ -34,7 +37,7 @@ type StoredLine = { id: string; data?: Record<string, unknown> | null };
 
 export type KnownFieldsResult<L extends LineIn> =
   | { ok: true; data: Record<string, string>; lines?: L[] }
-  | { ok: false; message: string; unknown: string[] };
+  | { ok: false; message: string; unknown: string[]; code?: "RETIRED_FIELD" };
 
 function distance(a: string, b: string): number {
   const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -105,6 +108,18 @@ export function checkKnownFields<L extends LineIn>(args: {
     !known.has(key) &&
     !SYSTEM_KEYS.has(key) &&
     !(base && Object.prototype.hasOwnProperty.call(base, key) && String(base[key] ?? "") === value);
+
+  for (const field of retiredFields(args.object)) {
+    const value = args.data[field.api_name];
+    if (value === undefined || value.trim() === "") continue;
+    if (args.baseline && String(args.baseline[field.api_name] ?? "") === value) continue;
+    return {
+      ok: false,
+      code: "RETIRED_FIELD",
+      unknown: [field.api_name],
+      message: `${args.label}: "${field.api_name}" (${field.label}) was retired in ${field.retired?.in} and no longer does anything. ${field.retired?.use}`,
+    };
+  }
 
   const data: Record<string, string> = {};
   const headerUnknown: string[] = [];
@@ -204,7 +219,7 @@ export function checkOrganizationBody(
     else text[key] = typeof value === "string" ? value : JSON.stringify(value);
   }
   const checked = checkKnownFields({ object: "organization", label: "Organizations", data: text, baseline: current ?? null });
-  if (!checked.ok) return { ok: false, code: "UNKNOWN_FIELD", message: checked.message };
+  if (!checked.ok) return { ok: false, code: checked.code ?? "UNKNOWN_FIELD", message: checked.message };
   // Keep the caller's own values (an organization's data is not all text) for the keys that pass.
   const data: Record<string, unknown> = { ...others };
   for (const key of Object.keys(checked.data)) data[key] = (raw as Record<string, unknown>)[key];

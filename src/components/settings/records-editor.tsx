@@ -434,31 +434,6 @@ export function RecordsEditor() {
     void load();
   }, [load]);
 
-  // Slice F (E2-3): deep-link consumer - /records-editor?record=<id> expands
-  // the owning record type row so the linked record's type is immediately
-  // editable (links live on element-config-panel relation chips).
-  useEffect(() => {
-    const recordId = searchParams.get('record');
-    if (!recordId) return;
-    let cancelled = false;
-    fetch('/api/records/' + encodeURIComponent(recordId), { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (cancelled || !json?.data) return;
-        const inst = json.data as { type_api_name?: string };
-        if (inst.type_api_name) {
-          router.replace(recordsEditorHref({ tab: "types" }));
-          setExpandedType(inst.type_api_name);
-        }
-      })
-      .catch(() => {
-        /* record unavailable - editor still loads normally */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [searchParams, router]);
-
   // Load all fields for the Fields tab
   const loadAllFields = useCallback(async () => {
     setError(null);

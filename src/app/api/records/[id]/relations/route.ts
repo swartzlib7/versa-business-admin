@@ -7,12 +7,23 @@ import {
   recordRelations as recordRelationsTable,
   recordType as recordTypeTable,
 } from '@/lib/db/schema';
-import { getSessionFromRequest, isAuthenticated } from '@/lib/auth';
+import { getSessionFromRequest, isAdmin, isAuthenticated } from '@/lib/auth';
+import { addBridge, relatedGroups } from '@/lib/relations/store';
+// Registers the words the Related box shows for an integration on a Schedule.
+import '@/lib/integrations/schedule-links';
 
 // #249 Slice E2 (rev E section 3.2): both-way relation navigation. Returns
 // outbound relations (this record -> targets) and inbound relations
 // (sources -> this record), with resolved display names and record type
 // labels so the UI renders navigation without extra fetches.
+//
+// 1.0.35 (state_zone_erd.md "The model as confirmed"): also `groups`, one per kind of bridge this
+// record's type takes part in (src/lib/relations/kinds.ts), empty ones included, each with its
+// heading from this end, the bridge's own fields, and its rows. `other` lists bridges of a kind
+// that is not in the list of kinds. POST adds one bridge:
+//   { "kind": "schedule_integration", "record_id": "<the other end>", "data": { "offset_minutes": 15 } }
+// from either end (or "organization_id" for a kind that joins an organization). A bridge's own
+// fields are changed, and a bridge removed, at /api/relations/<bridge id>.
 
 export async function GET(
   request: Request,
@@ -108,6 +119,7 @@ export async function GET(
             target_type_label: recordInfo.get(r.targetRecordId)?.type_label,
             target_kind: 'record' as const,
             relation_kind: r.relationKind,
+            data: r.data ?? {},
           }
         : {
             id: r.id,
@@ -119,6 +131,7 @@ export async function GET(
               '',
             target_kind: 'organization' as const,
             relation_kind: r.relationKind,
+            data: r.data ?? {},
           },
     );
   const inbound = rows
@@ -130,7 +143,42 @@ export async function GET(
       source_name: recordInfo.get(r.sourceRecordId)?.name ?? r.sourceRecordId,
       source_type_label: recordInfo.get(r.sourceRecordId)?.type_label,
       relation_kind: r.relationKind,
+      data: r.data ?? {},
     }));
 
-  return NextResponse.json({ data: { outbound, inbound } });
+  const related = await relatedGroups(id);
+  const otherIds = new Set((related?.other ?? []).map((b) => b.id));
+  return NextResponse.json({
+    data: {
+      outbound,
+      inbound,
+      groups: related?.groups ?? [],
+      other: [...outbound, ...inbound].filter((row) => otherIds.has(row.id)),
+    },
+  });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = getSessionFromRequest(request);
+  if (!isAuthenticated(session)) {
+    return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } }, { status: 401 });
+  }
+  if (!isAdmin(session)) {
+    return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'Admin session required.' } }, { status: 403 });
+  }
+  const { id } = await context.params;
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: { code: 'INVALID_JSON', message: 'Request body must be JSON.' } }, { status: 400 });
+  }
+  const result = await addBridge(id, body);
+  if (!result.ok) {
+    return NextResponse.json({ error: { code: result.code, message: result.message } }, { status: result.status });
+  }
+  return NextResponse.json({ data: result.bridge }, { status: 201 });
 }

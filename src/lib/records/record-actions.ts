@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { adapter } from "@/lib/data/adapter";
-import { listFieldDefinitions } from "@/lib/fixtures/catalog";
+import { listFieldDefinitions, retiredFields } from "@/lib/fixtures/catalog";
 import { createInstance, getInstance, updateInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { foldRecordTypeApiName } from "@/lib/catalog/name-aliases";
 import { getRecordType } from "@/lib/fixtures/record-types";
@@ -30,6 +30,8 @@ function copyContent(source: RecordInstance): { data: Record<string, string>; li
     ...fields.filter((f) => f.read_only).map((f) => f.api_name),
     // 1.0.26: a copy takes the next number, not the source's.
     ...fields.filter((f) => f.auto_number).map((f) => f.api_name),
+    // 1.0.35: a retired field's value stays on the record that holds it; a copy starts without it.
+    ...retiredFields(objectFor(source.type_api_name)).map((f) => f.api_name),
   ]);
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(source.data ?? {})) if (!drop.has(k)) data[k] = String(v ?? "");

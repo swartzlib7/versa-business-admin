@@ -2,7 +2,7 @@
 
 **Product:** Versa - Business Admin (VBA)  
 **Audience:** Staff who **use** VBA after it is installed — Administrators and members working in Records, Organization, Environment, Statistics, Settings, and the public site.  
-**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, §9 Jobs, estimates, invoices and bills, §10 Integrations, §11 Printing and §12 Stock are written. Sections 1–3, 5 and 6 stay planned.  
+**Status:** §4 Statistics, §7 Page Builder, §8 Assets, documents and mileage, §9 Jobs, estimates, invoices and bills, §10 Integrations, §11 Printing, §12 Stock and §13 Related records and Schedules are written. Sections 1–3, 5 and 6 stay planned.  
 **Ops (install / configure / maintain / enhance):** [`BUSINESS_ADMIN_OPS_MANUAL.md`](BUSINESS_ADMIN_OPS_MANUAL.md)  
 **Implement / enhance (forms, listings, twin, deploy):** [`WORKING_WITH_VBA.md`](WORKING_WITH_VBA.md)
 
@@ -394,6 +394,15 @@ On a receiving Integration the filter decides what is kept; anything else is lis
 - **A delete on the other install never deletes your copy.** The copy says **Deleted at the source on …** and stays. A deleted statistic value stays too.
 - Statistic values never land on the wrong day: if someone changed the copy's Frequency or Start, values are refused (Error, "Header settings differ"); **Resend all** on the sender puts the copy right.
 
+### Run an integration on a Schedule (1.0.35)
+
+An integration has two timers, and one rule decides which applies:
+
+- **On a Schedule**, it runs at the Schedule's times. Its own **Every (seconds)** is used only to try again after a run that failed.
+- **On no Schedule**, it runs on its own **Every (seconds)**, as before.
+
+Open the Integration: its **Related** box says which applies, and when the next run is. To put it on a Schedule, see §13.
+
 ### Tokens
 
 - A token is shown once. To replace it, press **Issue token** again: the old one stops at once, so paste the new one on the other side straight away.
@@ -594,3 +603,51 @@ An admin can give a **Custom Record type** (Header and lines) the same abilities
 
 Built-in types (Shipments, Stock Receipts …) show what VBA set for them; those are not changed here.
 
+## 13. Related records and Schedules (1.0.35)
+
+### The Related box
+
+Some records belong together without one of them holding a field for the other: a Schedule and the integrations it runs, an Event and where it happens, a Knowledge record and the Events it is about. VBA keeps these as **bridges**. A bridge joins two records and can carry something of its own (an integration's Timing on a Schedule).
+
+An open record shows its bridges in a **Related** box under its details, one list per kind of bridge. The same bridge shows from both ends: an integration on a Schedule is listed on the Schedule ("Integrations on this schedule") and on the Integration ("On these schedules").
+
+- **Add:** press the **+ Add** line of the list, pick from the records offered (alphabetical; one that is bridged already is not offered again), then **Add**.
+- **Remove:** **Remove** on the row. The bridge goes; both records stay.
+- A list can have any number of rows, and a record can be on any number of lists.
+- **Clone** copies a record without its bridges: the copy starts with empty lists.
+
+The kinds of bridge that come with VBA:
+
+| On | Lists |
+|---|---|
+| A Schedule | Integrations on this schedule, Events on this schedule, Locations, Knowledge |
+| An Integration | On these schedules |
+| An Event | Schedules, Locations, Knowledge |
+| A Location | Schedules here, Events here, Knowledge |
+| A Knowledge record | Locations, Events, Schedules |
+
+### What a Schedule's times are
+
+- **Recurring:** from **Starts at**, then every **Interval count** × **Interval unit** ("every 1 day from 1 November, 23:00"). Days, weeks, months and years follow the calendar in the install's time zone: 23:00 stays 23:00 when the clocks change, and a monthly Schedule that starts on the 31st falls on the last day of a shorter month. With **Starts at** empty, the count starts when the Schedule was made.
+- **One-time:** **Occurs at**.
+- **Custom:** each of its **Custom times**.
+
+The Related box on a Schedule shows its **Next time**.
+
+### Put an integration on a Schedule
+
+1. Open the Schedule: Environment → Schedule → the Schedule.
+2. In **Related**, under **Integrations on this schedule**, press **+ Add an integration**, pick it, choose its **Timing**, press **Add**.
+3. **Timing** places the run against each of the Schedule's times: **at the time**, or a number of minutes **before** or **after** it. Change it on the row at any time.
+
+What to expect:
+
+- The row says when the integration next runs.
+- Only an **Active** Schedule runs anything, and only an **Active** integration runs.
+- A Schedule's past times do not run for an integration you add today: its first run is the next time.
+- An integration can be on several Schedules; it runs at each one's times.
+- If the server was stopped over a time, the latest missed time runs once when it starts again.
+- A run that fails is tried again every **Every (seconds)** until a run succeeds (the Integration's **Last error** says what went wrong, and its Related box says it is trying again). After five failed calls in a row the integration stops with status **Error**: fix the cause, then set it back to **Active**.
+- **Remove** it from every Schedule and it runs on its own **Every (seconds)** again.
+
+Events, Locations and Knowledge on a Schedule are bridges you can see from both ends. A Schedule does not yet make Events by itself.

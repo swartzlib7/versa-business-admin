@@ -24,6 +24,7 @@ import {
 } from '@/lib/public/pairing-unique';
 import { catalogIdFromPair } from '@/lib/public/render-drivers';
 import { RENDER_DRIVER_TYPE } from '@/lib/public/render-driver-locks';
+import { isPostgresDataSource } from '@/lib/db/data-source';
 import { stampPairingFromDriver } from '@/lib/public/stamp-pairing-record';
 
 // #245 Slice E1 (rev E section 4.2): Horizon 1 persistence. When the adapter
@@ -153,8 +154,18 @@ export async function POST(request: Request) {
       record_id?: string;
       organization_id?: string;
       relation_kind?: string;
+      data?: Record<string, unknown>;
     }> | undefined,
   } satisfies CreateInstanceInput;
+  // 1.0.35: bridges of a known kind join the kind's two types and carry only its fields.
+  if (input.relations && isPostgresDataSource()) {
+    const { checkRelationList } = await import('@/lib/relations/store');
+    const relationsChecked = await checkRelationList(input.type_api_name, input.relations);
+    if (!relationsChecked.ok) {
+      return NextResponse.json({ error: { code: relationsChecked.code, message: relationsChecked.message } }, { status: relationsChecked.status });
+    }
+    input.relations = relationsChecked.relations;
+  }
   // 1.0.15 save pipeline: derived fields, formulas, summaries, allocation checks.
   const prepared = await prepareRecordWrite({
     typeApiName: foldRecordTypeApiName(input.type_api_name),

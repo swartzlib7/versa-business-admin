@@ -771,6 +771,19 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.30 or later. No new
 
 Health reports `"version":"1.0.34"`.
 
+### 5.2.33 Existing install to 1.0.35 (records bridged to each other, an integration on a Schedule)
+
+Same steps as §5.2.1. **Migration 0027** (`npm run db:migrate`): one column, `data`, on `record_relations`, for a bridge's own fields. No new libraries. Catalog seed pack `1.0.35-r1`. Back up first (`npm run backup`).
+
+- **Run the migration before the restart.** Without it the integration engine cannot read which integrations are on a Schedule and runs nothing; the log says "could not read which integrations are on a schedule ... npm run db:migrate" every few seconds until it is run.
+- **On the first start**, once: every Schedule's **Integration** and **Location** values are carried over to bridges (the Related box on the Schedule). The log says how many, and names the Schedules whose integration now runs at the Schedule's times. The step is recorded in the site settings (`upgrade_steps_done`: `schedule-fields-to-bridges`) and never runs again, so a bridge you remove afterwards stays removed.
+- **Check each integration that was named on a Schedule.** Until 1.0.34 the Schedule's Integration field did nothing and the integration ran on its own **Every (seconds)**. From 1.0.35 it runs at the Schedule's times (for a Schedule with no **Starts at**: counted from when the Schedule was made). If that is not what you want, open the Schedule and **Remove** the integration from its Related box; it then runs on Every (seconds) again. An install with no Schedule that named an integration is not affected.
+- **Scripts and agents:** a save that sets `integration_id` or `location_id` on a Schedule now answers `400 RETIRED_FIELD` (the message gives the call to use). The error `SCHEDULE_INTEGRATION` ("That integration already has a schedule") is gone: an integration can be on several Schedules.
+- **A run that fails** on a Schedule is tried again every **Every (seconds)** until a run succeeds; after five failed calls in a row the integration's status becomes **Error** and it stops (the log says "stopped (status Error)"). Fix the cause, then set it back to Active.
+- Check after the restart: health shows `"version":"1.0.35"`; Environment → Schedule → open a Schedule: the form has **Starts at** and no Integration or Location field, and a **Related** box under it; Collaboration → Vendor → Integrations → open one: its Related box says "On no schedule: it runs on its own Every (seconds)" or names its Schedules and the next run.
+
+Health reports `"version":"1.0.35"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -879,6 +892,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-29 | §5.2.33: upgrade to 1.0.35 (migration 0027; the Related box and the kinds of link; an integration on a Schedule runs at the Schedule's times; a Schedule's Integration and Location fields carried over to bridges once and retired). |
 | 2026-11-29 | §5.2.32: upgrade to 1.0.34 (no migration; Print Templates tab leaves Custom Records, Records Editor lists every template; pick list values that come with VBA take a label and can be hidden, and are no longer deleted). |
 | 2026-11-28 | §5.2.31: upgrade to 1.0.33 (no migration; Units Shipped counts the stock unit, one-time move of shipment statistics; rules follow a renamed pick list value; dark panel behind the home slides on light themes). |
 | 2026-11-28 | §5.2.29: upgrade to 1.0.32 (no migration; pick list editing and rename, units on invoice and shipment lines, declared buttons, second statistics filter, money on printed formulas). §5.2.30: several versions in one upgrade. |

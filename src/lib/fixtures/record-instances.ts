@@ -60,6 +60,8 @@ export interface RecordInstanceRelation {
   target_name?: string;
   target_kind?: 'record' | 'organization';
   relation_kind: string;
+  /** 1.0.35: the bridge's own fields. */
+  data?: Record<string, unknown>;
 }
 
 let mutableInstances: RecordInstance[] = [];
@@ -119,6 +121,8 @@ export interface CreateInstanceInput {
     record_id?: string;
     organization_id?: string;
     relation_kind?: string;
+    /** 1.0.35: the bridge's own fields (its kind's fields, relations/kinds.ts). */
+    data?: Record<string, unknown>;
   }>;
 }
 
@@ -198,6 +202,8 @@ export interface UpdateInstanceInput {
     record_id?: string;
     organization_id?: string;
     relation_kind?: string;
+    /** 1.0.35: the bridge's own fields (its kind's fields, relations/kinds.ts). */
+    data?: Record<string, unknown>;
   }>;
   /**
    * #249 Slice E2 (rev E section 2.5): move the record to another organization

@@ -453,6 +453,8 @@ export const recordRelations = pgTable(
       { onDelete: 'cascade' },
     ),
     relationKind: text('relation_kind').notNull(),
+    // 1.0.35: the bridge's own fields (e.g. offset_minutes on schedule_integration).
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -460,6 +462,7 @@ export const recordRelations = pgTable(
     index('record_relations_source_idx').on(table.sourceRecordId),
     index('record_relations_target_idx').on(table.targetRecordId),
     index('record_relations_target_org_idx').on(table.targetOrganizationId),
+    index('record_relations_kind_idx').on(table.relationKind),
     check(
       'record_relations_target_check',
       sql`(${table.targetRecordId} IS NULL) <> (${table.targetOrganizationId} IS NULL)`,

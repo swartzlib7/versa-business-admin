@@ -1,7 +1,9 @@
 /**
  * The integration engine (1.0.20, state_integrations.md §3.6, §3.8). One loop per
- * process, started at boot. Every few seconds it looks for active Integrations whose
- * interval ("Every (seconds)") has passed:
+ * process, started at boot. Every few seconds it looks for active Integrations that are due.
+ * 1.0.35: an Integration that is on a Schedule (a `schedule_integration` bridge) is due at the
+ * Schedule's times (schedule-run.ts), and again every "Every (seconds)" after a run that failed;
+ * one on no Schedule is due when its interval ("Every (seconds)") has passed, as before. A run does:
  *   send + push    → send waiting Exchange rows to the partner's POST /api/exchange
  *   receive + pull → ask the partner's GET /api/exchange for each line, apply, move the marker
  * Nothing is lost on failure: rows stay queued (push) and the marker stays put (pull).
@@ -15,6 +17,8 @@ import { isTimeZone } from "@/lib/statistics/time-zone";
 import { ALREADY_HERE, EXCHANGE_VERSION, type ExchangeItem, type ItemResult } from "@/lib/integrations/items";
 import { applyItems } from "@/lib/integrations/receive";
 import { endpointProblem, MAX_ITEMS, retryDelayMs } from "@/lib/integrations/rules";
+import { retryDue, scheduledDue, type ScheduleLink } from "@/lib/integrations/schedule-run";
+import { intervalSeconds, loadScheduleLinks } from "@/lib/integrations/schedule-links";
 
 const KEY = "__vbaIntegrationEngine__";
 const TICK_MS = 5_000;
@@ -61,10 +65,30 @@ async function tick(): Promise<void> {
     if (!adapter.listRecords) return;
     const integrations = await adapter.listRecords({ type_api_name: "vendor_integration" });
     const now = Date.now();
+    // 1.0.35: which Integrations are on a Schedule. Read every tick, so a bridge added or removed
+    // on a screen counts within seconds. If the read fails nothing runs this tick: without it the
+    // engine cannot tell which Integrations must wait for a Schedule.
+    let onSchedule: Map<string, ScheduleLink[]>;
+    try {
+      onSchedule = await loadScheduleLinks();
+    } catch (err) {
+      console.warn("Integration engine: could not read which integrations are on a schedule, so nothing ran (after an upgrade: npm run db:migrate):", (err as Error)?.message ?? err);
+      return;
+    }
+    const zone = installTimeZone();
     for (const integration of integrations) {
       if (integration.status !== "active") continue;
-      const every = Math.max(5, Number(integration.data?.interval_seconds) || 60) * 1000;
-      if (now - (s.lastRun.get(integration.id) ?? 0) < every) continue;
+      const links = onSchedule.get(integration.id);
+      if (links?.length) {
+        const lastRunAt = String(integration.data?.last_run_at ?? "");
+        const started = s.lastRun.get(integration.id) ?? 0;
+        const due = scheduledDue(links, lastRunAt, started, new Date(now), zone);
+        // A failed run is tried again at the integration's own Every (seconds) until one succeeds.
+        if (!due.due && !retryDue(links, lastRunAt, integration.data?.last_error, started, intervalSeconds(integration.data) * 1000, new Date(now))) continue;
+      } else {
+        const every = intervalSeconds(integration.data) * 1000;
+        if (now - (s.lastRun.get(integration.id) ?? 0) < every) continue;
+      }
       s.lastRun.set(integration.id, now);
       await runOne(integration).catch((err) => console.warn(`Integration ${integration.name}:`, err));
     }
