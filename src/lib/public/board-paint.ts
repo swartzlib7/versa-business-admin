@@ -490,7 +490,7 @@ export function projectGanttPaints(projects: PaintRecord[]): ProjectGanttPreview
       recordId: project.id,
       name: str(project.name) || str(data.name),
       status: str(project.status) || str(data.status),
-      owner: str(data.owner_name) || str(data.owner),
+      owner: str(data.owner_name),
       startDate: str(data.start_date),
       targetDate: str(data.target_date),
       lines,

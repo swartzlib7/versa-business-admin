@@ -49,16 +49,3 @@ const LIVE = new Set<string>([...STAT_HEADER_FIELD_APIS, ...STAT_LINE_FIELD_APIS
 export function isLiveStatField(apiName: string): boolean {
   return LIVE.has(apiName);
 }
-
-export const STAT_HEADER_FALLBACK_FIELDS = [
-  { label: "Name", placeholder: "Locations counted" },
-  { label: "Scale Name", placeholder: "Count" },
-  { label: "Scale Low", placeholder: "0" },
-  { label: "Scale High", placeholder: "100" },
-  { label: "Scale Division", placeholder: "10" },
-  { label: "Frequency type", placeholder: "day", kind: "select" as const },
-  { label: "Frequency start", placeholder: "Mon" },
-  { label: "Frequency quantity", placeholder: "7" },
-  { label: "Start datetime", placeholder: "", kind: "datetime" as const },
-  { label: "Series mode", placeholder: "Dynamic Series", kind: "select" as const },
-];

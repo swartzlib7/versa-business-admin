@@ -16,7 +16,7 @@ import {
 } from "@/lib/catalog/overlay-scope";
 
 /** D4 v1 — stamp of the product seed pack last merged into this overlay. */
-export const CATALOG_SEED_PACK = "1.0.38-r1";
+export const CATALOG_SEED_PACK = "1.0.39-r1";
 
 export type InstalledAgentPackage = {
   id: string;

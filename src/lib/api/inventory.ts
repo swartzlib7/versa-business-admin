@@ -868,13 +868,6 @@ export const API_RESOURCES: ApiResource[] = [
   },
   {
     group: "Public",
-    method: "GET",
-    path: "/api/public/business",
-    auth: "open",
-    summary: "Public business profile.",
-  },
-  {
-    group: "Public",
     method: "POST",
     path: "/api/public/subscribe",
     auth: "open",
@@ -884,51 +877,9 @@ export const API_RESOURCES: ApiResource[] = [
   {
     group: "Public",
     method: "GET",
-    path: "/api/public/services",
-    auth: "open",
-    summary: "Public services list.",
-  },
-  {
-    group: "Public",
-    method: "GET",
     path: "/api/public/products",
     auth: "open",
     summary: "Public products list.",
-  },
-  {
-    group: "Public",
-    method: "GET",
-    path: "/api/public/staff",
-    auth: "open",
-    summary: "Public staff list.",
-  },
-  {
-    group: "Public",
-    method: "GET",
-    path: "/api/public/knowledge-articles",
-    auth: "open",
-    summary: "Public knowledge facet.",
-  },
-  {
-    group: "Public",
-    method: "GET",
-    path: "/api/public/metrics",
-    auth: "open",
-    summary: "Public metrics facet.",
-  },
-  {
-    group: "Public",
-    method: "GET",
-    path: "/api/public/system-landscape",
-    auth: "open",
-    summary: "Public System Landscape facet.",
-  },
-  {
-    group: "Public",
-    method: "GET",
-    path: "/api/public/support-tickets",
-    auth: "open",
-    summary: "Public support facet (Demo mode).",
   },
 ];
 

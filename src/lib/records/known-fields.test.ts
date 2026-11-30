@@ -21,7 +21,7 @@ test("system keys, hidden fields and empty unknown values pass; empty unknown va
   const tx = checkKnownFields({ object: T, label: "Transactions", data: { amount: "5", created_at: "x", last_modified_by: "u", external_id: "", colour: "" } });
   assert.equal(tx.ok, true);
   if (tx.ok) assert.deepEqual(Object.keys(tx.data).sort(), ["amount", "created_at", "external_id", "last_modified_by"]);
-  const hidden = checkKnownFields({ object: "statistics", label: "Statistics", data: { unit: "km", status: "active" } });
+  const hidden = checkKnownFields({ object: "statistics", label: "Statistics", data: { status: "active" } });
   assert.equal(hidden.ok, true, "hidden fields are known");
 });
 
@@ -69,45 +69,73 @@ test("a field beside data is refused with where to put it; route keys are not", 
 
 test("a retired field keeps the value a record holds and refuses a new one, saying what to do instead (1.0.35)", async () => {
   const { checkKnownFields } = await load();
-  const fresh = checkKnownFields({ object: "schedule", label: "Schedules", data: { name: "Nightly", integration_id: "int-1" } });
-  assert.equal(fresh.ok, false);
-  if (fresh.ok) return;
-  assert.equal(fresh.code, "RETIRED_FIELD");
-  assert.deepEqual(fresh.unknown, ["integration_id"]);
-  assert.match(fresh.message, /"integration_id" \(Integration\) was retired in 1\.0\.35 and no longer does anything\./);
-  assert.match(fresh.message, /"kind": "schedule_integration"/);
-  // The value the record already holds comes back unchanged with every save from a form: it passes.
-  const same = checkKnownFields({ object: "schedule", label: "Schedules", data: { name: "Nightly", integration_id: "int-1", location_id: "" }, baseline: { integration_id: "int-1" } });
-  assert.equal(same.ok, true);
-  // A different value is a new value.
-  const changed = checkKnownFields({ object: "schedule", label: "Schedules", data: { location_id: "loc-2" }, baseline: { location_id: "loc-1" } });
-  assert.equal(changed.ok, false);
-  if (!changed.ok) assert.match(changed.message, /schedule_location/);
+  const { applyCatalogOverlay, resetCatalog, listSeedFieldDefinitions } = await import("@/lib/fixtures/catalog");
+  // No shipped field is retired since 1.0.39 removed the last one, so the rule is tried on a line
+  // field and a header field that say they are retired.
+  const line = listSeedFieldDefinitions().find((f) => f.object_api_name === "production_shipment" && f.api_name === "line_description")!;
+  const header = listSeedFieldDefinitions().find((f) => f.object_api_name === "production_shipment" && f.api_name === "carrier")!;
+  resetCatalog();
+  applyCatalogOverlay({
+    fields: [
+      { ...line, id: "x-old-unit", api_name: "c_old_unit", label: "Old unit", is_system: false, active: false, retired: { in: "1.0.32", use: "Use line_uom." } },
+      { ...header, id: "x-old-route", api_name: "c_old_route", label: "Old route", is_system: false, active: false, retired: { in: "1.0.32", use: "Use Carrier.", written_by: "an import" } },
+    ],
+    valueSets: [],
+    valueSetItems: [],
+  });
+  try {
+    // Nothing uses it: a new value on a line is refused.
+    const fresh = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ data: { line_qty_shipped: "2", c_old_unit: "box" } }] });
+    assert.equal(fresh.ok, false);
+    if (!fresh.ok) {
+      assert.equal(fresh.code, "RETIRED_FIELD");
+      assert.match(fresh.message, /"c_old_unit" \(Old unit\) was retired in 1\.0\.32 and no longer does anything\. Use line_uom\./);
+    }
+    // The value an old line already holds comes back with the form: it passes.
+    const same = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ id: "l1", data: { line_qty_shipped: "2", c_old_unit: "box" } }], baselineLines: [{ id: "l1", data: { c_old_unit: "box" } }] });
+    assert.equal(same.ok, true);
+    // A different value is a new value.
+    const changed = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ id: "l1", data: { c_old_unit: "crate" } }], baselineLines: [{ id: "l1", data: { c_old_unit: "box" } }] });
+    assert.equal(changed.ok, false);
+    // 1.0.36: a retired field that code still writes is accepted until that code is gone.
+    const written = checkKnownFields({ object: "production_shipment", label: "Shipments", data: { c_old_route: "north" }, baseline: { c_old_route: "south" } });
+    assert.equal(written.ok, true);
+  } finally {
+    resetCatalog();
+  }
 });
 
-test("a retired field that code still writes is accepted; one nothing uses is refused on lines too (1.0.36)", async () => {
+test("what 1.0.39 removed is unknown, and the message says what to use (the retired guidance is kept)", async () => {
   const { checkKnownFields } = await load();
-  // A Page's Slot is retired but the sample pack still writes it.
-  const page = checkKnownFields({ object: "page", label: "Pages", data: { slot: "facets" }, baseline: { slot: "welcome" } });
-  assert.equal(page.ok, true);
-  // 1.0.38: an Element's Render Option is retired and nothing uses it; its removed fields are named as removed.
+  const schedule = checkKnownFields({ object: "schedule", label: "Schedules", data: { name: "Nightly", integration_id: "int-1" } });
+  assert.equal(schedule.ok, false);
+  if (!schedule.ok) {
+    assert.deepEqual(schedule.unknown, ["integration_id"]);
+    assert.match(schedule.message, /"integration_id" \(Integration\) was removed in 1\.0\.39/);
+    assert.match(schedule.message, /"kind": "schedule_integration"/);
+  }
   const option = checkKnownFields({ object: "driver_pairing", label: "Elements", data: { render_option: "gantt" } });
   assert.equal(option.ok, false);
-  if (!option.ok) assert.equal(option.code, "RETIRED_FIELD");
+  if (!option.ok) assert.match(option.message, /"render_option" \(Render Option\) was removed in 1\.0\.39.*Render output of each Cell/);
   const gone = checkKnownFields({ object: "driver_pairing", label: "Elements", data: { record_mode: "single" } });
   assert.equal(gone.ok, false);
   if (!gone.ok) assert.match(gone.message, /"record_mode" \(Record mode\) was removed in 1\.0\.38/);
-  // A shipment line's old Unit: nothing uses it. A new value on a line is refused.
-  const fresh = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ data: { line_qty_shipped: "2", line_unit: "box" } }] });
-  assert.equal(fresh.ok, false);
-  if (!fresh.ok) {
-    assert.equal(fresh.code, "RETIRED_FIELD");
-    assert.match(fresh.message, /"line_unit" \(Unit\) was retired in 1\.0\.32/);
-    assert.match(fresh.message, /line_uom/);
+  const unit = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ data: { line_qty_shipped: "2", line_unit: "box" } }] });
+  assert.equal(unit.ok, false);
+  if (!unit.ok) assert.match(unit.message, /"line_unit" \(Unit\) was removed in 1\.0\.39.*line_uom/);
+  for (const [object, label, field] of [["page", "Pages", "slot"], ["statistics", "Statistics", "unit"], ["executive_project", "Projects", "owner"], ["render_driver", "Rendering Drivers", "bind_shape"]]) {
+    const result = checkKnownFields({ object, label, data: { [field]: "x" } });
+    assert.equal(result.ok, false, `${object}.${field}`);
+    if (!result.ok) assert.match(result.message, /was removed in 1\.0\.39/);
   }
-  // The value an old line already holds comes back with the form: it passes.
-  const same = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ id: "l1", data: { line_qty_shipped: "2", line_unit: "box" } }], baselineLines: [{ id: "l1", data: { line_unit: "box" } }] });
-  assert.equal(same.ok, true);
+});
+
+test("a removed User field is refused by the Users API check, at the top level or inside data (1.0.39)", async () => {
+  const { removedUserFieldProblem } = await import("@/lib/catalog/removed");
+  assert.equal(removedUserFieldProblem({ name: "Ann", email: "ann@example.com", data: { job_title: "Clerk" } }), null);
+  assert.match(removedUserFieldProblem({ name: "Ann", bio: "Hello" }) ?? "", /Users has no field "bio".*removed in 1\.0\.39/);
+  assert.match(removedUserFieldProblem({ data: { department: "Sales" } }) ?? "", /"department" \(Department \(text\)\) was removed in 1\.0\.39/);
+  assert.match(removedUserFieldProblem({ department_id: "d1" }) ?? "", /department_id/);
 });
 
 test("a field a release removed is unknown, and the message says it was removed and what to use (1.0.36)", async () => {

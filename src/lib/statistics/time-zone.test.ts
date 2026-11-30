@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceFrequency, deriveFrequencyStart, formatStamp, frequencySlotLabels, parseStartDatetime, stampForSlot, stepIndexForDate, toDatetimeLocalValue } from "./frequency";
+import { advanceFrequency, deriveFrequencyStart, formatStamp, frequencySlotLabels, parseStartDatetime, stampForSlot, stepFinder, toDatetimeLocalValue } from "./frequency";
 import { parseStatHeaderConfig } from "./model";
 import { isTimeZone, wallClock, zonedInstant } from "./time-zone";
 
@@ -28,7 +28,7 @@ test("a daily statistic keeps one slot per calendar day across the March and Nov
   const fall = parseStartDatetime("2026-10-31T00:00", NY)!;
   assert.equal(formatStamp(stampForSlot(fall, "day", 1, 2, 7, NY), NY), "2 Nov 2026 @ 00:00:00");
   // A line dated on the day after the change still lands in that day's slot.
-  assert.equal(stepIndexForDate(start, "day", parseStartDatetime("2027-03-14T00:30", NY)!, NY), 2);
+  assert.equal(stepFinder(start, "day", NY)(parseStartDatetime("2027-03-14T00:30", NY)!), 2);
 });
 
 test("hours step by fixed time; weeks, months and years by the calendar in the zone", () => {

@@ -67,14 +67,6 @@ export interface BusinessProfile {
   website: string;
 }
 
-export interface Service {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  features: string[];
-}
-
 export interface Product {
   id: string;
   name: string;
@@ -85,52 +77,6 @@ export interface Product {
   features: string[];
 }
 
-export interface StaffMember {
-  id: string;
-  name: string;
-  role: string;
-  type: "human" | "agent" | "system";
-  bio: string;
-  department: string;
-}
-
-
-// --- I5.3: VBA facet types ---
-
-export interface OtherSystem {
-  id: string;
-  name: string;
-  category: string;
-  status: 'connected' | 'standalone' | 'planned';
-  description: string;
-}
-
-export interface SupportTicket {
-  id: string;
-  subject: string;
-  status: 'open' | 'in_progress' | 'resolved';
-  priority: 'low' | 'normal' | 'high' | 'urgent';
-  customer: string;
-  channel: string;
-  createdAt: string;
-}
-
-export interface Metric {
-  id: string;
-  label: string;
-  value: string;
-  trend: 'up' | 'down' | 'flat';
-  trendValue: string;
-  category: string;
-}
-
-export interface KnowledgeArticle {
-  id: string;
-  title: string;
-  category: string;
-  summary: string;
-  updatedAt: string;
-}
 
 // --- Auth + RBAC types (I5) ---
 
@@ -140,9 +86,6 @@ export interface User {
   email: string;
   role: "admin" | "member";
   type: "human" | "agent" | "system";
-  department: string;
-  department_id?: string;
-  bio: string;
   status: "active" | "inactive";
   data?: Record<string, unknown>;
 }

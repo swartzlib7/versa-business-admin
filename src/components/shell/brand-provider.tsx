@@ -108,10 +108,6 @@ export function brandSurface(
   return resolveLogoSurfaces(brand as unknown as Record<string, unknown>)[id];
 }
 
-export function brandLogoFilter(brand: BrandConfig): string | undefined {
-  return logoSurfaceFilter(brandSurface(brand, "menu"));
-}
-
 export function BrandMark({
   size = "sm",
   className,

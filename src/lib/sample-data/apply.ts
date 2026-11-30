@@ -276,12 +276,10 @@ export async function insertSampleData(opts?: { keepCanvas?: boolean }): Promise
         role: seed.role,
         type: seed.type,
         status: "active",
-        department: seed.department,
-        bio: seed.bio,
         password: seed.password,
         data: {
           external_id: externalId,
-          job_title: seed.job_title ?? seed.bio,
+          ...(seed.job_title ? { job_title: seed.job_title } : {}),
         },
       });
       createdUsers += 1;

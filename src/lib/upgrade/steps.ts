@@ -129,6 +129,12 @@ export const UPGRADE_STEPS: UpgradeStep[] = [
     what: "Elements stored without a record type get their driver's.",
     run: async () => (await import("@/lib/upgrade/page-builder-layers")).stampElementTypes(),
   },
+  {
+    key: "remove-retired-1.0.39",
+    since: "1.0.39",
+    what: "What 1.0.39 removed is taken out of the records and users (fifteen fields nothing reads any more): the stored values are saved to a file first.",
+    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.39"),
+  },
 ];
 
 /** Steps that could be deleted now that no install is older than OLDEST_UPGRADE_FROM. */

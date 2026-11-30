@@ -337,22 +337,47 @@ export function advanceFrequency(d: Date, type: FrequencyType, steps: number, ti
   return new Date(d.getTime());
 }
 
+/** A date further out than this many steps lands in the last one (the search stops there). */
+const STEP_SEARCH_END = 2 ** 20;
+
 /**
  * Which step (counted from the header start, across periods) a date falls in:
  * the largest k with start + k steps <= date. -1 when the date is before the
  * start. 1.0.14, for statistics fed from records.
+ *
+ * 1.0.39 (OI-44): this returns the finder for one statistic. A calendar step start costs
+ * several time-zone conversions, and a statistic asks once for every line of every record it
+ * reads, so the finder keeps each step start it has worked out. Seconds, minutes and hours
+ * are fixed lengths and need no search.
  */
-export function stepIndexForDate(start: Date, type: FrequencyType, date: Date, timeZone: string): number {
-  if (date.getTime() < start.getTime()) return -1;
-  let hi = 1;
-  while (advanceFrequency(start, type, hi, timeZone).getTime() <= date.getTime() && hi < 1_000_000) hi *= 2;
-  let lo = 0;
-  while (hi - lo > 1) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (advanceFrequency(start, type, mid, timeZone).getTime() <= date.getTime()) lo = mid;
-    else hi = mid;
+export function stepFinder(start: Date, type: FrequencyType, timeZone: string): (date: Date) => number {
+  const startAt = start.getTime();
+  const fixed = type === "sec" ? 1000 : type === "min" ? 60_000 : type === "hour" ? 3_600_000 : 0;
+  if (fixed) {
+    return (date) => (date.getTime() < startAt ? -1 : Math.min(Math.floor((date.getTime() - startAt) / fixed), STEP_SEARCH_END - 1));
   }
-  return lo;
+  const starts = new Map<number, number>();
+  const startOf = (k: number): number => {
+    let at = starts.get(k);
+    if (at === undefined) {
+      at = advanceFrequency(start, type, k, timeZone).getTime();
+      starts.set(k, at);
+    }
+    return at;
+  };
+  return (date) => {
+    const at = date.getTime();
+    if (at < startAt) return -1;
+    let hi = 1;
+    while (hi < STEP_SEARCH_END && startOf(hi) <= at) hi *= 2;
+    let lo = 0;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (startOf(mid) <= at) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
 }
 
 /** Header window shifted so this period graph starts on its own first slot. */

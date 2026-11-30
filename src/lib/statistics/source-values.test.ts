@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseStartDatetime, stepIndexForDate } from "./frequency";
+import { advanceFrequency, parseStartDatetime, stepFinder } from "./frequency";
 import { computeSourceSteps, statSourceFromData, stepToSeriesSlot, withRecordFields } from "./source-values";
 
 const NY = "America/New_York";
@@ -8,12 +8,12 @@ const at = (wall: string) => parseStartDatetime(wall, NY)!;
 
 test("a date lands in the step it falls in", () => {
   const start = at("2026-01-01T00:00");
-  assert.equal(stepIndexForDate(start, "month", at("2026-01-31"), NY), 0);
-  assert.equal(stepIndexForDate(start, "month", at("2026-11-19"), NY), 10);
-  assert.equal(stepIndexForDate(start, "month", at("2027-02-01"), NY), 13);
-  assert.equal(stepIndexForDate(start, "day", at("2026-01-08"), NY), 7);
-  assert.equal(stepIndexForDate(start, "week", at("2026-01-15"), NY), 2);
-  assert.equal(stepIndexForDate(start, "month", at("2025-12-31"), NY), -1);
+  assert.equal(stepFinder(start, "month", NY)(at("2026-01-31")), 0);
+  assert.equal(stepFinder(start, "month", NY)(at("2026-11-19")), 10);
+  assert.equal(stepFinder(start, "month", NY)(at("2027-02-01")), 13);
+  assert.equal(stepFinder(start, "day", NY)(at("2026-01-08")), 7);
+  assert.equal(stepFinder(start, "week", NY)(at("2026-01-15")), 2);
+  assert.equal(stepFinder(start, "month", NY)(at("2025-12-31")), -1);
 });
 
 const config = { startDatetime: "2026-01-01T00:00", frequencyType: "month" as const, frequencyQty: 12, seriesMode: "dynamic" as const, timeZone: NY };
@@ -128,3 +128,23 @@ test("1.0.33: a stock-unit Value field reads the typed quantity on lines that ha
   const typed = computeSourceSteps(config, { ...shipped, valueFallbackField: null }, [{ ship_date: "2026-03-09", line_qty_shipped: "250" }]);
   assert.equal(typed.size, 0);
 });
+
+test("1.0.39: one finder, asked in any order, answers as the definition does (the last step that starts on or before the date)", () => {
+  const start = parseStartDatetime("2026-01-31T09:30", NY)!;
+  // Dates on both sides of the two DST changes, a month end, and far out.
+  const dates = ["2026-01-31T09:30", "2026-01-31T09:29:59", "2026-02-01", "2026-02-28T09:30", "2026-03-08T02:30", "2026-03-08T09:29", "2026-03-31T09:30", "2026-11-01T01:30", "2026-11-01T09:30", "2027-01-31T09:29", "2031-07-04T12:00", "2026-02-01", "2026-01-31T10:30:00"];
+  for (const type of ["sec", "min", "hour", "day", "date", "datetime", "week", "month", "year", "decade"] as const) {
+    const find = stepFinder(start, type, NY);
+    for (const written of dates) {
+      const date = parseStartDatetime(written, NY)!;
+      const k = find(date);
+      if (date.getTime() < start.getTime()) {
+        assert.equal(k, -1, `${type} ${written}`);
+        continue;
+      }
+      assert.ok(advanceFrequency(start, type, k, NY).getTime() <= date.getTime(), `${type} ${written}: step ${k} starts on or before it`);
+      assert.ok(advanceFrequency(start, type, k + 1, NY).getTime() > date.getTime() || k === 2 ** 20 - 1, `${type} ${written}: step ${k + 1} starts after it`);
+    }
+  }
+});
+

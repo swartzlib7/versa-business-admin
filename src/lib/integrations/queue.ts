@@ -57,8 +57,13 @@ export async function queueRecordChange(record: RecordInstance, action: "upsert"
   }
 }
 
-/** After a graph line changes. The statistic must itself be sent, with its lines. */
-export async function queueStatLineChange(headerId: string, line: StatLineRow, action: "upsert" | "delete"): Promise<void> {
+/**
+ * After graph lines of one statistic change. The statistic must itself be sent, with its lines.
+ * 1.0.39 (OI-44): takes all the lines one write changed, so the integrations and the statistic
+ * are read once for them, not once per line.
+ */
+export async function queueStatLineChanges(headerId: string, lines: StatLineRow[], action: "upsert" | "delete"): Promise<void> {
+  if (!lines.length) return;
   const integrations = await sendingIntegrations();
   if (!integrations.length) return;
   const { adapter } = await import("@/lib/data/adapter");
@@ -68,7 +73,7 @@ export async function queueStatLineChange(headerId: string, line: StatLineRow, a
     const flow = lineFor(integration, "statistics");
     if (!flow || String(flow.data.flow_include_lines ?? "true") === "false") continue;
     if (!recordMatchesFilter(header, parsePairingFilter(flow.data.flow_filter))) continue;
-    await enqueue(integration, statLineItem(headerId, line, action, statZoneOf(header)));
+    for (const line of lines) await enqueue(integration, statLineItem(headerId, line, action, statZoneOf(header)));
   }
 }
 

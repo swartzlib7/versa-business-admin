@@ -261,7 +261,7 @@ export async function captureStatLineDb(input: CaptureLineInput): Promise<Captur
       })
       .where(eq(statLineTable.id, taken.id))
       .returning();
-    await notifyIntegrations(input.headerId, mapRow(filled[0]), 'upsert');
+    await notifyIntegrations(input.headerId, [mapRow(filled[0])], 'upsert');
     return { ok: true, line: mapRow(filled[0]) };
   }
 
@@ -277,7 +277,7 @@ export async function captureStatLineDb(input: CaptureLineInput): Promise<Captur
         stamp,
       })
       .returning();
-    await notifyIntegrations(input.headerId, mapRow(inserted[0]), 'upsert');
+    await notifyIntegrations(input.headerId, [mapRow(inserted[0])], 'upsert');
     return { ok: true, line: mapRow(inserted[0]) };
   } catch (err) {
     // Drizzle wraps query failures in DrizzleQueryError; the underlying Postgres
@@ -381,7 +381,7 @@ export async function updateStatLineDb(input: {
     })
     .where(eq(statLineTable.id, input.lineId))
     .returning();
-  await notifyIntegrations(input.headerId, mapRow(updated[0]), 'upsert');
+  await notifyIntegrations(input.headerId, [mapRow(updated[0])], 'upsert');
   return { ok: true, line: mapRow(updated[0]) };
 }
 
@@ -408,12 +408,15 @@ export async function deleteStatLineDb(lineId: string): Promise<boolean> {
     .delete(statLineTable)
     .where(eq(statLineTable.id, lineId))
     .returning({ id: statLineTable.id });
-  if (deleted.length && before.length) await notifyIntegrations(before[0].headerId, mapRow(before[0]), 'delete');
+  if (deleted.length && before.length) await notifyIntegrations(before[0].headerId, [mapRow(before[0])], 'delete');
   return deleted.length > 0;
 }
 
 /** Re-export for the API route (parse errors surface in one body). */
 export { parseStatHeaderConfig };
+
+/** Lines written by one statement (writeComputedStatLines). */
+const WRITE_AT_ONCE = 1000;
 
 /**
  * 1.0.14: write values computed from source records (statistics fed from
@@ -433,53 +436,61 @@ export async function writeComputedStatLines(
   const db = getDb();
   const rows = await listStatLinesDb(headerId);
   const byKey = new Map(rows.map((ln) => [(ln.series - 1) * qty + ln.slot, ln]));
+  // 1.0.39 (OI-44): the lines this call changed, as written, so exactly those are told to the integrations.
+  const changed: StatLineRow[] = [];
+  // 1.0.39 (OI-46): written in a few statements, not one per step. A date far from the others
+  // (a mistyped year) makes a statistic fill every empty step up to it.
+  const fresh: Array<typeof statLineTable.$inferInsert> = [];
+  const revalued = new Map<string, string[]>();
   let written = 0;
-  let cleared = 0;
   for (const [k, value] of values) {
-    const series = Math.floor(k / qty) + 1;
-    const slot = k % qty;
     const text = String(value);
     const existing = byKey.get(k);
     if (existing) {
       if (existing.value.trim() !== '' && Number(existing.value) === value && existing.source === 'records') continue;
-      await db
-        .update(statLineTable)
-        .set({ value: text, source: 'records', capturedAt: new Date(), updatedAt: new Date() })
-        .where(eq(statLineTable.id, existing.id));
+      revalued.set(text, [...(revalued.get(text) ?? []), existing.id]);
     } else {
-      await db.insert(statLineTable).values({
-        headerId,
-        series,
-        slot,
-        value: text,
-        source: 'records',
-        stamp: resolveStamp(cfg, series, slot),
-      });
+      const series = Math.floor(k / qty) + 1;
+      const slot = k % qty;
+      fresh.push({ headerId, series, slot, value: text, source: 'records', stamp: resolveStamp(cfg, series, slot) });
     }
     written++;
   }
-  for (const [k, ln] of byKey) {
-    if (values.has(k) || ln.source !== 'records' || ln.value.trim() === '') continue;
-    await db.update(statLineTable).set({ value: null, updatedAt: new Date() }).where(eq(statLineTable.id, ln.id));
-    cleared++;
+  const emptied = [...byKey]
+    .filter(([k, ln]) => !values.has(k) && ln.source === 'records' && ln.value.trim() !== '')
+    .map(([, ln]) => ln.id);
+  const cleared = emptied.length;
+  const inParts = <T,>(all: T[]): T[][] => Array.from({ length: Math.ceil(all.length / WRITE_AT_ONCE) }, (_, n) => all.slice(n * WRITE_AT_ONCE, (n + 1) * WRITE_AT_ONCE));
+  for (const part of inParts(fresh)) {
+    changed.push(...(await db.insert(statLineTable).values(part).returning()).map(mapRow));
   }
-  if (written || cleared) {
-    const changedSince = new Date(Date.now() - 5_000);
-    for (const ln of await listStatLinesDb(headerId)) {
-      if (ln.updated_at && Date.parse(ln.updated_at) >= changedSince.getTime()) await notifyIntegrations(headerId, ln, 'upsert');
+  for (const [text, ids] of revalued) {
+    for (const part of inParts(ids)) {
+      const updated = await db
+        .update(statLineTable)
+        .set({ value: text, source: 'records', capturedAt: new Date(), updatedAt: new Date() })
+        .where(inArray(statLineTable.id, part))
+        .returning();
+      changed.push(...updated.map(mapRow));
     }
   }
+  for (const part of inParts(emptied)) {
+    const updated = await db.update(statLineTable).set({ value: null, updatedAt: new Date() }).where(inArray(statLineTable.id, part)).returning();
+    changed.push(...updated.map(mapRow));
+  }
+  await notifyIntegrations(headerId, changed, 'upsert');
   return { written, cleared };
 }
 
 /**
- * 1.0.20: tell the integration queue a graph line changed (state_integrations.md §3.5).
+ * 1.0.20: tell the integration queue graph lines of one statistic changed (state_integrations.md §3.5).
  * Never fails the write: a queue problem is logged.
  */
-async function notifyIntegrations(headerId: string, line: StatLineRow, action: 'upsert' | 'delete'): Promise<void> {
+async function notifyIntegrations(headerId: string, lines: StatLineRow[], action: 'upsert' | 'delete'): Promise<void> {
+  if (!lines.length) return;
   try {
-    const { queueStatLineChange } = await import('@/lib/integrations/queue');
-    await queueStatLineChange(headerId, line, action);
+    const { queueStatLineChanges } = await import('@/lib/integrations/queue');
+    await queueStatLineChanges(headerId, lines, action);
   } catch (err) {
     console.warn('Integration queue (graph line) failed:', err);
   }

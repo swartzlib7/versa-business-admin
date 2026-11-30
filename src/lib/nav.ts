@@ -52,23 +52,11 @@ export const DEFAULT_PUBLIC_NAV_ITEMS: PublicNavItem[] = [
   { href: "/board", label: "Org Board", icon: LayoutGrid },
 ];
 
-/** Demo-mode homepage sections that are not Public Menu items. */
-export const DEMO_HOMEPAGE_SECTIONS = ["inspections-reports"] as const;
-
 /** Added 0.7.140. Default On until they appear in a saved order (then Off is sticky). */
 const PUBLIC_MENU_INTRODUCED_HREFS = ["/#facets", "/#inspections-reports", "/#about", "/#schedules", "/#projects"] as const;
 
 /** Page Builder left Settings (2026-09-14). Default On until a saved order has seen it. */
 const OPERATOR_MENU_INTRODUCED_HREFS = ["/page-builder", "/custom-records"] as const;
-
-const HOMEPAGE_SECTION_ORDER = [
-  "facets",
-  "integrations",
-  "inspections-reports",
-  "statistics",
-  "knowledge",
-  "contacts",
-] as const;
 
 export function defaultPublicNavHrefs(): string[] {
   return DEFAULT_PUBLIC_NAV_ITEMS.map((item) => item.href);
@@ -134,32 +122,6 @@ export function visiblePublicNavItems(opts: {
       const next = id ? opts.sectionLabels?.[id]?.trim() : "";
       return next ? { ...item, label: next } : item;
     });
-}
-
-export function visiblePublicSectionIds(opts: {
-  demo: boolean;
-  enabled: string[];
-  order?: string[] | null;
-}): string[] {
-  const ids: string[] = [];
-  for (const item of visiblePublicNavItems(opts)) {
-    const id = publicSectionId(item.href);
-    if (id) ids.push(id);
-  }
-  return ids;
-}
-
-/** Homepage section ids in render order. Support/About follow Demo mode; Facets and System Landscape follow Public Menu. */
-export function homepageVisibleSectionIds(opts: {
-  demo: boolean;
-  enabled: string[];
-  order?: string[] | null;
-}): string[] {
-  const fromMenu = new Set(visiblePublicSectionIds(opts));
-  if (opts.demo) {
-    for (const id of DEMO_HOMEPAGE_SECTIONS) fromMenu.add(id);
-  }
-  return HOMEPAGE_SECTION_ORDER.filter((id) => fromMenu.has(id));
 }
 
 /**

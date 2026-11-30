@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
@@ -56,7 +56,39 @@ async function refuseAnInstallThatIsTooOld() {
   }
 }
 
+/**
+ * 1.0.39: migration 0030 drops the departments table and users.department_id. Only the install
+ * seed before 0.7.136 wrote either, so an install first seeded before that may still hold rows.
+ * What is there is written to .data/removed first, in the format of the clean-up step's file
+ * (src/lib/upgrade/remove-retired.ts); if the file cannot be written nothing is migrated. Once
+ * the table is gone this finds nothing. It goes when no install can be older than 1.0.39.
+ */
+async function saveDepartmentsBeforeTheyAreDropped() {
+  const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [{ present }] = await sql`SELECT to_regclass('public.departments') IS NOT NULL AS present`;
+    if (!present) return;
+    const departments = await sql`SELECT * FROM departments`;
+    const [{ has_column }] = await sql`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'department_id') AS has_column`;
+    const users = has_column ? await sql`SELECT id, name, department_id FROM users WHERE department_id IS NOT NULL` : [];
+    if (!departments.length && !users.length) return;
+    const entries = [
+      ...departments.map((row) => ({ kind: "record", record_type: "department", record_id: row.id, record_name: row.name, header: row, lines: [] })),
+      ...users.map((row) => ({ kind: "field", record_type: "user", field: "department_id", record_id: row.id, record_name: row.name, value: row.department_id })),
+    ];
+    const dir = resolve(process.cwd(), ".data", "removed");
+    mkdirSync(dir, { recursive: true });
+    const file = resolve(dir, `removed-1.0.39-departments-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    writeFileSync(file, JSON.stringify({ version: "1.0.39", removed_at: new Date().toISOString(), entries }, null, 2), { mode: 0o600 });
+    console.log(`The departments table goes in this release: ${departments.length} department(s) and ${users.length} user(s) with a department were saved in ${file}.`);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 await refuseAnInstallThatIsTooOld();
+await saveDepartmentsBeforeTheyAreDropped();
 
 const child = spawn("npx", ["drizzle-kit", "migrate"], {
   stdio: "inherit",

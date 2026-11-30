@@ -7,7 +7,7 @@
  * value is the total. Steps between the first and last step with data that
  * have no lines get 0; steps outside stay empty. No disk or DB access here.
  */
-import { parseStartDatetime, stepIndexForDate } from "@/lib/statistics/frequency";
+import { parseStartDatetime, stepFinder } from "@/lib/statistics/frequency";
 import type { StatHeaderConfig } from "@/lib/statistics/model";
 
 export type StatSource = {
@@ -29,18 +29,6 @@ export type StatSource = {
   valueFallbackField?: string | null;
 };
 
-export const STAT_SOURCE_FIELD_APIS = [
-  "source_record_type",
-  "source_read_from",
-  "source_record_id",
-  "source_date_field",
-  "source_value_field",
-  "source_filter_field",
-  "source_filter_value",
-  "source_filter_field_2",
-  "source_filter_value_2",
-] as const;
-
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** The header's source, or null when it is not fed from records. */
@@ -61,10 +49,6 @@ export function statSourceFromData(data: Record<string, unknown>): StatSource | 
   };
 }
 
-/** "2026-11-19" is that day at midnight in the statistic's zone; a wall clock is read there too. */
-export function parseLineDate(raw: unknown, timeZone: string): Date | null {
-  return parseStartDatetime(text(raw), timeZone);
-}
 
 function lineMatches(line: Record<string, unknown>, source: StatSource): boolean {
   // 1.0.32: two filters, both must hold ("Status is Shipped or Delivered" and "Product is the boot").
@@ -94,11 +78,17 @@ export function computeSourceSteps(
   const out = new Map<number, number>();
   const start = parseStartDatetime(config.startDatetime, config.timeZone);
   if (!start) return out;
+  // 1.0.39 (OI-44): many lines share a date, and reading a wall clock in a zone is not cheap.
+  const stepOf = stepFinder(start, config.frequencyType, config.timeZone);
+  const dates = new Map<string, Date | null>();
   for (const line of lines) {
     if (!lineMatches(line, source)) continue;
-    const date = parseLineDate(line[source.dateField], config.timeZone);
+    // "2026-11-19" is that day at midnight in the statistic's zone; a wall clock is read there too.
+    const written = text(line[source.dateField]);
+    let date = dates.get(written);
+    if (date === undefined) dates.set(written, (date = parseStartDatetime(written, config.timeZone)));
     if (!date) continue;
-    const k = stepIndexForDate(start, config.frequencyType, date, config.timeZone);
+    const k = stepOf(date);
     if (k < 0) continue;
     if (config.seriesMode === "single" && k >= config.frequencyQty) continue;
     let value = 1;

@@ -6,14 +6,8 @@ import type {
   Project,
   Task,
   BusinessProfile,
-  Service,
   Product,
-  StaffMember,
   User,
-  OtherSystem,
-  SupportTicket,
-  Metric,
-  KnowledgeArticle,
   Organization,
   OrgType,
   CreateOrganizationInput,
@@ -22,7 +16,6 @@ import type {
 import { healthCheck as dbHealthCheck, getDb } from "./client";
 import {
   users as usersTable,
-  departments as departmentsTable,
   organizations as organizationsTable,
 } from "./schema";
 import { eq } from "drizzle-orm";
@@ -47,13 +40,11 @@ import {
   assertCanDeleteOrg,
   assertCanUpdateOrg,
   isPrimaryOrganization,
+  primaryOrganization,
 } from "../organizations/primary-org";
 import { assertOrganizationFields, mergeOrganizationData } from "../organizations/field-validate";
 
-function mapUserRow(
-  row: typeof usersTable.$inferSelect,
-  deptName?: string | null,
-): User {
+function mapUserRow(row: typeof usersTable.$inferSelect): User {
   const data = (row.data ?? {}) as Record<string, unknown>;
   return {
     id: row.id,
@@ -61,11 +52,6 @@ function mapUserRow(
     email: row.email,
     role: row.role as User["role"],
     type: row.type as User["type"],
-    department:
-      deptName ||
-      (typeof data.department === "string" ? data.department : ""),
-    department_id: row.departmentId ?? undefined,
-    bio: typeof data.bio === "string" ? data.bio : "",
     status: row.status as User["status"],
     data,
   };
@@ -165,20 +151,19 @@ export const postgresAdapter: DataAdapter = {
     return updatePgTask(id, input);
   },
 
-  // --- Business profile (organizations singleton) ---
+  // --- Business profile: the Primary Org's (1.0.39, OI-45: it was whichever row the database gave first) ---
   async getBusinessProfile(): Promise<BusinessProfile> {
     const db = getDb();
-    const rows = await db.select().from(organizationsTable).limit(1);
-    if (!rows.length) {
-      // Return empty profile if no org seeded
+    const org = primaryOrganization((await db.select().from(organizationsTable)).map(mapOrganizationRow));
+    if (!org) {
+      // No Primary Org yet: an empty profile.
       return {
         name: "", slogan: "", tagline: "", logoUrl: "", description: "",
         purpose: "", production: "", contactEmail: "", contactPhone: "",
         address: "", website: "",
       };
     }
-    const org = rows[0];
-    const data = (org.data ?? {}) as Record<string, unknown>;
+    const data = org.data ?? {};
     return {
       name: org.name,
       slogan: typeof data.slogan === "string" ? data.slogan : "",
@@ -195,11 +180,6 @@ export const postgresAdapter: DataAdapter = {
   },
 
   // --- Services ---
-  async listServices(): Promise<Service[]> {
-    // No services table yet. Empty until modeled; do not inject fixture samples.
-    return [];
-  },
-
   // --- Products (zone records: production_product) ---
   async listProducts(): Promise<Product[]> {
     return listPgProducts();
@@ -217,57 +197,20 @@ export const postgresAdapter: DataAdapter = {
     return updatePgProduct(id, input);
   },
 
-  // --- Staff (public projection from users) ---
-  async listStaff(): Promise<StaffMember[]> {
-    const db = getDb();
-    const rows = await db
-      .select({
-        user: usersTable,
-        deptName: departmentsTable.name,
-      })
-      .from(usersTable)
-      .leftJoin(departmentsTable, eq(usersTable.departmentId, departmentsTable.id));
-    return rows.map((r) => {
-      const data = (r.user.data ?? {}) as Record<string, unknown>;
-      return {
-        id: r.user.id,
-        name: r.user.name,
-        role: typeof data.job_title === "string" ? data.job_title : r.user.role,
-        type: r.user.type as StaffMember["type"],
-        bio: typeof data.bio === "string" ? data.bio : "",
-        department: r.deptName ?? (typeof data.department === "string" ? data.department : ""),
-      };
-    });
-  },
-
   // --- Users (Phase 2 pilot + Phase 3 writes) ---
   async listUsers(type?: string): Promise<User[]> {
     const db = getDb();
-    const rows = await db
-      .select({
-        user: usersTable,
-        deptName: departmentsTable.name,
-      })
-      .from(usersTable)
-      .leftJoin(departmentsTable, eq(usersTable.departmentId, departmentsTable.id));
-    let mapped = rows.map((r) => mapUserRow(r.user, r.deptName));
+    const rows = await db.select().from(usersTable);
+    let mapped = rows.map((r) => mapUserRow(r));
     if (type) mapped = mapped.filter((u) => u.type === type);
     return mapped;
   },
 
   async getUser(id: string): Promise<User | null> {
     const db = getDb();
-    const rows = await db
-      .select({
-        user: usersTable,
-        deptName: departmentsTable.name,
-      })
-      .from(usersTable)
-      .leftJoin(departmentsTable, eq(usersTable.departmentId, departmentsTable.id))
-      .where(eq(usersTable.id, id))
-      .limit(1);
+    const rows = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
     if (!rows.length) return null;
-    return mapUserRow(rows[0].user, rows[0].deptName);
+    return mapUserRow(rows[0]);
   },
 
   async createUser(input: CreateUserInput): Promise<User> {
@@ -281,15 +224,12 @@ export const postgresAdapter: DataAdapter = {
     if (!["human", "agent", "system"].includes(type)) throw new Error("VALIDATION: invalid type");
     if (!["active", "inactive"].includes(status)) throw new Error("VALIDATION: invalid status");
     const data: Record<string, unknown> = { ...(input.data ?? {}) };
-    if (input.bio !== undefined) data.bio = input.bio;
-    if (input.department) data.department = input.department;
     const id = randomUUID();
     const passwordHash = input.password ? bcrypt.hashSync(input.password, 10) : null;
     const db = getDb();
     try {
       await db.insert(usersTable).values({
         id, email, name, role, type, status,
-        departmentId: input.department_id ?? null,
         passwordHash, data,
       });
     } catch (e: unknown) {
@@ -330,7 +270,6 @@ export const postgresAdapter: DataAdapter = {
       if (!["active", "inactive"].includes(input.status)) throw new Error("VALIDATION: invalid status");
       patch.status = input.status;
     }
-    if (input.department_id !== undefined) patch.departmentId = input.department_id;
     if (input.password !== undefined && input.password.length > 0) {
       patch.passwordHash = bcrypt.hashSync(input.password, 10);
     }
@@ -351,8 +290,6 @@ export const postgresAdapter: DataAdapter = {
     const data = { ...((row.data ?? {}) as Record<string, unknown>) };
     if (input.data) Object.assign(data, input.data);
     if (input.password !== undefined && input.password.length > 0) data.must_change_password = false;
-    if (input.bio !== undefined) data.bio = input.bio;
-    if (input.department !== undefined) data.department = input.department;
     patch.data = data;
     try {
       await db.update(usersTable).set(patch).where(eq(usersTable.id, id));
@@ -491,21 +428,6 @@ export const postgresAdapter: DataAdapter = {
       );
     }
     return true;
-  },
-
-  // --- VBA facets (no DB tables yet) ---
-  // Empty when Postgres is on: never inject fixture sample rows into a live tenant.
-  async listOtherSystems(): Promise<OtherSystem[]> {
-    return [];
-  },
-  async listSupportTickets(): Promise<SupportTicket[]> {
-    return [];
-  },
-  async listMetrics(): Promise<Metric[]> {
-    return [];
-  },
-  async listKnowledgeArticles(): Promise<KnowledgeArticle[]> {
-    return [];
   },
 
   // --- Health ---

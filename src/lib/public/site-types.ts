@@ -16,16 +16,3 @@ export const DEFAULT_CYCLE_STEPS: CycleStep[] = [
   { number: "05", numberEnabled: true, title: "Produce", titleEnabled: true, desc: "Execute with clear ownership.", descEnabled: true, enabled: true },
   { number: "06", numberEnabled: true, title: "Serve", titleEnabled: true, desc: "Deliver and measure the outcome.", descEnabled: true, enabled: true },
 ];
-
-export const STAT_SCALES = ["hour", "day", "week", "month", "year", "custom"] as const;
-export type StatScale = (typeof STAT_SCALES)[number];
-
-export type PublicStat = {
-  id: string;
-  label: string;
-  value: string;
-  unit: string;
-  category: string;
-  scale: StatScale;
-  series: number[];
-};

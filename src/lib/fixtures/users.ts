@@ -7,9 +7,6 @@ export interface UserFixture {
   role: 'admin' | 'member';
   type: 'human' | 'agent' | 'system';
   password: string; // fixture-only; real auth will use hashed credentials
-  department: string;
-  department_id?: string;
-  bio: string;
   status: 'active' | 'inactive';
   data?: Record<string, unknown>;
 }
@@ -30,10 +27,7 @@ export const users: UserFixture[] = [
     role: 'admin',
     type: 'human',
     password: 'mission2026',
-    department: 'Leadership',
-    department_id: 'dept-leadership',
     data: { job_title: 'Workspace administrator' },
-    bio: 'Workspace administrator.',
     status: 'active',
   },
   {
@@ -43,10 +37,7 @@ export const users: UserFixture[] = [
     role: 'admin',
     type: 'agent',
     password: 'mission2026',
-    department: 'Leadership',
-    department_id: 'dept-leadership',
     data: { job_title: 'Administrator agent (coa)' },
-    bio: 'Administrator agent account (coa).',
     status: 'active',
   },
 ];

@@ -19,7 +19,6 @@ import { roundCost, roundQty } from "@/lib/stock/cost";
 import { formatQty, unitsOfProduct } from "@/lib/stock/units";
 
 export const BOM_GROUP = "materials";
-export const PRODUCT_TYPE = "production_product";
 
 type Line = { id?: string; line_group?: string; data: Record<string, string> };
 type Problem = { code: string; message: string };

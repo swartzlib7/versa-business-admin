@@ -1,9 +1,46 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.38 (2026-11-30)
+**Current:** 1.0.39 (2026-11-30)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.39 — the third clean-up: open addresses nothing called, and what only they kept
+
+**Two migrations** (0030: the `departments` table and a user's `department_id` column are dropped; 0031: an index on the Integrations' waiting queue rows). No new libraries. Catalog seed pack `1.0.39-r1`. **Back up first** with `npm run backup`: the migration drops a table, and the first start takes stored values out of records and users. Upgrade steps are in the Ops Manual, section 5.2.37.
+
+Nothing a screen shows changes, but for one correction on the public pages (below).
+
+- **Eight open addresses are removed.** No screen of VBA called any of them, and no other Versa product does. Each now answers 404.
+  - `GET /api/public/home-content` and `GET /api/public/staff`. The staff address listed every user's name, role and type to anyone, with no sign-in.
+  - `GET /api/public/services`, `/api/public/knowledge-articles`, `/api/public/metrics`, `/api/public/support-tickets` and `/api/public/system-landscape`. On an install these always answered an empty list: nothing was stored behind them.
+  - `GET /api/public/business`. It gave one organization's name, slogan, description, contact email, phone and address to anyone, with no sign-in (removed by the Primary User's word, 2026-11-30). The public pages still show the business profile; they read it on the server.
+  - If something of yours called one of them: public pages are built in Page Builder, and records and users are read through `GET /api/records` and `GET /api/users` (signed in).
+  - Still open: `GET /api/public/products` (the Products page) and `POST /api/public/subscribe` (the sign-up form).
+- **Fifteen fields are removed.** They were retired and hidden; the removed addresses, or nothing at all, were what still read them.
+  - Statistics: Value, Unit, Category, Scale, Series (a statistic's values are its lines).
+  - Pages: Homepage slot. Projects: Owner (text). The Project Gantt board shows the Owner field only.
+  - Users: Bio, Department and the typed department text. A user's `department_id` column goes with the `departments` table, which only the install seed before 0.7.136 filled.
+  - Schedules: Integration and Location (bridges since 1.0.35; the values were carried over then).
+  - Shipments: a line's typed Unit (retired in 1.0.32; a line's unit is one of its product's units).
+  - Elements: Render Option. Rendering Drivers: Shape. Both were retired in 1.0.38.
+- **Seven pick lists are removed:** Stat scale, Public HTML slot and Driver bind shape (their one field went), and Customer kind, Partner kind, Policy scope and Vendor category (no field used them). A field you made on your install that uses one of them keeps it.
+- **What your install held is saved first.**
+  - `npm run db:migrate` writes any departments, and which user was in which, to `.data/removed/removed-1.0.39-departments-<time>.json` before the migration drops them. It prints a line when it saved something.
+  - The first start writes the other values to `.data/removed/removed-1.0.39-<time>.json` (one entry per value, with the record's or user's id and name) and then takes them out.
+- **A save that names a removed field is refused** with 400 `UNKNOWN_FIELD`, the release that removed it and what to use. This now includes the Users API: `bio`, `department` and `department_id`, at the top level or inside `data`. Before, the Users API stored them.
+- **One thing stays retired:** the Quote value (saved transactions still show it). No field is retired any more.
+- **A new check, `node scripts/unused-exports.mjs`,** lists exported names nothing uses. The 25 it found are deleted. A change must leave it and `node scripts/unused-files.mjs` reporting none.
+- **Saving a record no longer slows down as records and statistics grow** (OI-44). After a save, each statistic the record's type feeds is worked out again. Three things in that were wasteful, and are fixed; the values a statistic gets are the same.
+  - Each statistic searched for the period of every line from scratch, with time-zone arithmetic at each try. It now keeps the period starts it has worked out, and reads each date once.
+  - Each statistic read all the records of the type again. One save now reads them once for all its statistics.
+  - After writing, every value changed in the last five seconds was told to the Integrations one at a time, each reading the Integrations and the statistic again. Now exactly the values this save changed are told, with one read for all of them.
+  - The values a statistic writes go to the database a thousand at a time, not one statement each. It matters when a date is far from the others (a mistyped year): every statistic fed by the type fills the empty steps up to it.
+  - Measured on a test install with about 500 transactions and 15 statistics fed by them: a save that changes no value 2.7 seconds before, 0.13 now; a save that changes a value in each statistic about 0.6 seconds; a transaction dated six years ahead 17.6 seconds before, 0.8 now. With 4,235 transactions a save takes about 0.4 seconds.
+- **An Integration's queue is looked up through an index** (migration 0031, OI-46). Every save on an install with a push Integration asks whether a row for the item is already waiting. Exchange rows are kept for good, and that question read all of them: 49 ms a look-up at 200,000 rows, 0.04 ms with the index. The index holds only the rows still waiting, so it stays small.
+- **The public pages show the Primary Org's profile** (OI-45). The name, slogan, tagline and logo the public pages and footer are given came from whichever organization the database returned first; once the Primary Org had been edited that was usually another one. They now come from the Primary Org.
+- **Still open, as OI-46:** when a statistic is fed by a record type, a save of that type reads all its records once (about 0.4 seconds at 4,000 records, a second at about 12,000). Each changed value is still queued for a push Integration as its own Exchange row.
+- **Removed from the code:** the eight routes, the homepage composition behind the first (`demo-content.ts`), the old statistics card values, the staff, services and facet lists in both stores with their fixtures and types, the departments table from the schema, and the routines only those used.
 
 ## 1.0.38 — Page Builder: each layer holds only what is its own
 

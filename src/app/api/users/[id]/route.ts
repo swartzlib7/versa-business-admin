@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adapter } from "@/lib/data";
 import { getSessionFromRequest, isAuthenticated, isAdmin } from "@/lib/auth";
 import type { UpdateUserInput } from "@/lib/data/adapter";
+import { removedUserFieldProblem } from "@/lib/catalog/removed";
 import { passwordProblem } from "@/lib/password-policy";
 import { issueAccountToken } from "@/lib/auth/account-tokens";
 import { confirmEmailMessage, emailChangedNotice } from "@/lib/mail/branded-message";
@@ -73,6 +74,11 @@ export async function PATCH(
       { error: { code: "BAD_REQUEST", message: "Invalid JSON body." } },
       { status: 400 },
     );
+  }
+
+  const removedProblem = removedUserFieldProblem(body as unknown as Record<string, unknown>);
+  if (removedProblem) {
+    return NextResponse.json({ error: { code: "UNKNOWN_FIELD", message: removedProblem } }, { status: 400 });
   }
 
   if (!isAdmin(session)) {

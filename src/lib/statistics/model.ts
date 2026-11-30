@@ -34,12 +34,6 @@ export type FrequencyType = (typeof FREQUENCY_TYPES)[number];
 export const SERIES_MODES = ['dynamic', 'single'] as const;
 export type SeriesMode = (typeof SERIES_MODES)[number];
 
-/** UI labels per Stephen (locked 2026-09-12). */
-export const SERIES_MODE_LABELS: Record<SeriesMode, string> = {
-  dynamic: 'Dynamic Series',
-  single: 'Single Series',
-};
-
 /** Line-column label for line_slot = the selected Frequency type. */
 export const FREQUENCY_TYPE_LABELS: Record<FrequencyType, string> = {
   sec: 'Second',

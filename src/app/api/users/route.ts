@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adapter } from "@/lib/data";
 import { getSessionFromRequest, isAuthenticated, isAdmin } from "@/lib/auth";
 import type { CreateUserInput } from "@/lib/data/adapter";
+import { removedUserFieldProblem } from "@/lib/catalog/removed";
 import { generatePassword, passwordProblem } from "@/lib/password-policy";
 import { mailIsActive, sendSystemMail } from "@/lib/mail/system-mail";
 import { welcomeMessage } from "@/lib/mail/branded-message";
@@ -57,6 +58,10 @@ export async function POST(request: Request) {
       { error: { code: "BAD_REQUEST", message: "Invalid JSON body." } },
       { status: 400 },
     );
+  }
+  const removedProblem = removedUserFieldProblem(body as unknown as Record<string, unknown>);
+  if (removedProblem) {
+    return NextResponse.json({ error: { code: "UNKNOWN_FIELD", message: removedProblem } }, { status: 400 });
   }
   if ((body as { type?: string }).type === "system") {
     return NextResponse.json(

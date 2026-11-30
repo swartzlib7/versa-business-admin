@@ -24,7 +24,6 @@ function toCatalogValues(u: LocalUser): Record<string, string> {
   };
 }
 
-const HIDDEN_USER_FIELDS = new Set(["bio", "department", "department_id"]);
 const USER_COLUMN_ORDER = ["status", "role", "type", "name", "email"];
 
 export function UsersPanel({ typeFilter = "human" }: { typeFilter?: "human" | "agent" | "system" }) {
@@ -37,17 +36,15 @@ export function UsersPanel({ typeFilter = "human" }: { typeFilter?: "human" | "a
   const catalogFields = useMemo(() => listingFieldsFromCatalog("user"), []);
   const fields: ListingField[] = useMemo(
     () => [
-      ...catalogFields
-        .filter((f) => !HIDDEN_USER_FIELDS.has(f.key))
-        .map((f) => ({
-          key: f.key,
-          label: f.label,
-          kind: f.kind,
-          options: f.options,
-          optionLabels: f.optionLabels,
-          column: f.column,
-          secret: f.secret,
-        })),
+      ...catalogFields.map((f) => ({
+        key: f.key,
+        label: f.label,
+        kind: f.kind,
+        options: f.options,
+        optionLabels: f.optionLabels,
+        column: f.column,
+        secret: f.secret,
+      })),
       { key: "password", label: "Password", kind: "text" as const, column: false },
       { key: "avatar", label: "Profile picture", kind: "text" as const, column: false, span: 2 },
     ],

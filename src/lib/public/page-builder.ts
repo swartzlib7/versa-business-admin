@@ -73,8 +73,6 @@ export function normalizeRowHeading(raw: unknown): RowHeading | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
-export type PageBuilderRow = PageBuilderSection;
-
 export type CanvasMarginUnit = "px" | "pct";
 export type CanvasWidthUnit = "pct" | "px";
 export type CanvasContentMode = "rows" | "html";

@@ -1,7 +1,6 @@
-import type { Agent, Project, Task, BusinessProfile, Service, Product, StaffMember, User, OtherSystem, SupportTicket, Metric, KnowledgeArticle, Organization, CreateOrganizationInput, UpdateOrganizationInput } from './types';
+import type { Agent, Project, Task, BusinessProfile, Product, User, Organization, CreateOrganizationInput, UpdateOrganizationInput } from './types';
 import type { OrgLineRow } from '@/lib/fixtures/record-instances';
 import { listOrgLines, createOrgLine, updateOrgLine, deleteOrgLine, deleteOrgLinesForOrganization } from '@/lib/fixtures/record-instances';
-import type { OrgLineRow as OrgLineRowDb } from '@/lib/db/records-store';
 // #245 Slice E1 (rev E section 4.2): Horizon 1 record persistence contract.
 // Type-only import - the instance shape stays the canonical API contract.
 import type {
@@ -57,9 +56,6 @@ export interface CreateUserInput {
   role?: User["role"];
   type?: User["type"];
   status?: User["status"];
-  department?: string;
-  department_id?: string;
-  bio?: string;
   password?: string;
   // #248 Slice D (rev E section 2.5): user-level default organization setting.
   default_organization_id?: string | null;
@@ -73,9 +69,6 @@ export interface UpdateUserInput {
   role?: User["role"];
   type?: User["type"];
   status?: User["status"];
-  department?: string;
-  department_id?: string | null;
-  bio?: string;
   password?: string;
   // #248 Slice D (rev E section 2.5): user-level default organization setting.
   default_organization_id?: string | null;
@@ -167,12 +160,10 @@ export interface DataAdapter {
   getTask(id: string): Promise<Task | null>;
   // Public site content (I4)
   getBusinessProfile(): Promise<BusinessProfile>;
-  listServices(): Promise<Service[]>;
   listProducts(): Promise<Product[]>;
   getProduct?(id: string): Promise<Product | null>;
   createProduct?(input: CreateProductInput): Promise<Product>;
   updateProduct?(id: string, input: UpdateProductInput): Promise<Product | null>;
-  listStaff(): Promise<StaffMember[]>;
   // Users (I5 + Phase 3 writes)
   listUsers(type?: string): Promise<User[]>;
   getUser(id: string): Promise<User | null>;
@@ -196,11 +187,6 @@ export interface DataAdapter {
   updateProject?(id: string, input: UpdateProjectInput): Promise<Project | null>;
   createTask?(input: CreateTaskInput): Promise<Task>;
   updateTask?(id: string, input: UpdateTaskInput): Promise<Task | null>;
-  // VBA facets (I5.3)
-  listOtherSystems(): Promise<OtherSystem[]>;
-  listSupportTickets(): Promise<SupportTicket[]>;
-  listMetrics(): Promise<Metric[]>;
-  listKnowledgeArticles(): Promise<KnowledgeArticle[]>;
   // #245 Slice E1 (rev E section 4.2): Horizon 1 record persistence. Optional
   // until the postgres path implements it; fixture routes fall back to the
   // in-process record-instances fixture when absent.
@@ -222,13 +208,7 @@ export interface DataAdapter {
 
 import { agents as agentFixtures } from '@/lib/fixtures/agents';
 import { business as businessFixture } from '@/lib/fixtures/business';
-import { services as serviceFixtures } from '@/lib/fixtures/services';
-import { staff as staffFixtures } from '@/lib/fixtures/staff';
 import { users as userFixtures } from '@/lib/fixtures/users';
-import { otherSystems as otherSystemFixtures } from '@/lib/fixtures/other-systems';
-import { supportTickets as supportTicketFixtures } from '@/lib/fixtures/support-tickets';
-import { metrics as metricFixtures } from '@/lib/fixtures/metrics';
-import { knowledgeArticles as knowledgeArticleFixtures } from '@/lib/fixtures/knowledge-articles';
 import {
   createBridgedProduct,
   createBridgedProject,
@@ -262,18 +242,6 @@ const mutableOrganizations: Organization[] = [
 ];
 const ORG_TYPES = ["vendor", "customer", "partner", "branch", "internal"];
 
-
-export function resetAgents(): void {
-  mutableAgents = [...agentFixtures];
-}
-
-export function resetProjects(): void {
-  /* executive_project record instances are the store */
-}
-
-export function resetTasks(): void {
-  /* Project task lines are the store */
-}
 
 export const fixtureAdapter: DataAdapter = {
   // --- Organizations (Slice F latent-bug repair, rev E section 4.3) ---
@@ -430,10 +398,6 @@ export const fixtureAdapter: DataAdapter = {
     return businessFixture;
   },
 
-  async listServices() {
-    return serviceFixtures;
-  },
-
   async listProducts() {
     return listBridgedProducts();
   },
@@ -448,10 +412,6 @@ export const fixtureAdapter: DataAdapter = {
 
   async updateProduct(id: string, input: UpdateProductInput) {
     return updateBridgedProduct(id, input);
-  },
-
-  async listStaff() {
-    return staffFixtures;
   },
 
   async listUsers(type?: string) {
@@ -486,8 +446,6 @@ export const fixtureAdapter: DataAdapter = {
     if (!["active", "inactive"].includes(status)) throw new Error("VALIDATION: invalid status");
     const id = `user-${Date.now().toString(36)}`;
     const data = { ...(input.data ?? {}) };
-    if (input.bio !== undefined) data.bio = input.bio;
-    if (input.department) data.department = input.department;
     const row = {
       id,
       email,
@@ -495,9 +453,6 @@ export const fixtureAdapter: DataAdapter = {
       role,
       type,
       status,
-      department: input.department ?? (typeof data.department === "string" ? data.department : ""),
-      department_id: input.department_id,
-      bio: input.bio ?? (typeof data.bio === "string" ? String(data.bio) : ""),
       password: input.password ?? "changeme",
       data,
     };
@@ -535,16 +490,9 @@ export const fixtureAdapter: DataAdapter = {
       if (!["active", "inactive"].includes(input.status)) throw new Error("VALIDATION: invalid status");
       cur.status = input.status;
     }
-    if (input.department !== undefined) cur.department = input.department;
-    if (input.department_id !== undefined) cur.department_id = input.department_id ?? undefined;
     if (input.password !== undefined) cur.password = input.password;
     const data = { ...(cur.data ?? {}) };
     if (input.data) Object.assign(data, input.data);
-    if (input.bio !== undefined) {
-      cur.bio = input.bio;
-      data.bio = input.bio;
-    }
-    if (input.department !== undefined) data.department = input.department;
     if (input.default_organization_id !== undefined) {
       data.default_organization_id = input.default_organization_id;
     }
@@ -576,24 +524,6 @@ export const fixtureAdapter: DataAdapter = {
 
   async updateTask(id: string, input: UpdateTaskInput) {
     return updateBridgedTask(id, input);
-  },
-
-  // --- VBA facets (I5.3) ---
-
-  async listOtherSystems() {
-    return otherSystemFixtures;
-  },
-
-  async listSupportTickets() {
-    return supportTicketFixtures;
-  },
-
-  async listMetrics() {
-    return metricFixtures;
-  },
-
-  async listKnowledgeArticles() {
-    return knowledgeArticleFixtures;
   },
 
   async healthCheck() {
@@ -676,7 +606,6 @@ function createAdapter(): DataAdapter {
       if (!postgresAdapter.deleteOrganization) throw new Error("deleteOrganization not available");
       return postgresAdapter.deleteOrganization(id);
     },
-    listStaff: () => postgresAdapter.listStaff(),
     getBusinessProfile: () => postgresAdapter.getBusinessProfile(),
     listAgents: (status?: string) => postgresAdapter.listAgents(status),
     getAgent: (id: string) => postgresAdapter.getAgent(id),

@@ -58,23 +58,6 @@ export const organizations = pgTable(
   ],
 );
 
-// Department
-export const departments = pgTable(
-  'departments',
-  {
-    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
-    organizationId: text('organization_id').notNull().references(() => organizations.id),
-    code: text('code').notNull(),
-    name: text('name').notNull(),
-    data: jsonb('data').notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('departments_org_code_idx').on(table.organizationId, table.code),
-  ],
-);
-
 // User (pilot object — agents ARE users with type='agent')
 export const users = pgTable(
   'users',
@@ -85,7 +68,6 @@ export const users = pgTable(
     role: text('role').notNull().default('member'),
     type: text('type').notNull().default('human'),
     status: text('status').notNull().default('active'),
-    departmentId: text('department_id').references(() => departments.id),
     passwordHash: text('password_hash'),
     data: jsonb('data').notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -174,7 +156,13 @@ export const record = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('record_type_idx').on(table.recordTypeId)],
+  (table) => [
+    index('record_type_idx').on(table.recordTypeId),
+    // 1.0.39 (OI-46): an Integration's waiting queue rows (exchange-store.ts), without reading the whole Exchange log.
+    index('record_open_outbound_idx')
+      .on(sql`(${table.header}->>'integration_id')`, sql`(${table.header}->>'source_id')`)
+      .where(sql`${table.header}->>'origin' = 'outbound' AND ${table.header}->>'status' IN ('new', 'pending')`),
+  ],
 );
 
 // 1.0.26 (migration 0024): Number automatically. The last number given per record type,

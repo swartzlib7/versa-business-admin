@@ -146,17 +146,6 @@ export const BOARD_EXECUTIVES: {
   },
 ];
 
-export function glossaryDefinitionFor(id: string, extra?: string): string {
-  const d = boardDivisionById(id);
-  if (!d) return extra ?? "";
-  const depts = d.departments
-    .map((dept) => `${dept.number} — ${dept.name}`)
-    .join("\n");
-  return [d.function, `${d.division} (${d.executive}).`, `Departments:\n${depts}`, extra]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
 /** Running prose for the Glossary of Terms — no department dump. */
 export function glossaryProseFor(id: string, extra?: string): string {
   const d = boardDivisionById(id);

@@ -38,7 +38,8 @@ test("a removed definition does not come back out of the install's stored catalo
       stored("cycle_strip", "created_at"),
       stored("communication_report", "ticket_subject"), // the type's old name is folded first
       stored("executive_policy", "c_reviewed_by", { is_system: false, active: true }),
-      // A copy stored by an earlier release has no marks: the release's marks stand.
+      // 1.0.39: fields removed after an install stored their definitions do not come back either.
+      stored("production_shipment", "line_unit", { active: false }),
       stored("schedule", "integration_id", { active: false }),
     ],
     valueSets: [
@@ -56,8 +57,8 @@ test("a removed definition does not come back out of the install's stored catalo
   assert.equal(keys.has("cycle_strip.created_at"), false);
   assert.equal(keys.has("inspection_report.ticket_subject"), false);
   assert.equal(keys.has("executive_policy.c_reviewed_by"), true, "a field made on the install stays");
-  const schedule = listAllFieldDefinitionsEverywhere().find((f) => f.object_api_name === "schedule" && f.api_name === "integration_id");
-  assert.equal(schedule?.retired?.in, "1.0.35");
+  assert.equal(keys.has("production_shipment.line_unit"), false);
+  assert.equal(keys.has("schedule.integration_id"), false);
   assert.equal(listValueSetItemsAll("vs-public-html-slot").some((i) => i.api_value === "contacts"), false);
   // A removed picklist goes with its values.
   const { listAllValueSets } = await catalog();
@@ -81,14 +82,17 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   resetCatalog();
   let report = lifecycleReport(["schedule-fields-to-bridges"]);
   const retired = (object: string, api: string) => report.retired.find((r) => r.object === object && r.api_name === api);
-  assert.equal(retired("schedule", "integration_id")?.unused, true, "nothing uses it: ready to remove");
-  assert.equal(retired("page", "slot")?.unused, false);
-  assert.match(retired("page", "slot")?.written_by ?? "", /sample pack/);
-  // 1.0.38: how an Element is displayed is the Cell's, and a driver has no Shape. Nothing uses either.
-  assert.equal(retired("driver_pairing", "render_option")?.unused, true);
-  assert.equal(retired("render_driver", "bind_shape")?.unused, true);
   assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "driver_pairing" && r.api_name === "record_mode"));
-  assert.match(retired("statistics", "unit")?.read_by ?? "", /home-content/);
+  // 1.0.39: what two open addresses nothing called had kept is removed, with what was retired and unused.
+  for (const key of ["statistics.unit", "page.slot", "user.bio", "user.department_id", "executive_project.owner", "schedule.integration_id", "driver_pairing.render_option", "render_driver.bind_shape", "production_shipment.line_unit"]) {
+    const [object, api] = key.split(".");
+    assert.equal(retired(object, api), undefined, `${key} is no longer retired`);
+    assert.ok(report.removed.some((r) => r.kind === "field" && r.object === object && r.api_name === api && r.removed_in === "1.0.39"), `${key} is in the removed list`);
+  }
+  assert.equal(report.removed.filter((r) => r.kind === "value_set" && r.removed_in === "1.0.39").length, 7);
+  // One thing stays retired: the Quote value, which saved transactions still show. No field is.
+  assert.deepEqual(report.retired.map((r) => `${r.object}.${r.api_name}`).sort(), ["document_kind.quote"]);
+  assert.match(retired("document_kind", "quote")?.read_by ?? "", /Quote/);
   assert.equal(retired("document_kind", "quote")?.kind, "value");
   assert.deepEqual(report.internal.map((r) => `${r.object}.${r.api_name}`).sort(), ["print_template.shipped_hash", "statistics.status"]);
   assert.deepEqual(report.hidden_here, []);

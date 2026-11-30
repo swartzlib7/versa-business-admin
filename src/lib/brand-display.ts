@@ -62,8 +62,6 @@ export const LOGO_PX_MIN = 512;
 export const LOGO_PX_MAX = 1024;
 /** Preview well matches the home-page logo at 100% (center slot). */
 export const LOGO_PREVIEW_BOX_PX = LOGO_BASE_PX.homeDesktop;
-export const SKY_PREVIEW_MIN_PX = 448;
-export const SKY_PREVIEW_MAX_PX = 4096;
 export const SKY_ZOOM_MIN = 0.25;
 export const SKY_ZOOM_MAX = 2;
 export const SKY_ZOOM_STEP = 0.25;
@@ -203,24 +201,6 @@ export type SkyEffectStyle = {
 
 export type SkyEffects = Record<SkyEffectId, SkyEffectStyle>;
 
-function effectDefaults(id: SkyEffectId, enabled: boolean): SkyEffectStyle {
-  return {
-    enabled,
-    zoom: SKY_ZOOM_DEFAULT,
-    wait: SKY_WAIT_DEFAULTS[id],
-    randomizeSequence: true,
-    fullScreen: false,
-  };
-}
-
-export const DEFAULT_SKY_EFFECTS: SkyEffects = {
-  meteors: effectDefaults("meteors", true),
-  satellites: effectDefaults("satellites", true),
-  asteroids: effectDefaults("asteroids", true),
-  comets: effectDefaults("comets", true),
-  aurora: effectDefaults("aurora", true),
-};
-
 function readSkyEffectStyle(
   row: unknown,
   id: SkyEffectId,
@@ -269,14 +249,6 @@ export type LogoSurfaceStyle = {
 };
 
 export type LogoSurfaces = Record<LogoSurfaceId, LogoSurfaceStyle>;
-
-export const DEFAULT_LOGO_SURFACE: LogoSurfaceStyle = {
-  opacity: 1,
-  glow: 0,
-  glowColor: DEFAULT_GLOW_COLOR,
-  glowSpread: DEFAULT_GLOW_SPREAD,
-  scale: LOGO_SCALE_DEFAULT,
-};
 
 export function normalizeLogoSurface(
   raw: unknown,

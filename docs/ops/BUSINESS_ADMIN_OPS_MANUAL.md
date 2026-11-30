@@ -239,7 +239,7 @@ The product HTTP API is complete for the 0.7.142 feature set.
 | Settings → **API** | Operator view of the same catalog |
 | `GET /api/health` | Process + DB health; `version` matches `package.json` |
 
-Agents implementing integrations start at `GET /api`. Public System Landscape: `/api/public/system-landscape`. Agents are users: `GET /api/users?type=agent`. No HTTP compatibility aliases unless the Primary User asks. Admin vs member: §1.5.
+Agents implementing integrations start at `GET /api`. Agents are users: `GET /api/users?type=agent`. No HTTP compatibility aliases unless the Primary User asks. Admin vs member: §1.5.
 
 ### 2.10 Host Organization migrate (`migrate_agi_org`)
 
@@ -837,6 +837,24 @@ Same steps as §5.2.1. **No migration** (`npm run db:migrate` applies none; run 
 
 Health reports `"version":"1.0.38"`.
 
+### 5.2.37 Existing install to 1.0.39 (the third clean-up: open addresses nothing called, and what only they kept)
+
+Same steps as §5.2.1. **Two migrations** (0030, 0031). No new libraries. Catalog seed pack `1.0.39-r1`.
+
+- **Back up first** (`npm run backup`). The migration drops the `departments` table and the `department_id` column of `users`; the first start takes fifteen fields out of records, shipment lines and users.
+- **`npm run db:migrate`:**
+  - Before any migration runs, it writes every department and which user was in which to `.data/removed/removed-1.0.39-departments-<time>.json` and prints "The departments table goes in this release: N department(s) and M user(s) ...". It prints nothing when the table is empty, which it is unless the install was first seeded before 0.7.136. If the file cannot be written, nothing is migrated.
+  - Migration 0030 then drops the column and the table.
+  - Migration 0031 adds the index `record_open_outbound_idx` on `record`: the outbound Exchange rows still new or pending, by Integration and item. Nothing is rewritten; it takes a moment even on a long Exchange log.
+- **On the first start**, once (Records Editor → Retired → Upgrade steps):
+  - `remove-retired-1.0.39`: the stored values of the removed fields are written to `.data/removed/removed-1.0.39-<time>.json` (one entry per value, with the record's or user's id and name), then taken out of the records and out of each user's data. Log line "Upgrade step remove-retired-1.0.39:". No line and no file when nothing was held.
+- **Removed:** eight open addresses, 404 now: `GET /api/public/business`, `/api/public/home-content`, `/api/public/staff`, `/api/public/services`, `/api/public/knowledge-articles`, `/api/public/metrics`, `/api/public/support-tickets`, `/api/public/system-landscape` (the last five always answered an empty list). Fields: Statistics Value, Unit, Category, Scale, Series; Page Homepage slot; Project Owner (text); User Bio, Department (text) and Department; Schedule Integration and Location; a Shipment line's typed Unit; Element Render Option; Rendering Driver Shape. Pick lists: Stat scale, Public HTML slot, Driver bind shape, Customer kind, Partner kind, Policy scope, Vendor category.
+- **Check before you upgrade:** does anything of yours outside VBA call one of the eight addresses? Nothing in VBA or in another Versa product does. A web server log shows it: search for `/api/public/`. Two stay: `/api/public/products`, `/api/public/subscribe`.
+- **Scripts and agents:** a save that names a removed field answers 400 `UNKNOWN_FIELD` and says what to use. The Users API (`POST /api/users`, `PATCH /api/users/{id}`) refuses `bio`, `department` and `department_id`, at the top level or inside `data`; before, it stored them. A user as read no longer has those three keys.
+- Check after the restart: health shows `"version":"1.0.39"`; Records Editor → Retired → "Upgrade steps" lists twelve steps, each **Done**; the Retired list holds one row (the Quote value); sign-in works and Settings → Users lists your users.
+
+Health reports `"version":"1.0.39"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -945,6 +963,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-30 | §5.2.37: upgrade to 1.0.39 (migration 0030 drops the departments table and a user's department column, after `db:migrate` saves what they held; one upgrade step takes fifteen removed fields out of records and users, values saved to a file; eight open addresses nothing called are removed; the Users API refuses the removed names; a save no longer slows with every statistic its type feeds; migration 0031 indexes the Integrations' waiting queue rows; the public pages show the Primary Org's profile). |
 | 2026-11-30 | §5.2.36: upgrade to 1.0.38 (no migration; three upgrade steps: five Element fields removed with their values saved to a file, canvas Rows and Cells stop storing a copy of their Element, Elements without a record type get it; an Element that is not Active stops painting; a driver's Record type is locked and Shape retired). |
 | 2026-11-30 | §5.2.35: upgrade to 1.0.37 (the oldest version to upgrade from is 1.0.17 and `npm run db:migrate` refuses an older install; migration 0029 drops `projects`, `products`, `parties`; three upgrade steps rewrite old names and saved layouts once; old record type names are no longer accepted). §5.2 says the oldest version. |
 | 2026-11-29 | §5.2.34: upgrade to 1.0.36 (migration 0028 drops four unused tables; the first clean-up takes removed fields out of records after saving their values to `.data/removed`; upgrade steps run once from one list; Records Editor → Retired) |

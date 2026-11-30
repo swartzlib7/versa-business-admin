@@ -34,6 +34,3 @@ export const PLATFORM_STAMP_APIS = [
 export function isPlatformStampField(apiName: string): boolean {
   return (PLATFORM_STAMP_APIS as readonly string[]).includes(apiName);
 }
-
-/** Session-stamped user lookups (subset of platform stamps). */
-export const AUDIT_USER_APIS = ["created_by", "last_modified_by"] as const;

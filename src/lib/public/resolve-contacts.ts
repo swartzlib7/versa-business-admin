@@ -1,15 +1,13 @@
 /**
- * Public Contacts section: Location or Contact record → related Organization.
+ * A Contacts Cell: the placed Contact or Location record → its Organization.
  * Phone / email prefer the record, then the org. Address comes from the Location
- * (or Contact has none). Listing home is Organization → Distribution → Contacts.
+ * (a Contact has none).
  */
 import { adapter } from "@/lib/data";
 import type { Organization } from "@/lib/data/types";
 import {
-  composeListedContacts,
   contactCardFromSeed,
   organizationIdOf,
-  pickPreferredContact,
   type PublicContactCard,
 } from "@/lib/public/resolve-contact-card";
 
@@ -38,24 +36,4 @@ export async function resolvePublicContactFromRecord(
   const typed = { ...seed, type_api_name: type };
   const org = await orgFor(typed);
   return contactCardFromSeed(typed, org);
-}
-
-export async function resolvePublicContacts(): Promise<PublicContactCard | undefined> {
-  if (!adapter.listRecords) return undefined;
-  let contacts = [];
-  let locations = [];
-  try {
-    [contacts, locations] = await Promise.all([
-      adapter.listRecords({ type_api_name: "contact" }),
-      adapter.listRecords({ type_api_name: "location" }),
-    ]);
-  } catch {
-    return undefined;
-  }
-
-  const contact = pickPreferredContact(contacts);
-  const location = pickPreferredContact(locations);
-  if (!contact && !location) return undefined;
-  const org = await orgFor(contact ?? location);
-  return composeListedContacts(contact, location, org);
 }

@@ -1,22 +1,13 @@
 import { business } from "@/lib/fixtures/business";
-import { listInstances } from "@/lib/fixtures/record-instances";
-import { isPostgresDataSource } from "@/lib/db/data-source";
-import { listStatLinesDb } from "@/lib/db/stat-lines-store";
 import type { FixtureSiteSettings } from "@/lib/fixtures/site-settings";
 import {
   DEFAULT_CYCLE_STEPS,
-  STAT_SCALES,
   type CycleStep,
-  type PublicStat,
-  type StatScale,
 } from "@/lib/public/site-types";
 
 export {
   DEFAULT_CYCLE_STEPS,
-  STAT_SCALES,
   type CycleStep,
-  type PublicStat,
-  type StatScale,
 };
 
 function asBool(value: unknown, fallback: boolean): boolean {
@@ -108,112 +99,4 @@ export function enabledCycleSteps(settings: FixtureSiteSettings): CycleStep[] {
 /** Homepage Cycle Strip is the six branded steps, not a record type. */
 export async function loadCycleSteps(settings: FixtureSiteSettings): Promise<CycleStep[]> {
   return enabledCycleSteps(settings);
-}
-
-/** 1.0.20: the public integrations list reads Integration records (name, kind, status, vendor); never credentials. */
-export async function listPublicIntegrations() {
-  const { adapter } = await import("@/lib/data");
-  const rows = adapter.listRecords ? await adapter.listRecords({ type_api_name: "vendor_integration" }) : [];
-  const orgs = adapter.listOrganizations ? await adapter.listOrganizations("vendor") : [];
-  const vendorName = new Map(orgs.map((org) => [org.id, org.name]));
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name || "Integration",
-    kind: row.data?.kind || "other",
-    status: row.status || "standby",
-    notes: row.data?.notes || "",
-    vendor: vendorName.get(String(row.data?.organization_id ?? "")) ?? "",
-  }));
-}
-
-export function listPublicKnowledge() {
-  return listInstances({
-    type_api_name: "knowledge",
-    parent_kind: "environment",
-  }).map((row) => ({
-    id: row.id,
-    title: row.name,
-    kind: row.data.kind || "document",
-    summary: row.data.summary || "",
-    updatedAt: row.created_at,
-  }));
-}
-
-function seriesAround(value: number, points: number): number[] {
-  const base = Math.max(0, value);
-  return Array.from({ length: points }, (_, i) => {
-    const wave = Math.sin(i / 2) * 0.12 + (i / points) * 0.18;
-    return Math.max(0, Math.round(base * (0.72 + wave)));
-  });
-}
-
-function parseSeries(raw: string | undefined, fallbackValue: number, scale: StatScale): number[] {
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed) && parsed.every((n) => typeof n === "number")) {
-        return parsed.slice(0, 24);
-      }
-    } catch {
-      /* use generated */
-    }
-  }
-  const points = scale === "hour" ? 12 : scale === "day" ? 14 : scale === "week" ? 8 : scale === "year" ? 12 : 10;
-  return seriesAround(fallbackValue, points);
-}
-
-export async function listPublicStats(): Promise<PublicStat[]> {
-  const rows = listInstances({
-    type_api_name: "statistics",
-    parent_kind: "environment",
-  });
-  // I5.6.35 S-6: headers are now header + lines (scale/frequency config in
-  // the header JSONB; captured points in stat_line via the capture API). The
-  // public card keeps its legacy shape: value = latest captured line (falls
-  // back to the legacy flat value), series = captured line values in slot
-  // order (falls back to the legacy series JSON / generated series).
-  const lineMaps = await Promise.all(
-    rows.map(async (row) => {
-      const isHeaderModel = row.data.scale_end !== undefined || row.data.frequency_type !== undefined;
-      if (!isHeaderModel || !isPostgresDataSource()) return null;
-      try {
-        return await listStatLinesDb(row.id);
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return rows.map((row, idx) => {
-    const lines = lineMaps[idx];
-    let value = row.data.value || "0";
-    let series: number[] | null = null;
-    if (lines && lines.length) {
-      const captured = lines.filter((ln) => String(ln.value ?? "").trim() !== "");
-      if (captured.length) {
-        const last = captured[captured.length - 1];
-        value = last.value;
-        series = captured.map((ln) => Number(ln.value));
-      } else {
-        value = "0";
-        series = [];
-      }
-    } else if (lines) {
-      value = "0";
-      series = [];
-    }
-    const scale = (STAT_SCALES.includes(row.data.scale as StatScale)
-      ? row.data.scale
-      : "month") as StatScale;
-    const numeric = Number(value);
-    const valueNum = Number.isFinite(numeric) ? numeric : 0;
-    return {
-      id: row.id,
-      label: row.name,
-      value: value || String(valueNum),
-      unit: row.data.unit || "",
-      category: row.data.category || "Environment",
-      scale,
-      series: series ?? parseSeries(row.data.series, valueNum, scale),
-    };
-  });
 }

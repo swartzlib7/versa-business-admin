@@ -40,26 +40,6 @@ export function contactCardFromSeed(
   return { name, orgName, email, phone, address };
 }
 
-export function pickPreferredContact(rows: RecordInstance[]): RecordInstance | undefined {
-  if (!rows.length) return undefined;
-  return rows.find((r) => /^(true|1|yes)$/i.test(str(r.data, "is_primary"))) ?? rows[0];
-}
-
 export function organizationIdOf(record: { data?: Record<string, unknown> } | undefined): string {
   return str(record?.data, "organization_id");
-}
-
-export function composeListedContacts(
-  contact: RecordInstance | undefined,
-  location: RecordInstance | undefined,
-  org: Organization | null,
-): PublicContactCard | undefined {
-  const orgData = org?.data;
-  const email = str(contact?.data, "email") || str(orgData, "email");
-  const phone = str(contact?.data, "phone") || str(orgData, "phone");
-  const address = locationAddress(location?.data);
-  const name = str(location?.data, "name") || str(contact?.data, "name");
-  const orgName = str(orgData, "name");
-  if (!email && !phone && !address && !name) return undefined;
-  return { name, orgName, email, phone, address };
 }

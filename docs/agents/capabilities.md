@@ -246,7 +246,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Canvases (up to 12, 1.0.19) made of Rows and Cells; each Cell places an Element (which records a driver shows) and holds its Render output; the driver's code says how it paints (1.0.38). Full-HTML-page canvases, SEO fields, `/sitemap.xml`, `/robots.txt` (1.0.4).
 - Rendering drivers include Page header, Statistics, Inspections & Reports, Integration, Schedule, Project (table, cards, Gantt), Transaction (Job and money), Asset card, Organization board, Location (card or map), Contact (with email sign-up) and Embed (1.0.2 to 1.0.16).
 - Element filters (Filter mode, 1.0.16; `in`, `gte`, `lt` added 1.0.20). Row headings, site menu switch per canvas (1.0.16).
-- Public pages at `/p/<slug>`; public org board at `/board`. Public data: `GET /api/public/business`, `/api/public/products`, `/api/public/services`, `/api/public/staff`, `/api/public/knowledge-articles`; email sign-up `POST /api/public/subscribe`.
+- Public pages at `/p/<slug>`; public org board at `/board`. Public data: `GET /api/public/products`; email sign-up `POST /api/public/subscribe`. Eight other open addresses were removed in 1.0.39 (nothing called them; five always answered an empty list).
 - Site pack: the default site (slides, the Versa page canvases, styles, menus; `ba_site:` ids) installs on first boot and updates unedited pages on upgrade (1.0.19). The site lives in Postgres.
 - Branding, logo, footer and sky animation: `/api/settings/branding`.
 - Design: [state_page_builder.md](../production/state/state_page_builder.md), [state_public_site.md](../production/state/state_public_site.md). Staff: [User Manual §7](../ops/BUSINESS_ADMIN_USER_MANUAL.md).

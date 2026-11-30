@@ -4,8 +4,7 @@ import { users as userFixtures } from "@/lib/fixtures/users";
 import type { Session, User } from "@/lib/data";
 import bcrypt from "bcryptjs";
 import { getDb } from "@/lib/db/client";
-import { users as usersTable, departments as departmentsTable } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { users as usersTable } from "@/lib/db/schema";
 import { isPostgresDataSource } from "@/lib/db/data-source";
 import { signSessionToken, verifySessionToken } from "@/lib/session-token";
 
@@ -35,16 +34,7 @@ async function verifyCredentialsPostgres(
   password: string,
 ): Promise<User | null> {
   const db = getDb();
-  const all = await db
-    .select({
-      user: usersTable,
-      deptName: departmentsTable.name,
-    })
-    .from(usersTable)
-    .leftJoin(
-      departmentsTable,
-      eq(usersTable.departmentId, departmentsTable.id),
-    );
+  const all = await db.select({ user: usersTable }).from(usersTable);
   const row = all.find(
     (r) => r.user.email.toLowerCase() === email.toLowerCase(),
   );
@@ -61,11 +51,6 @@ async function verifyCredentialsPostgres(
     email: row.user.email,
     role: row.user.role as User["role"],
     type: row.user.type as User["type"],
-    department:
-      row.deptName ||
-      (typeof data.department === "string" ? data.department : ""),
-    department_id: row.user.departmentId ?? undefined,
-    bio: typeof data.bio === "string" ? data.bio : "",
     status: row.user.status as User["status"],
     data,
   };

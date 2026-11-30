@@ -66,11 +66,6 @@ export interface RecordInstanceRelation {
 let mutableInstances: RecordInstance[] = [];
 let nextId = 1;
 
-export function resetRecordInstances(): void {
-  mutableInstances = [];
-  nextId = 1;
-}
-
 export function listInstances(filters: {
   type_api_name?: string;
   parent_kind?: string;
@@ -296,11 +291,6 @@ export interface OrgLineRow {
 
 let mutableOrgLines: OrgLineRow[] = [];
 let nextOrgLineId = 1;
-
-export function resetOrgLines(): void {
-  mutableOrgLines = [];
-  nextOrgLineId = 1;
-}
 
 export function listOrgLines(organizationId: string, lineGroup: string): OrgLineRow[] {
   return mutableOrgLines

@@ -15,7 +15,7 @@ import {
   type FieldDefinition,
 } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { REMOVED_FIELDS, REMOVED_RECORD_TYPES, REMOVED_VALUES, REMOVED_VALUE_SETS } from "@/lib/catalog/removed";
+import { REMOVED_FIELDS, REMOVED_RECORD_TYPES, REMOVED_VALUES, REMOVED_VALUE_SETS, USER_OBJECT } from "@/lib/catalog/removed";
 import { OLDEST_UPGRADE_FROM, UPGRADE_STEPS, stepsPastTheFloor } from "@/lib/upgrade/steps";
 
 export type RetiredRow = {
@@ -43,8 +43,6 @@ export type LifecycleReport = {
   steps: Array<{ key: string; since: string; what: string; done: boolean; past_the_floor: boolean }>;
   oldest_upgrade_from: string | null;
 };
-
-const USER_OBJECTS = new Set(["user"]);
 
 function objectLabel(object: string): string {
   if (object === "user") return "Users";
@@ -132,12 +130,9 @@ export async function lifecycleReportWithCounts(): Promise<LifecycleReport> {
   const count = async (query: ReturnType<typeof sql>): Promise<number> => Number(rowsOf(await db.execute(query))[0]?.n ?? 0);
   for (const row of report.retired) {
     try {
-      if (row.kind === "field" && USER_OBJECTS.has(row.object)) {
-        // Users are their own table: a column, or a key of the user's data.
-        row.holding =
-          row.api_name === "department_id"
-            ? await count(sql`SELECT count(*)::int AS n FROM users WHERE department_id IS NOT NULL`)
-            : await count(sql`SELECT count(*)::int AS n FROM users WHERE coalesce(data->>${row.api_name}, '') <> ''`);
+      if (row.kind === "field" && row.object === USER_OBJECT) {
+        // Users are their own table: a retired User field is a key of the user's data.
+        row.holding = await count(sql`SELECT count(*)::int AS n FROM users WHERE coalesce(data->>${row.api_name}, '') <> ''`);
       } else if (row.kind === "field") {
         const onRecords = await count(sql`
           SELECT count(*)::int AS n FROM record r JOIN record_type t ON t.id = r.record_type_id

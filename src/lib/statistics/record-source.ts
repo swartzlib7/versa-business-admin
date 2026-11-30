@@ -6,28 +6,56 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { parseStatHeaderConfig } from "@/lib/statistics/model";
-import { computeSourceSteps, statSourceFromData, withRecordFields } from "@/lib/statistics/source-values";
+import { computeSourceSteps, statSourceFromData, withRecordFields, type StatSource } from "@/lib/statistics/source-values";
 import { writeComputedStatLines } from "@/lib/db/stat-lines-store";
 
 type Header = { id: string; data?: Record<string, unknown> };
+type SourceRecord = Parameters<typeof withRecordFields>[0][number] & { id: string };
+type SourceLines = Array<Record<string, unknown>>;
+/** Gives a statistic what it totals. */
+type ReadLines = (source: StatSource) => Promise<SourceLines>;
 
-async function sourceLines(
-  recordType: string,
-  recordId: string | null,
-  readFrom: "lines" | "records" = "lines",
-): Promise<Array<Record<string, unknown>>> {
+const listOfType = (recordType: string): Promise<SourceRecord[]> =>
+  adapter.listRecords ? adapter.listRecords({ type_api_name: recordType }) : Promise.resolve([]);
+
+/**
+ * What a statistic totals, out of the records of its source type: their lines (each with its
+ * record's own fields), or the records themselves (1.0.15: each record counts once, with its
+ * own header fields).
+ */
+function linesOf(records: SourceRecord[], readFrom: StatSource["readFrom"]): SourceLines {
   if (readFrom === "records") {
-    // 1.0.15: each record counts once, with its own (header) fields.
-    const all = adapter.listRecords ? await adapter.listRecords({ type_api_name: recordType }) : [];
-    return all.map((record) => ({ ...(record.data ?? {}), name: record.name, status: record.data?.status ?? record.status }));
+    return records.map((record) => ({ ...(record.data ?? {}), name: record.name, status: record.data?.status ?? record.status }));
   }
-  if (recordId) {
-    const one = adapter.getRecord ? await adapter.getRecord(recordId) : null;
-    if (!one || one.type_api_name !== recordType) return [];
-    return withRecordFields([one]);
+  return withRecordFields(records);
+}
+
+/** For one statistic: the records of its source type, or the one record it names. */
+const readForOne: ReadLines = async (source) => {
+  if (source.recordId && source.readFrom === "lines") {
+    const one = adapter.getRecord ? await adapter.getRecord(source.recordId) : null;
+    return one && one.type_api_name === source.recordType ? withRecordFields([one]) : [];
   }
-  const all = adapter.listRecords ? await adapter.listRecords({ type_api_name: recordType }) : [];
-  return withRecordFields(all);
+  return linesOf(await listOfType(source.recordType), source.readFrom);
+};
+
+/**
+ * For every statistic a type feeds: the type's records are read once and laid out once
+ * (1.0.39, OI-44: one save refreshes each of them, and each used to read the type again).
+ */
+function readOnce(): ReadLines {
+  const records = new Map<string, Promise<SourceRecord[]>>();
+  const laidOut = new Map<string, SourceLines>();
+  return async (source) => {
+    let reading = records.get(source.recordType);
+    if (!reading) records.set(source.recordType, (reading = listOfType(source.recordType)));
+    const all = await reading;
+    if (source.recordId && source.readFrom === "lines") return withRecordFields(all.filter((record) => record.id === source.recordId));
+    const key = source.recordType + "|" + source.readFrom;
+    let lines = laidOut.get(key);
+    if (!lines) laidOut.set(key, (lines = linesOf(all, source.readFrom)));
+    return lines;
+  };
 }
 
 /** 1.0.33: a stock-unit quantity falls back to its typed quantity on lines that have none. */
@@ -43,14 +71,17 @@ async function valueFallbackField(recordType: string, valueField: string | null)
   return typedQtyFieldFor(listAllFieldDefinitionsEverywhere().filter((f) => f.object_api_name === object), valueField);
 }
 
-async function refreshHeader(header: Header): Promise<{ written: number; cleared: number } | null> {
+async function refreshHeader(
+  header: Header,
+  readLines: ReadLines,
+): Promise<{ written: number; cleared: number } | null> {
   const data = header.data ?? {};
   const source = statSourceFromData(data);
   if (!source) return null;
   const { installTimeZone } = await import("@/lib/settings/install-time-zone");
   const parsed = parseStatHeaderConfig(data, installTimeZone());
   if (!parsed.ok) return null;
-  const lines = await sourceLines(source.recordType, source.recordId, source.readFrom);
+  const lines = await readLines(source);
   source.valueFallbackField = await valueFallbackField(source.recordType, source.valueField);
   return writeComputedStatLines(header.id, computeSourceSteps(parsed.config, source, lines));
 }
@@ -61,7 +92,7 @@ export async function refreshStatisticFromSource(headerId: string): Promise<{ wr
   try {
     const header = await adapter.getRecord(headerId);
     if (!header || header.type_api_name !== "statistics") return null;
-    return await refreshHeader(header);
+    return await refreshHeader(header, readForOne);
   } catch (err) {
     console.warn("Statistic source refresh failed", headerId, err);
     return null;
@@ -74,10 +105,11 @@ export async function refreshStatisticsFedBy(typeApiName: string): Promise<void>
   if (typeApiName === "statistics") return;
   try {
     const headers = await adapter.listRecords({ type_api_name: "statistics" });
+    const readLines = readOnce();
     for (const header of headers) {
       const source = statSourceFromData(header.data ?? {});
       if (!source || source.recordType !== typeApiName) continue;
-      await refreshHeader(header);
+      await refreshHeader(header, readLines);
     }
   } catch (err) {
     console.warn("Statistics source refresh failed for", typeApiName, err);

@@ -43,8 +43,6 @@ export type SampleUserSeed = {
   role: "member";
   type: "human" | "agent";
   password: string;
-  department: string;
-  bio: string;
   job_title?: string;
   key: string;
 };
@@ -101,7 +99,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "Welcome",
     data: {
-      slot: "welcome",
       body_format: "html",
       body_html: DEMO_HERO_HTML,
       external_id: sampleExternalId("page", "welcome"),
@@ -111,7 +108,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "Facets",
     data: {
-      slot: "facets",
       body_format: "html",
       body_html: DEMO_FACETS_HTML,
       external_id: sampleExternalId("page", "facets"),
@@ -121,7 +117,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "Integrations",
     data: {
-      slot: "integrations",
       body_format: "html",
       body_html: DEMO_INTEGRATIONS_HTML,
       external_id: sampleExternalId("page", "integrations"),
@@ -131,7 +126,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "Inspections & Reports",
     data: {
-      slot: "inspections-reports",
       body_format: "html",
       body_html: DEMO_INSPECTIONS_HTML,
       external_id: sampleExternalId("page", "inspections"),
@@ -141,7 +135,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "Knowledge",
     data: {
-      slot: "knowledge",
       body_format: "html",
       body_html: DEMO_KNOWLEDGE_HTML,
       external_id: sampleExternalId("page", "knowledge"),
@@ -151,7 +144,6 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
     ...PAGE,
     name: "About",
     data: {
-      slot: "about",
       body_format: "html",
       body_html: DEMO_ABOUT_HTML,
       external_id: sampleExternalId("page", "about"),

@@ -13,9 +13,7 @@ import { usePathname } from "next/navigation";
 import { isUiTheme, UI_THEMES, type UiTheme } from "@/lib/ui-themes";
 
 export type { UiTheme } from "@/lib/ui-themes";
-export type PublicUiTheme = UiTheme;
 
-export const PUBLIC_THEMES: UiTheme[] = [...UI_THEMES];
 export const PUBLIC_DEFAULT_THEME: UiTheme = "dark";
 
 const STORAGE_KEY = "versa-ui-theme";

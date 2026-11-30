@@ -29,18 +29,6 @@ export function getDb() {
 }
 
 /**
- * Close the database connection pool.
- * Safe to call multiple times — no-op if already closed.
- */
-export async function closeDb() {
-  if (_client) {
-    await _client.end();
-    _client = null;
-    _db = null;
-  }
-}
-
-/**
  * Health check — verify DB connectivity.
  * Returns { connected: boolean; latencyMs?: number; error?: string }.
  */

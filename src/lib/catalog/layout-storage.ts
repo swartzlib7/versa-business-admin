@@ -3,7 +3,7 @@
  * Stores form layout configurations per Record Type.
  */
 
-import { getDefaultLayout, listFieldDefinitions, type LayoutDefinition } from '@/lib/fixtures/catalog';
+import { getDefaultLayout, listFieldDefinitions } from '@/lib/fixtures/catalog';
 import { normalizeLayoutColumns, type LayoutColumnCount } from '@/lib/catalog/layout-grid';
 
 export type LayoutSection = {
@@ -164,34 +164,4 @@ export function deleteLayoutConfig(
   const removed = layoutConfigMap().delete(key);
   if (removed) persistLayouts();
   return removed;
-}
-
-/**
- * Clear all layout configurations (for testing/reset).
- */
-export function clearAllLayoutConfigs(): void {
-  layoutConfigMap().clear();
-}
-
-/**
- * Convert a LayoutConfig to a LayoutDefinition for catalog integration.
- */
-export function layoutConfigToDefinition(config: LayoutConfig): LayoutDefinition {
-  const sections = config.sections.map((sec) => ({
-    id: sec.id,
-    label: sec.label,
-    columns: sec.columns,
-    fields: sec.fields.filter((f) => f.visible).map((f) => f.api_name),
-  }));
-
-  return {
-    id: `lay-${config.objectApiName}-${config.layoutType}-custom`,
-    object_api_name: config.objectApiName,
-    api_name: `${config.objectApiName}_${config.layoutType}_custom`,
-    label: `${config.objectApiName} ${config.layoutType} (custom)`,
-    layout_type: config.layoutType,
-    version: 1,
-    body: { sections },
-    is_default: false,
-  };
 }
