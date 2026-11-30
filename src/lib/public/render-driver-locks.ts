@@ -1,6 +1,6 @@
 /**
- * Rendering Driver fields that are owned by product code, plus the
- * in-use check for values pairings and Cells depend on.
+ * Rendering Driver fields that are owned by product code (the Code key and the Record type the
+ * code paints; 1.0.38), plus the in-use check before a driver leaves Active.
  *
  * Code-owned keys are never staff-editable. PATCH restores them from the
  * stored record so a crafted request cannot retarget paint.
@@ -15,7 +15,7 @@ import {
 export { RENDER_DRIVER_TYPE };
 
 /** Header fields whose values are the code catalog, not staff data. */
-export const DRIVER_CODE_OWNED_FIELDS = ["code_key", "bind_shape"] as const;
+export const DRIVER_CODE_OWNED_FIELDS = ["code_key", "compatible_record_type"] as const;
 
 export function isDriverCodeOwnedField(
   objectApiName: string | undefined,
@@ -37,44 +37,23 @@ export function preserveDriverHeaderData(
   return next;
 }
 
-export function driverBreakNeeded(
-  currentStatus: string,
-  nextStatus: string,
-  currentRecordType: string,
-  nextRecordType: string,
-): { leavingActive: boolean; recordTypeChanged: boolean } {
+/** True when a save takes a driver out of Active: the Cells that place its Elements stop painting. */
+export function driverLeavesActive(currentStatus: string, nextStatus: string): boolean {
   const from = (currentStatus || "active").trim() || "active";
   const to = (nextStatus || "active").trim() || "active";
-  return {
-    leavingActive: from === "active" && to !== "active",
-    recordTypeChanged: currentRecordType.trim() !== nextRecordType.trim(),
-  };
+  return from === "active" && to !== "active";
 }
 
 export function pairingsForDriver(rows: ListedRecord[], driverId: string): ListedRecord[] {
   return rows.filter((row) => pairingFromRecord(row)?.driver_id === driverId);
 }
 
-export function driverBreakConfirmBody(args: {
-  leavingActive: boolean;
-  recordTypeChanged: boolean;
-  pairingCount: number;
-}): { title: string; description: string } {
-  const bits: string[] = [];
-  if (args.leavingActive) {
-    bits.push("Leaving Active hides this driver from the Canvas type picker and stops visitor paint on bound Cells.");
-  }
-  if (args.recordTypeChanged) {
-    bits.push("Changing Record type does not retarget existing pairings — they keep the previous type.");
-  }
+export function driverBreakConfirmBody(args: { pairingCount: number }): { title: string; description: string } {
   const n = args.pairingCount;
-  bits.push(
-    n === 1
-      ? "1 pairing uses this driver."
-      : `${n} pairings use this driver.`,
-  );
   return {
-    title: "This change affects bound pairings",
-    description: bits.join(" "),
+    title: "This driver is in use",
+    description:
+      "A driver that is not Active is not offered for new Elements, and the Cells that place its Elements paint nothing. " +
+      (n === 1 ? "1 Element uses this driver." : `${n} Elements use this driver.`),
   };
 }

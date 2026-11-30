@@ -22,20 +22,17 @@ import {
 import { useRecordTypeLabels } from "@/components/catalog/use-record-type-labels";
 import {
   defaultOutputId,
+  driverEntry,
   isKnownOutput,
   outputsForDriver,
 } from "@/lib/public/render-drivers";
-import {
-  codeKeyFromDriverRecord,
-  pairingFromRecord,
-  type ListedRecord,
-} from "@/lib/public/driver-pairings";
+import { reloadElements, useElements, type ElementInfo } from "@/components/settings/use-elements";
 import {
   CANVAS_COLUMN_COUNTS,
   nextCanvasColumns,
   clampCanvasColumns,
   type CanvasColumnCount,
-  cellBindingLabel,
+  cellHasElement,
   clampCanvasMargin,
   clampCanvasWidth,
   clampCanvasWidthPx,
@@ -51,7 +48,6 @@ import {
   clampSectionWidth,
   clampMobileSectionWidth,
   ensureRowCells,
-  slotBindingLabel,
   visibleCells,
   type CanvasWidthUnit,
   type CanvasContentMode,
@@ -61,7 +57,6 @@ import {
 } from "@/lib/public/page-builder";
 import { cn } from "@/lib/utils";
 
-/** An Element's icon, by the record type it shows. */
 const ELEMENT_ICONS: Record<string, LucideIcon> = {
   "*": LayoutGrid,
   vendor_integration: Plug,
@@ -71,59 +66,25 @@ const ELEMENT_ICONS: Record<string, LucideIcon> = {
   location: Mail,
 };
 
-export function iconForBinding(cell: { recordType?: string }): LucideIcon {
-  return ELEMENT_ICONS[cell.recordType || ""] || Boxes;
+/** An Element's icon, by the record type it shows. */
+export function iconForRecordType(recordType: string | undefined): LucideIcon {
+  return ELEMENT_ICONS[recordType || ""] || Boxes;
 }
 
-export type PickedElement = {
-  id: string;
-  name: string;
-  codeKey: string;
-  recordType: string;
-  recordId: string;
-};
-
-/** Canvas add-to-cell picker. Element records only — not Rendering Drivers. */
+/** Canvas add-to-cell picker. Elements only: Active ones whose driver is Active (the others paint nothing). */
 export function ElementPickModal({
   onCancel,
   onPick,
 }: {
   onCancel: () => void;
-  onPick: (element: PickedElement) => void;
+  onPick: (element: ElementInfo) => void;
 }) {
-  const [items, setItems] = useState<PickedElement[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const recordTypeLabel = useRecordTypeLabels();
+  const { byId, loaded } = useElements();
   useEffect(() => {
-    const controller = new AbortController();
-    const list = (type: string) =>
-      fetch(`/api/records?type=${type}&parent_kind=environment&parent=custom`, {
-        credentials: "include",
-        signal: controller.signal,
-      }).then((r) => (r.ok ? r.json() : { data: [] }));
-    void Promise.all([list("driver_pairing"), list("render_driver")])
-      .then(([pairJson, drvJson]: [{ data?: ListedRecord[] }, { data?: ListedRecord[] }]) => {
-        const drivers = drvJson.data ?? [];
-        const next: PickedElement[] = [];
-        for (const row of pairJson.data ?? []) {
-          if (row.status === "archived") continue;
-          const fields = pairingFromRecord(row);
-          if (!fields) continue;
-          const driver = drivers.find((item) => item.id === fields.driver_id);
-          next.push({
-            id: row.id,
-            name: row.name?.trim() || "Element",
-            codeKey: codeKeyFromDriverRecord(driver),
-            recordType: fields.target_record_type,
-            recordId: fields.target_record_id,
-          });
-        }
-        setItems(next);
-        setLoaded(true);
-      })
-      .catch(() => setLoaded(true));
-    return () => controller.abort();
+    void reloadElements();
   }, []);
+  const recordTypeLabel = useRecordTypeLabels();
+  const items = [...byId.values()].filter((item) => item.active && item.driverActive);
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
       <div
@@ -135,16 +96,16 @@ export function ElementPickModal({
           Add element
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Choose an Element record. Record type, then the Element name. Rendering Drivers are not listed here.
+          Choose an Element: record type, then the Element&apos;s name. How it is displayed is set on the Cell afterwards.
         </p>
         {loaded && items.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            No Elements yet. Create them on Canvas → Elements, then add one to this Cell.
+            No Active Elements yet. Create them on Canvas → Elements, then add one to this Cell.
           </p>
         ) : (
           <div className="mt-4 grid max-h-[28rem] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-6">
             {items.map((item) => {
-              const Icon = iconForBinding({ recordType: item.recordType });
+              const Icon = iconForRecordType(item.recordType);
               return (
                 <button
                   key={item.id}
@@ -229,6 +190,7 @@ export function RowCellStrip({
   const cells = visibleCells(ensureRowCells(row));
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const accepting = Boolean(cellDrag);
+  const { byId } = useElements();
 
   return (
     <div
@@ -241,13 +203,14 @@ export function RowCellStrip({
       {cells.map((cell, index) => {
         const on = cell.enabled !== false;
         const selected = selectedIndex === index;
-        const empty = cell.kind === "empty";
+        const empty = !cellHasElement(cell);
+        const element = byId.get(cell.pairingId ?? "");
         const filled = !empty;
         const over = overIndex === index;
         const draggingThis =
           cellDrag?.rowId === row.id && cellDrag.cellIndex === index;
-        const Icon = iconForBinding(cell);
-        const label = empty ? "Add element" : cellBindingLabel(cell);
+        const Icon = iconForRecordType(element?.recordType);
+        const label = empty ? "Add element" : element?.name ?? "Element";
         const painted = empty ? null : paintCell?.(cell, index);
         const showsPaint = Boolean(painted);
         return (
@@ -897,30 +860,15 @@ export function ElementConfigSection({ children }: { children: ReactNode }) {
 const configFieldClass =
   "w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs";
 
+/** Under a Row: one column per Cell, with how that Cell displays its Element. */
 export function RowCellConfigGrid({
   row,
-  browserKey,
-  browserRows,
-  browserSearch,
-  browserLoading,
   onPatch,
   onClear,
-  onBrowse,
-  onSearch,
-  onToggleRecord,
-  onConfigure,
 }: {
   row: PageBuilderSection;
-  browserKey: string | null;
-  browserRows: { id: string; name: string }[];
-  browserSearch: string;
-  browserLoading: boolean;
   onPatch: (cellIndex: number, patch: Partial<PageBuilderCell>) => void;
   onClear: (cellIndex: number) => void;
-  onBrowse: (cellIndex: number, recordType: string) => void;
-  onSearch: (value: string) => void;
-  onToggleRecord: (cellIndex: number, recordId: string) => void;
-  onConfigure?: (cellIndex: number, driverId?: string) => void;
 }) {
   const cells = visibleCells(ensureRowCells(row));
   return (
@@ -934,82 +882,73 @@ export function RowCellConfigGrid({
         <CellConfigColumn
           key={cell.id}
           cell={cell}
-          browserOpen={browserKey === `${row.id}:${index}`}
-          browserRows={browserRows}
-          browserSearch={browserSearch}
-          browserLoading={browserLoading}
           onPatch={(patch) => onPatch(index, patch)}
           onClear={() => onClear(index)}
-          onBrowse={() => onBrowse(index, cell.recordType ?? "page")}
-          onSearch={onSearch}
-          onToggleRecord={(recordId) => onToggleRecord(index, recordId)}
-          onConfigure={() => onConfigure?.(index, cell.driver)}
         />
       ))}
     </div>
   );
 }
 
+/**
+ * A Cell's own settings: which of its driver's display options it uses. The driver declares the
+ * options (its Render outputs, whether it pages); the Element says which records. Neither is
+ * copied onto the Cell, so this column always shows what the Element says today.
+ */
 function CellConfigColumn({
   cell,
-  browserOpen,
-  browserRows,
-  browserSearch,
-  browserLoading,
   onPatch,
   onClear,
-  onBrowse,
-  onSearch,
-  onToggleRecord,
-  onConfigure,
 }: {
   cell: PageBuilderCell;
-  browserOpen: boolean;
-  browserRows: { id: string; name: string }[];
-  browserSearch: string;
-  browserLoading: boolean;
   onPatch: (patch: Partial<PageBuilderCell>) => void;
   onClear: () => void;
-  onBrowse: () => void;
-  onSearch: (value: string) => void;
-  onToggleRecord: (recordId: string) => void;
-  onConfigure?: () => void;
 }) {
-  void browserOpen;
-  void browserRows;
-  void browserSearch;
-  void browserLoading;
-  void onBrowse;
-  void onSearch;
-  void onToggleRecord;
-  if (cell.kind === "empty") {
+  const { byId, loaded } = useElements();
+  const recordTypeLabel = useRecordTypeLabels();
+  if (!cellHasElement(cell)) {
     return (
-      <p className="text-[11px] text-muted-foreground">Plus on the Cell to choose an Element record.</p>
+      <p className="text-[11px] text-muted-foreground">Plus on the Cell to choose an Element.</p>
     );
   }
-  const outputs = outputsForDriver(cell.driver);
-  const outputValue = isKnownOutput(cell.driver, cell.renderOutput)
+  const element = byId.get(cell.pairingId ?? "");
+  const removeButton = (
+    <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+      Remove element
+    </Button>
+  );
+  if (!element) {
+    if (!loaded) return null;
+    return (
+      <div className="space-y-2 rounded-md border border-border/70 bg-background/80 p-2">
+        <p className="text-[11px] font-medium">Element not found</p>
+        <p className="text-[11px] text-muted-foreground">
+          The Element this Cell placed no longer exists. The Cell paints nothing.
+        </p>
+        {removeButton}
+      </div>
+    );
+  }
+  const entry = driverEntry(element.codeKey);
+  const outputs = outputsForDriver(element.codeKey);
+  const outputValue = isKnownOutput(element.codeKey, cell.renderOutput)
     ? cell.renderOutput
-    : defaultOutputId(cell.driver);
+    : defaultOutputId(element.codeKey);
+  const notPainting = !element.active
+    ? "This Element is not Active: the Cell paints nothing."
+    : !element.driverActive
+      ? "This Element's Rendering Driver is not Active: the Cell paints nothing."
+      : "";
   return (
     <div className="space-y-2 rounded-md border border-border/70 bg-background/80 p-2">
-      <p className="text-[11px] font-medium">
-        {cell.driver || "Element"}
-        {cell.pairingId ? "" : " · needs record selection"}
-      </p>
+      <p className="text-[11px] font-medium">{element.name}</p>
       <p className="text-[11px] text-muted-foreground">
-        {slotBindingLabel({
-          id: cell.id,
-          label: cell.id,
-          kind: cell.kind,
-          recordType: cell.recordType,
-          recordId: cell.recordId,
-          driver: cell.driver,
-        })}
+        {recordTypeLabel(element.recordType)} · {element.driverName}
       </p>
-      {outputs.length > 1 && outputs.every((out) => out.id.startsWith("grid-")) ? (
+      {notPainting ? <p className="text-[11px] text-destructive">{notPainting}</p> : null}
+      {outputs.length > 1 ? (
         <label className="block space-y-1 text-xs">
-          <span className="text-muted-foreground">Grid</span>
+          <span className="text-muted-foreground">Render output</span>
           <select
             className={configFieldClass}
             value={outputValue}
@@ -1023,24 +962,7 @@ function CellConfigColumn({
           </select>
         </label>
       ) : null}
-      {outputs.length > 1 && !outputs.every((out) => out.id.startsWith("grid-")) ? (
-        <fieldset className="space-y-1 text-xs">
-          <legend className="text-muted-foreground">Render option</legend>
-          {outputs.map((out) => (
-            <label key={out.id} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`cell-render-${cell.id}`}
-                value={out.id}
-                checked={outputValue === out.id}
-                onChange={() => onPatch({ renderOutput: out.id })}
-              />
-              {out.label}
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-      {outputs.some((out) => out.id.startsWith("grid-")) ? (
+      {entry?.supportsPagination ? (
         <>
           <label className="block space-y-1 text-xs">
             <span className="text-muted-foreground">Page</span>
@@ -1065,18 +987,10 @@ function CellConfigColumn({
           </div>
         </>
       ) : null}
-      {!cell.pairingId ? (
-        <Button type="button" variant="outline" size="sm" onClick={onConfigure}>
-          Choose records
-        </Button>
-      ) : (
-        <p className="text-[11px] text-muted-foreground">
-          Record selection is on Canvas → Elements. This Cell paints that Element.
-        </p>
-      )}
-      <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-        Remove element
-      </Button>
+      <p className="text-[11px] text-muted-foreground">
+        Which records it shows is set on Canvas → Elements.
+      </p>
+      {removeButton}
     </div>
   );
 }

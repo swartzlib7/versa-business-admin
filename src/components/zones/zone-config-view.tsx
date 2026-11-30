@@ -38,7 +38,7 @@ import { dataTypeToUiKind, helpForField, optionsFromValueSets, type ValueSetOpti
 import { type ListedRecord } from "@/lib/public/driver-pairings";
 import {
   driverBreakConfirmBody,
-  driverBreakNeeded,
+  driverLeavesActive,
   isDriverCodeOwnedField,
   pairingsForDriver,
 } from "@/lib/public/render-driver-locks";
@@ -498,12 +498,12 @@ function ListingPanel({
     isDynamic ? catalogFields : undefined,
   );
   const [fieldsLoading, setFieldsLoading] = useState(false);
+  // The Render output being looked at in an Element's preview (not stored: a Cell picks its own).
+  const [elementOutput, setElementOutput] = useState<{ id: string; output: string } | null>(null);
   const [driverBreakPending, setDriverBreakPending] = useState<{
     id: string;
     draft: Record<string, string>;
     count: number;
-    leavingActive: boolean;
-    recordTypeChanged: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -1167,12 +1167,14 @@ function ListingPanel({
     const controller = new AbortController();
     void loadPairingTwinPreview({
       pairingId: selectedRowId,
+      renderOutput: elementOutput?.id === selectedRowId ? elementOutput.output : undefined,
+      onRenderOutput: (output) => setElementOutput({ id: selectedRowId, output }),
       signal: controller.signal,
     })
       .then(setPreview)
       .catch(() => undefined);
     return () => controller.abort();
-  }, [viewMode, panel.recordTypeApiName, selectedRowId, suppressTwinPreview, setPreview]);
+  }, [viewMode, panel.recordTypeApiName, selectedRowId, suppressTwinPreview, setPreview, elementOutput]);
 
   useEffect(() => {
     if (!isDynamic) {
@@ -1589,22 +1591,10 @@ function ListingPanel({
         delete data.Status;
         if (panel.recordTypeApiName === "render_driver" && !confirmDriverBreak) {
           const row = rows.find((r) => r.id === id);
-          const breakNeed = driverBreakNeeded(
-            row?.cells.status || row?.cells.Status || "active",
-            status || "active",
-            row?.cells.compatible_record_type ?? "",
-            data.compatible_record_type ?? "",
-          );
-          if (breakNeed.leavingActive || breakNeed.recordTypeChanged) {
+          if (driverLeavesActive(row?.cells.status || row?.cells.Status || "active", status || "active")) {
             const count = await countDriverPairings(id);
             if (count > 0) {
-              setDriverBreakPending({
-                id,
-                draft,
-                count,
-                leavingActive: breakNeed.leavingActive,
-                recordTypeChanged: breakNeed.recordTypeChanged,
-              });
+              setDriverBreakPending({ id, draft, count });
               return false;
             }
           }
@@ -1907,7 +1897,7 @@ function ListingPanel({
           canAdd={allowCreate && statCanAdd && !statFedFrom}
           addBlockedHint={
             !allowCreate
-              ? "Rendering Drivers come from the released catalog. One driver per Shape and Record type."
+              ? "Rendering Drivers come with a release. One driver per record type."
               : statFedFrom
                 ? `Values come from the lines of ${statFedFrom}.`
                 : !statCanAdd
@@ -2019,20 +2009,12 @@ function ListingPanel({
         open={driverBreakPending != null}
         title={
           driverBreakPending
-            ? driverBreakConfirmBody({
-                leavingActive: driverBreakPending.leavingActive,
-                recordTypeChanged: driverBreakPending.recordTypeChanged,
-                pairingCount: driverBreakPending.count,
-              }).title
+            ? driverBreakConfirmBody({ pairingCount: driverBreakPending.count }).title
             : ""
         }
         description={
           driverBreakPending
-            ? driverBreakConfirmBody({
-                leavingActive: driverBreakPending.leavingActive,
-                recordTypeChanged: driverBreakPending.recordTypeChanged,
-                pairingCount: driverBreakPending.count,
-              }).description
+            ? driverBreakConfirmBody({ pairingCount: driverBreakPending.count }).description
             : ""
         }
         confirmLabel="Change anyway"
@@ -2098,12 +2080,9 @@ function FormPanel({
     setEditing(!!startEditing);
   }, [detailRecordId, startEditing]);
   const [savedValues, setSavedValues] = useState<Record<string, string>>({});
+  const [elementOutput, setElementOutput] = useState<{ id: string; output: string } | null>(null);
   const [driverBreakOpen, setDriverBreakOpen] = useState(false);
-  const [driverBreakCopy, setDriverBreakCopy] = useState({
-    leavingActive: false,
-    recordTypeChanged: false,
-    pairingCount: 0,
-  });
+  const [driverBreakCopy, setDriverBreakCopy] = useState({ pairingCount: 0 });
   const confirmDriverBreakRef = useRef(false);
   // #249 Slice E2 (rev E section 2.5): owning organization per record -
   // auto-preset at creation from the Primary Org; shown read-only here.
@@ -2158,12 +2137,14 @@ function FormPanel({
       pairingId,
       pairingName: values.name,
       pairingData: values,
+      renderOutput: elementOutput?.id === pairingId ? elementOutput.output : undefined,
+      onRenderOutput: (output) => setElementOutput({ id: pairingId, output }),
       signal: controller.signal,
     })
       .then(setPreview)
       .catch(() => undefined);
     return () => controller.abort();
-  }, [panel.recordTypeApiName, values, instanceId, detailRecordId, setPreview, publishTwin]);
+  }, [panel.recordTypeApiName, values, instanceId, detailRecordId, setPreview, publishTwin, elementOutput]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2504,20 +2485,10 @@ function FormPanel({
       (instanceId || detailRecordId)
     ) {
       const targetId = instanceId ?? detailRecordId;
-      const breakNeed = driverBreakNeeded(
-        savedValues.status || "active",
-        values.status || values.Status || "active",
-        savedValues.compatible_record_type ?? "",
-        values.compatible_record_type ?? "",
-      );
-      if (breakNeed.leavingActive || breakNeed.recordTypeChanged) {
+      if (driverLeavesActive(savedValues.status || "active", values.status || values.Status || "active")) {
         const count = await countDriverPairings(String(targetId));
         if (count > 0) {
-          setDriverBreakCopy({
-            leavingActive: breakNeed.leavingActive,
-            recordTypeChanged: breakNeed.recordTypeChanged,
-            pairingCount: count,
-          });
+          setDriverBreakCopy({ pairingCount: count });
           setDriverBreakOpen(true);
           return;
         }

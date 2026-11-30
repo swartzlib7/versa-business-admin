@@ -451,7 +451,7 @@ export const recordTypes: RecordTypeDefinition[] = [
     api_name: 'render_driver',
     label: 'Rendering Drivers',
     description:
-      'Catalog of Page Builder code renderers. Recipes live in product code, not on this record. Listed on Page Builder → Canvas → Rendering Drivers, not Environment → Custom.',
+      'How records are painted on a canvas: one driver per record type, each backed by product code that declares its Render outputs. Listed on Page Builder → Canvas → Rendering Drivers, not Environment → Custom.',
     parent_kind: 'environment',
     parent_api_name: 'custom',
     structure: 'list',
@@ -464,8 +464,8 @@ export const recordTypes: RecordTypeDefinition[] = [
   {
     id: 'rt-driver_pairing',
     api_name: 'driver_pairing',
-    label: 'Configuration',
-    description: 'Instance on a Cell: this record × this driver recipe. Listed on Page Builder → Canvas → Elements, not Environment → Custom.',
+    label: 'Elements',
+    description: 'Which records one Rendering Driver shows: the driver, a selection (one record, a filter, or all) and the record or filter. Cells place Elements. Listed on Page Builder → Canvas → Elements, not Environment → Custom.',
     parent_kind: 'environment',
     parent_api_name: 'custom',
     structure: 'list',

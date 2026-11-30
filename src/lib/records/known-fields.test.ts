@@ -21,8 +21,8 @@ test("system keys, hidden fields and empty unknown values pass; empty unknown va
   const tx = checkKnownFields({ object: T, label: "Transactions", data: { amount: "5", created_at: "x", last_modified_by: "u", external_id: "", colour: "" } });
   assert.equal(tx.ok, true);
   if (tx.ok) assert.deepEqual(Object.keys(tx.data).sort(), ["amount", "created_at", "external_id", "last_modified_by"]);
-  const pairing = checkKnownFields({ object: "driver_pairing", label: "Driver Pairings", data: { target_kind: "header", record_mode: "single", page_size: "5" } });
-  assert.equal(pairing.ok, true, "hidden fields are known");
+  const hidden = checkKnownFields({ object: "statistics", label: "Statistics", data: { unit: "km", status: "active" } });
+  assert.equal(hidden.ok, true, "hidden fields are known");
 });
 
 test("a key the record already holds passes unchanged and is refused when changed", async () => {
@@ -87,9 +87,16 @@ test("a retired field keeps the value a record holds and refuses a new one, sayi
 
 test("a retired field that code still writes is accepted; one nothing uses is refused on lines too (1.0.36)", async () => {
   const { checkKnownFields } = await load();
-  // A Driver Pairing's Record mode is retired but every pairing save still writes it.
-  const pairing = checkKnownFields({ object: "driver_pairing", label: "Driver Pairings", data: { record_mode: "single" }, baseline: { record_mode: "all" } });
-  assert.equal(pairing.ok, true);
+  // A Page's Slot is retired but the sample pack still writes it.
+  const page = checkKnownFields({ object: "page", label: "Pages", data: { slot: "facets" }, baseline: { slot: "welcome" } });
+  assert.equal(page.ok, true);
+  // 1.0.38: an Element's Render Option is retired and nothing uses it; its removed fields are named as removed.
+  const option = checkKnownFields({ object: "driver_pairing", label: "Elements", data: { render_option: "gantt" } });
+  assert.equal(option.ok, false);
+  if (!option.ok) assert.equal(option.code, "RETIRED_FIELD");
+  const gone = checkKnownFields({ object: "driver_pairing", label: "Elements", data: { record_mode: "single" } });
+  assert.equal(gone.ok, false);
+  if (!gone.ok) assert.match(gone.message, /"record_mode" \(Record mode\) was removed in 1\.0\.38/);
   // A shipment line's old Unit: nothing uses it. A new value on a line is refused.
   const fresh = checkKnownFields({ object: "production_shipment", label: "Shipments", data: {}, lines: [{ data: { line_qty_shipped: "2", line_unit: "box" } }] });
   assert.equal(fresh.ok, false);

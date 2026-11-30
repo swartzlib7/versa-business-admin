@@ -11,24 +11,19 @@ import {
  * 1.0.16 Demo canvas: a guided tour, one row per capability
  * (state_demo_content.md §4.1). Every row paints sample records only.
  */
-export type DemoCanvasIds = {
-  pages: { welcome: string; knowledge: string };
-  statistics: { visits: string; miles: string };
-  invoice: string;
+/** The sample Elements the tour places, by their key in the sample pack. */
+export type DemoElementIds = {
+  welcome: string;
+  knowledge: string;
+  orgboard: string;
+  project: string;
+  job: string;
+  statistics: string;
+  miles: string;
+  assets: string;
+  schedule: string;
+  signup: string;
   location: string;
-  pairings: {
-    welcome: string;
-    knowledge: string;
-    orgboard: string;
-    project: string;
-    job: string;
-    statistics: string;
-    miles: string;
-    assets: string;
-    schedule: string;
-    signup: string;
-    location: string;
-  };
 };
 
 /** Row ids of the tour. An installed Demo canvas without these is replaced on upgrade. */
@@ -44,21 +39,17 @@ export const DEMO_TOUR_ROW_IDS = [
   "contacts",
 ] as const;
 
+/** A Cell that places an Element, with how it is displayed there. */
 function boundCell(
   id: string,
-  bind: { pairingId: string; driver: string; recordType: string; recordId?: string; renderOutput: string; mode?: "single" | "all" },
+  bind: { pairingId: string; renderOutput: string; showPager?: boolean },
 ): PageBuilderCell {
   return {
     id,
     enabled: true,
-    kind: "record",
-    recordType: bind.recordType,
-    ...(bind.recordId ? { recordId: bind.recordId } : {}),
-    recordMode: bind.mode ?? "single",
-    driver: bind.driver,
     pairingId: bind.pairingId,
     renderOutput: bind.renderOutput,
-    ...(bind.recordType === "statistics" ? { showPager: false } : {}),
+    ...(bind.showPager === false ? { showPager: false } : {}),
   };
 }
 
@@ -73,7 +64,6 @@ function row(
     id,
     label,
     idManual: true,
-    kind: "record",
     enabled: true,
     collapsed: false,
     width_pct: 100,
@@ -94,18 +84,17 @@ function row(
 export const DEMO_CANVAS_IDS = ["cv-demo", "cv-demo-overview", "cv-demo-showcase"] as const;
 
 /** The demo canvas, bound to demo Elements. Demo mode never writes Primary. */
-export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
+export function demoCanvas(p: DemoElementIds): CustomCanvas {
   const base = defaultPageBuilder();
-  const p = ids.pairings;
   const sections = [
     row("overview", "Overview", 1, [
-      boundCell("overview-c1", { pairingId: p.welcome, driver: "page-header", recordType: "page", recordId: ids.pages.welcome, renderOutput: "html-block" }),
+      boundCell("overview-c1", { pairingId: p.welcome, renderOutput: "html-block" }),
     ]),
     row(
       "organization",
       "Organization",
       1,
-      [boundCell("organization-c1", { pairingId: p.orgboard, driver: "org-board-header", recordType: "*", renderOutput: "org-records", mode: "all" })],
+      [boundCell("organization-c1", { pairingId: p.orgboard, renderOutput: "org-records" })],
       {
         kicker: "Organization",
         title: "Every post has a hat. Every hat has a home.",
@@ -117,7 +106,7 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "projects",
       "Projects",
       1,
-      [boundCell("projects-c1", { pairingId: p.project, driver: "project-header", recordType: "executive_project", renderOutput: "gantt", mode: "all" })],
+      [boundCell("projects-c1", { pairingId: p.project, renderOutput: "gantt" })],
       {
         kicker: "Projects",
         title: "See the whole project on one line of time.",
@@ -129,7 +118,7 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "jobs-and-money",
       "Jobs and money",
       1,
-      [boundCell("jobs-and-money-c1", { pairingId: p.job, driver: "transaction-header", recordType: "treasury_transaction", recordId: ids.invoice, renderOutput: "job-money" })],
+      [boundCell("jobs-and-money-c1", { pairingId: p.job, renderOutput: "job-money" })],
       {
         kicker: "Jobs and money",
         title: "Price the job, invoice it, and see what it really cost.",
@@ -142,8 +131,8 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "Statistics",
       2,
       [
-        boundCell("statistics-c1", { pairingId: p.statistics, driver: "statistics-header", recordType: "statistics", recordId: ids.statistics.visits, renderOutput: "grid-1" }),
-        boundCell("statistics-c2", { pairingId: p.miles, driver: "statistics-header", recordType: "statistics", recordId: ids.statistics.miles, renderOutput: "grid-1" }),
+        boundCell("statistics-c1", { pairingId: p.statistics, renderOutput: "grid-1", showPager: false }),
+        boundCell("statistics-c2", { pairingId: p.miles, renderOutput: "grid-1", showPager: false }),
       ],
       {
         kicker: "Statistics",
@@ -156,7 +145,7 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "assets",
       "Assets",
       1,
-      [boundCell("assets-c1", { pairingId: p.assets, driver: "asset-header", recordType: "treasury_records_assets_materiel", renderOutput: "asset-card", mode: "all" })],
+      [boundCell("assets-c1", { pairingId: p.assets, renderOutput: "asset-card" })],
       {
         kicker: "Assets and mileage",
         title: "The van, its paperwork and its miles in one record.",
@@ -168,7 +157,7 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "schedules",
       "Schedules",
       1,
-      [boundCell("schedules-c1", { pairingId: p.schedule, driver: "schedule-header", recordType: "schedule", renderOutput: "board", mode: "all" })],
+      [boundCell("schedules-c1", { pairingId: p.schedule, renderOutput: "board" })],
       {
         kicker: "Schedules",
         title: "Recurring work, on the calendar, without a reminder app.",
@@ -179,7 +168,7 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "knowledge",
       "Knowledge",
       1,
-      [boundCell("knowledge-c1", { pairingId: p.knowledge, driver: "page-header", recordType: "page", recordId: ids.pages.knowledge, renderOutput: "html-block" })],
+      [boundCell("knowledge-c1", { pairingId: p.knowledge, renderOutput: "html-block" })],
       {
         kicker: "Knowledge",
         title: "What a new hire needs, where they will look for it.",
@@ -191,8 +180,8 @@ export function demoCanvas(ids: DemoCanvasIds): CustomCanvas {
       "Contact",
       2,
       [
-        boundCell("contacts-c1", { pairingId: p.signup, driver: "contact-header", recordType: "contact", renderOutput: "signup-form", mode: "all" }),
-        boundCell("contacts-c2", { pairingId: p.location, driver: "location-header", recordType: "location", recordId: ids.location, renderOutput: "location-map" }),
+        boundCell("contacts-c1", { pairingId: p.signup, renderOutput: "signup-form" }),
+        boundCell("contacts-c2", { pairingId: p.location, renderOutput: "location-map" }),
       ],
       {
         kicker: "Contact",

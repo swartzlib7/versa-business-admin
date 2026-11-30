@@ -2,7 +2,7 @@ import type { TwinPreview } from "@/components/zones/twin-slot-context";
 import type { Organization } from "@/lib/data/types";
 import { codeKeyFromDriverRecord } from "@/lib/public/driver-pairings";
 import { contactCardFromSeed } from "@/lib/public/resolve-contact-card";
-import { paintKind } from "@/lib/public/render-drivers";
+import { defaultOutputId, isKnownOutput, paintKind } from "@/lib/public/render-drivers";
 import { pairingFromRecord } from "@/lib/public/driver-pairings";
 import { selectPairedRecords } from "@/lib/public/pairing-filter";
 import { BOARD_PAINT_KINDS, browserBoardFetchers, resolveBoardPaint } from "@/lib/public/board-resolve";
@@ -25,13 +25,27 @@ function asData(raw: Record<string, unknown> | undefined): Record<string, string
   return out;
 }
 
-/** Resolve the zone-rail TwinPreview for one Element (same slot Statistics uses). */
-export async function loadPairingTwinPreview(args: {
+type PreviewArgs = {
   pairingId: string;
   pairingName?: string;
   pairingData?: Record<string, string>;
+  /**
+   * Which of the driver's Render outputs to preview. An Element stores none (1.0.38: how it is
+   * displayed is each Cell's setting), so the twin offers the choice and nothing is saved.
+   */
+  renderOutput?: string;
+  onRenderOutput?: (outputId: string) => void;
   signal?: AbortSignal;
-}): Promise<TwinPreview> {
+};
+
+/** Resolve the zone-rail TwinPreview for one Element (same slot Statistics uses). */
+export async function loadPairingTwinPreview(args: PreviewArgs): Promise<TwinPreview> {
+  const preview = await loadPreview(args);
+  if (preview?.kind !== "canvas-driver") return preview;
+  return { ...preview, onRenderOutput: args.onRenderOutput };
+}
+
+async function loadPreview(args: PreviewArgs): Promise<TwinPreview> {
   let data = args.pairingData;
   let name = args.pairingName;
   if (!data) {
@@ -58,7 +72,7 @@ export async function loadPairingTwinPreview(args: {
       codeKey = codeKeyFromDriverRecord(drvJson.data) || codeKey;
     }
   }
-  const renderOption = String(data.render_option || data.render_output || "").trim();
+  const renderOption = isKnownOutput(codeKey, args.renderOutput) ? String(args.renderOutput) : defaultOutputId(codeKey);
   const kind = paintKind(codeKey, renderOption);
   const targetId = String(data.target_record_id ?? "").trim();
   if (kind === "stat-graph" && targetId && targetId !== "*") {
@@ -73,7 +87,6 @@ export async function loadPairingTwinPreview(args: {
       kind: "stat-graph",
       values: recJson.data?.data ?? {},
       headerId: targetId,
-      renderOutput: data.render_output,
     };
   }
   if ((kind === "html-block" || kind === "record-card") && targetId && targetId !== "*") {

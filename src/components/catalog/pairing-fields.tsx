@@ -243,12 +243,9 @@ export function pairingFieldVisible(
   const mode = values?.selection_mode || "one";
   // Record type is owned by the Driver. The Element stamps it; staff do not pick it again.
   if (key === "target_record_type") return false;
-  if (key === "input_map_json" || key === "page" || key === "page_size") return false;
-  if (key === "render_option") return false;
   if (key === "selection_mode") return Boolean(entry?.elementModes?.length);
   if (key === "target_record_id") return mode === "one";
-  if (key === "filter_json") return mode === "filter" && Boolean(entry?.elementModes?.includes("filter") || entry?.supportsFilter);
-  if (key === "page_size" || key === "page") return Boolean(entry?.supportsPagination);
+  if (key === "filter_json") return mode === "filter" && Boolean(entry?.elementModes?.includes("filter"));
   return true;
 }
 

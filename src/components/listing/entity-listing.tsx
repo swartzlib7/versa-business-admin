@@ -469,7 +469,6 @@ function FieldInput({
   const locked = field.readOnly === true || isAuditField(field.key);
   const pairingEntry = useDriverCatalog(allValues?.driver_id);
   const installZone = useInstallTimeZone();
-  if (field.key === "target_kind" || field.key === "record_mode") return null;
   if (!pairingFieldVisible(field.key, pairingEntry, allValues)) return null;
   if (field.key === "line_stamp") {
     const slot = Number(allValues?.line_slot ?? "");

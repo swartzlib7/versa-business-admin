@@ -1,9 +1,38 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.37 (2026-11-30)
+**Current:** 1.0.38 (2026-11-30)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.38 — Page Builder: each layer holds only what is its own
+
+**No migration** (`npm run db:migrate` applies none). No new libraries. Catalog seed pack `1.0.38-r1`. **Back up first** with `npm run backup`: the first start takes stored values out of Elements and rewrites the stored canvases. Upgrade steps are in the Ops Manual, section 5.2.36.
+
+Pages paint as before, with one exception named below (an Element that is not Active).
+
+- **Three layers, no overlap** (the Primary User's design, 2026-11-30):
+  - A **Rendering Driver** says how records are painted: its Render outputs and whether it pages. All of it is in the driver's code.
+  - An **Element** says which records: its driver, a selection (one record, a filter, or all) and the record or filter.
+  - A **Cell** places one Element and holds how it is displayed there: the Render output and, for a driver that pages, Page and Pagination on display. This stays on the page; it is not a saved record of its own.
+- **A Cell no longer stores a copy of its Element.** It stored the driver, record type and record as they were when the Element was placed, and never refreshed them.
+  - The Cell's column under a Row now shows the Element's name, its record type and its driver's name, read from the Element. Before, it showed the code key and the record's id.
+  - The Render outputs offered are those of the Element's driver today.
+- **One control for the Render output on every Cell:** a list named Render output. Before, it was "Render option" buttons, or "Grid" for statistics. The statistics outputs read Grid 1 to Grid 12.
+- **Moving an Element to another Cell takes its Page and Pagination setting along.** Before, only the Render output moved.
+- **An Element that is not Active paints nothing,** like a driver that is not Active. Before, an Archived Element that a Cell had already placed kept painting. Add element lists the Active Elements whose driver is Active. If you archived an Element and still rely on it showing, set it to Active.
+- **An Element's preview has a Render output switch** (Canvas → Elements, select an Element whose driver has more than one output). It stores nothing: each Cell picks its own.
+- **Render Option on an Element is retired.** It was never on the form; a save filled it in and only the Element's preview read it. A save that sets it is refused (400 `RETIRED_FIELD`).
+- **Five Element fields are removed:** Target kind, Record mode, Input map, Page size and Page, with the pick lists Pairing target kind and Pairing record mode. They were retired in 1.0.36 and nothing read them. The first start saves their values to `.data/removed/removed-1.0.38-<time>.json` and takes them out of the Elements.
+- **A Rendering Driver's Record type is locked.** It could be edited and nothing followed the edit: an Element takes its type from the driver's code. One edited on your install is set back at the first start.
+- **A Rendering Driver's Shape is retired.** Every driver said Header and nothing painted by it. There is one driver per record type.
+- **Names:** the record type `driver_pairing` is labelled **Elements** (was Configuration), as its tab is. Messages say Element, not pairing.
+- **API:**
+  - A canvas saved with the old Cell and Row keys (`kind`, `recordType`, `recordId`, `driver`, `recordMode`, `recordIds`) is accepted; they are not stored.
+  - An Element saved with a removed field is refused with what to use.
+  - Making a Rendering Driver record takes the record type only (`compatible_record_type`); `bind_shape` is no longer read. A type no released driver paints answers 400 `INVALID_DRIVER`.
+- **Removed from the code:** the Row and Cell record keys and what read them, the record browser of the Cell column (unused since Elements), the stamps an Element save made, Shape in the driver registry, the guess of a record type for an Element stored without one, and the clean-up of sample Elements from 1.0.15.
+- **For developers and agents:** `docs/production/state/state_page_builder.md`, "The three layers".
 
 ## 1.0.37 — the oldest version to upgrade from, and old upgrade code removed
 

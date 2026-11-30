@@ -111,6 +111,24 @@ export const UPGRADE_STEPS: UpgradeStep[] = [
     what: "The stored catalog row from before 1.0.0 is deleted (the Primary Org has its own).",
     run: async () => (await import("@/lib/catalog/overlay-scope")).deleteOldCatalogRow(),
   },
+  {
+    key: "remove-retired-1.0.38",
+    since: "1.0.38",
+    what: "What 1.0.38 removed is taken out of the records (five Element fields nothing read): the stored values are saved to a file first.",
+    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.38"),
+  },
+  {
+    key: "cell-shape",
+    since: "1.0.38",
+    what: "Canvas Rows and Cells stop storing a copy of their Element (record type, record, driver).",
+    run: async () => (await import("@/lib/upgrade/page-builder-layers")).dropCopiedKeys(),
+  },
+  {
+    key: "element-record-types",
+    since: "1.0.38",
+    what: "Elements stored without a record type get their driver's.",
+    run: async () => (await import("@/lib/upgrade/page-builder-layers")).stampElementTypes(),
+  },
 ];
 
 /** Steps that could be deleted now that no install is older than OLDEST_UPGRADE_FROM. */

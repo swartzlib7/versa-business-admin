@@ -4,42 +4,33 @@ import type { CSSProperties } from "react";
 export const CANVAS_COLUMN_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 export type CanvasColumnCount = (typeof CANVAS_COLUMN_COUNTS)[number];
 
-export type SlotKind = "empty" | "record";
-/** Locked name: Cell. SlotKind kept so existing bindings still type-check. */
-export type BindingKind = SlotKind;
-
+/**
+ * A Cell places one Element and holds how it is displayed there (1.0.38, state_page_builder.md
+ * "The three layers"). Which records, and which driver paints them, are the Element's: a Cell
+ * keeps no copy of them. A Cell without `pairingId` is empty.
+ */
 export type PageBuilderCell = {
   id: string;
   enabled?: boolean;
-  kind: BindingKind;
-  recordType?: string;
-  recordId?: string;
-  driver?: string;
-  recordMode?: "single" | "multi" | "all";
-  recordIds?: string[];
-  /** Chosen render output on this Cell. Statistics uses this as the Grid (1/2/4/8/12). */
-  renderOutput?: string;
-  /** Statistics Element: 1-based page to show. Default 1. */
-  pageNumber?: number;
-  /** Statistics Element: show page controls on the visitor page. Default on. */
-  showPager?: boolean;
-  /** Unique Driver pairing this Cell paints. Many Cells may share one pairing. */
+  /** The Element this Cell shows. Many Cells may place the same Element. */
   pairingId?: string;
+  /** Which of the driver's Render outputs this Cell paints. Missing: the driver's first. */
+  renderOutput?: string;
+  /** A driver that pages: the 1-based page to show. Default 1. */
+  pageNumber?: number;
+  /** A driver that pages: show the page controls on the visitor page. Default on. */
+  showPager?: boolean;
 };
+
+/** True when the Cell places an Element. */
+export function cellHasElement(cell: PageBuilderCell | null | undefined): boolean {
+  return Boolean(String(cell?.pairingId ?? "").trim());
+}
 
 /** A Canvas Row. Type name kept as PageBuilderSection for persisted JSON + verifiers. */
 export type PageBuilderSection = {
   id: string;
   label: string;
-  kind: SlotKind;
-  recordType?: string;
-  recordId?: string;
-  driver?: string;
-  /** PB-13 (Stephen, 2026-09-14 02:48): how the record type paints.
-   *  single = one record id (recordId); multi = picked recordIds; all = whole type. */
-  recordMode?: "single" | "multi" | "all";
-  /** PB-13: picked record ids for recordMode "multi". */
-  recordIds?: string[];
   /** PB-15: section content width as % of the canvas (25-100, default 100). Desktop. */
   width_pct?: number;
   /** Same width, applied below 1024px. Missing means 100%. */
@@ -227,56 +218,18 @@ export const HOME_SECTION_LABELS: Record<(typeof HOMEPAGE_SLOT_ORDER)[number], s
   contacts: "Contacts",
 };
 
-/** The record types a Row or a Cell without an Element may name (their labels, for the builder). */
-export const PAGE_BUILDER_RECORD_TYPES = [
-  { id: "statistics", label: "Statistics" },
-  { id: "page", label: "Page" },
-  { id: "inspection_report", label: "Inspections & Reports" },
-  { id: "contact", label: "Contacts" },
-  { id: "location", label: "Location" },
-] as const;
-
-/** The driver a Cell stores beside its Element (the Element's driver, set when it is placed). */
-function storedDriver(kind: SlotKind, rawDriver: unknown): string | undefined {
-  if (kind !== "record") return undefined;
-  return typeof rawDriver === "string" && rawDriver.trim() ? rawDriver.trim() : undefined;
-}
-
-export function slotBindingLabel(section: PageBuilderSection): string {
-  if (section.kind === "record") {
-    const typeLabel =
-      PAGE_BUILDER_RECORD_TYPES.find((row) => row.id === section.recordType)?.label ?? "Record";
-    return section.recordId ? `${typeLabel} · ${section.recordId}` : typeLabel;
-  }
-  return "Empty cell";
-}
-
-export function cellBindingLabel(cell: PageBuilderCell): string {
-  return slotBindingLabel({
-    id: cell.id,
-    label: cell.id,
-    kind: cell.kind,
-    recordType: cell.recordType,
-    recordId: cell.recordId,
-    driver: cell.driver,
-  });
-}
-
 export function emptyCell(id: string): PageBuilderCell {
-  return { id, enabled: true, kind: "empty" };
+  return { id, enabled: true };
 }
 
+/** What moves with an Element when it is dragged to another Cell: the Element and how it is displayed. */
 function cellBindingFields(cell: PageBuilderCell): Omit<PageBuilderCell, "id"> {
   return {
     enabled: cell.enabled,
-    kind: cell.kind,
-    recordType: cell.recordType,
-    recordId: cell.recordId,
-    driver: cell.driver,
-    recordMode: cell.recordMode,
-    recordIds: cell.recordIds,
-    renderOutput: cell.renderOutput,
     pairingId: cell.pairingId,
+    renderOutput: cell.renderOutput,
+    pageNumber: cell.pageNumber,
+    showPager: cell.showPager,
   };
 }
 
@@ -297,8 +250,8 @@ export function swapCellBindings(
   if (!src || !dst) return { from: source, to: dest };
   const srcBind = cellBindingFields(src);
   const dstBind = cellBindingFields(dst);
-  fromCells[fromIndex] = { ...src, ...dstBind, id: src.id };
-  toCells[toIndex] = { ...dst, ...srcBind, id: dst.id };
+  fromCells[fromIndex] = { id: src.id, ...dstBind };
+  toCells[toIndex] = { id: dst.id, ...srcBind };
   const nextFrom = ensureRowCells({ ...source, cells: fromCells });
   const nextTo = same ? nextFrom : ensureRowCells({ ...dest, cells: toCells });
   return { from: nextFrom, to: nextTo };
@@ -320,65 +273,26 @@ function clampStatPageNumber(raw: unknown): number | undefined {
   return Math.min(999, Math.round(n));
 }
 
-function bindingFromRow(row: PageBuilderSection): PageBuilderCell {
-  return {
-    id: `${row.id}-c1`,
-    enabled: true,
-    kind: row.kind ?? "empty",
-    recordType: row.recordType,
-    recordId: row.recordId,
-    driver: row.driver,
-    recordMode: row.recordMode,
-    recordIds: row.recordIds,
-  };
-}
-
 function normalizeCell(raw: unknown, fallbackId: string): PageBuilderCell {
   if (!raw || typeof raw !== "object") return emptyCell(fallbackId);
   const rec = raw as Record<string, unknown>;
-  const kind = normalizeKind(rec.kind);
   const id =
     typeof rec.id === "string" && rec.id.trim() ? rec.id.trim().slice(0, 64) : fallbackId;
-  const foldedType =
-    typeof rec.recordType === "string" ? rec.recordType : "";
   const pairingId =
     typeof rec.pairingId === "string" && rec.pairingId.trim()
       ? rec.pairingId.trim().slice(0, 80)
       : undefined;
-  const knownRecordType = PAGE_BUILDER_RECORD_TYPES.some((row) => row.id === foldedType);
-  const recordType =
-    foldedType && (knownRecordType || Boolean(pairingId)) ? foldedType : undefined;
-  const recordId =
-    typeof rec.recordId === "string" && rec.recordId.trim()
-      ? rec.recordId.trim().slice(0, 80)
-      : undefined;
-  const rawMode = rec.recordMode;
-  const recordMode =
-    rawMode === "multi" || rawMode === "all" || rawMode === "single" ? rawMode : undefined;
-  const recordIds = Array.isArray(rec.recordIds)
-    ? rec.recordIds
-        .filter((row): row is string => typeof row === "string" && row.trim().length > 0)
-        .map((row) => row.trim().slice(0, 80))
-        .slice(0, 24)
-    : undefined;
-  const nextKind = pairingId ? "record" : kind;
-  return {
-    id,
-    enabled: rec.enabled !== false,
-    kind: nextKind,
-    recordType: nextKind === "record" ? recordType : undefined,
-    recordId: nextKind === "record" ? recordId : undefined,
-    recordMode: nextKind === "record" ? recordMode : undefined,
-    recordIds: nextKind === "record" ? recordIds : undefined,
-    driver: storedDriver(nextKind, rec.driver),
-    renderOutput:
-      typeof rec.renderOutput === "string" && rec.renderOutput.trim()
-        ? rec.renderOutput.trim().slice(0, 64)
-        : undefined,
-    pairingId,
-    pageNumber: clampStatPageNumber(rec.pageNumber),
-    showPager: rec.showPager === false ? false : rec.showPager === true ? true : undefined,
-  };
+  const cell: PageBuilderCell = { id, enabled: rec.enabled !== false };
+  // The display settings belong to the placement: an empty Cell has none.
+  if (!pairingId) return cell;
+  cell.pairingId = pairingId;
+  if (typeof rec.renderOutput === "string" && rec.renderOutput.trim()) {
+    cell.renderOutput = rec.renderOutput.trim().slice(0, 64);
+  }
+  const pageNumber = clampStatPageNumber(rec.pageNumber);
+  if (pageNumber) cell.pageNumber = pageNumber;
+  if (rec.showPager === false || rec.showPager === true) cell.showPager = rec.showPager;
+  return cell;
 }
 
 /**
@@ -395,47 +309,34 @@ export function pullParkedBindingsIntoVisibleHoles(
   const next = cells.map((cell) => ({ ...cell }));
   const holes: number[] = [];
   for (let i = 0; i < columns; i++) {
-    if (next[i]?.kind === "empty") holes.push(i);
+    if (!cellHasElement(next[i])) holes.push(i);
   }
   if (!holes.length) return next;
   let hole = 0;
   for (let i = columns; i < next.length && hole < holes.length; i++) {
-    if (next[i].kind === "empty") continue;
+    if (!cellHasElement(next[i])) continue;
     const dest = holes[hole];
     const destBind = cellBindingFields(next[dest]);
     const srcBind = cellBindingFields(next[i]);
-    next[dest] = { ...next[dest], ...srcBind, id: next[dest].id };
-    next[i] = { ...next[i], ...destBind, id: next[i].id };
+    next[dest] = { id: next[dest].id, ...srcBind };
+    next[i] = { id: next[i].id, ...destBind };
     hole += 1;
   }
   return next;
 }
 
-/** Ensure a Row has `columns` Cells. Extra Cells stay parked (not deleted). Syncs cell 0 onto legacy fields. */
+/** Ensure a Row has `columns` Cells. Extra Cells stay parked (not deleted). */
 export function ensureRowCells(row: PageBuilderSection): PageBuilderSection {
   const columns = clampSectionColumns(row.columns);
   const rawCells = Array.isArray(row.cells) ? row.cells : [];
   let cells: PageBuilderCell[] = rawCells.map((cell, i) =>
     normalizeCell(cell, `${row.id}-c${i + 1}`),
   );
-  if (!cells.length) cells.push(normalizeCell(bindingFromRow(row), `${row.id}-c1`));
   while (cells.length < columns) {
     cells.push(emptyCell(`${row.id}-c${cells.length + 1}`));
   }
   cells = pullParkedBindingsIntoVisibleHoles(cells, columns);
-  const first = cells[0];
-  return {
-    ...row,
-    enabled: row.enabled !== false,
-    columns,
-    cells,
-    kind: first?.kind ?? "empty",
-    recordType: first?.recordType,
-    recordId: first?.recordId,
-    recordMode: first?.recordMode,
-    recordIds: first?.recordIds,
-    driver: first?.driver,
-  };
+  return { ...row, enabled: row.enabled !== false, columns, cells };
 }
 
 /** Drop one empty visible column and lower the row's column count by one. */
@@ -445,7 +346,7 @@ export function removeEmptyColumn(row: PageBuilderSection, index: number): PageB
   if (columns <= 1 || index < 0 || index >= columns) return null;
   const cells = [...(prepared.cells ?? [])];
   const cell = cells[index];
-  if (!cell || cell.kind !== "empty" || String(cell.pairingId ?? "").trim()) return null;
+  if (!cell || cellHasElement(cell)) return null;
   cells.splice(index, 1);
   return ensureRowCells({
     ...prepared,
@@ -457,7 +358,7 @@ export function removeEmptyColumn(row: PageBuilderSection, index: number): PageB
 /** Cells on this Row that already have an Element. Includes parked cells. */
 export function rowElementCount(row: PageBuilderSection): number {
   const cells = ensureRowCells(row).cells ?? [];
-  return cells.filter((cell) => Boolean(String(cell.pairingId ?? "").trim()) || cell.kind !== "empty").length;
+  return cells.filter((cell) => cellHasElement(cell)).length;
 }
 
 /** Visible Cells for a Row (first `columns` entries). */
@@ -513,7 +414,7 @@ export function patchRowCell(
   return ensureRowCells({ ...next, cells });
 }
 
-/** Unbind the Element. Cell id and On/Off stay; pairing and binding fields go. */
+/** Take the Element off the Cell. The Cell's id and On/Off stay; the Element and its display settings go. */
 export function clearCellBinding(
   row: PageBuilderSection,
   cellIndex: number,
@@ -521,7 +422,7 @@ export function clearCellBinding(
   const next = ensureRowCells(row);
   const cells = [...(next.cells ?? [])];
   const cur = cells[cellIndex];
-  if (!cur || cur.kind === "empty") return next;
+  if (!cur || !cellHasElement(cur)) return next;
   cells[cellIndex] = { ...emptyCell(cur.id), enabled: cur.enabled };
   return ensureRowCells({ ...next, cells });
 }
@@ -772,7 +673,6 @@ function emptySection(id: string, label: string): PageBuilderSection {
   return ensureRowCells({
     id,
     label,
-    kind: "empty",
     enabled: true,
     idManual: false,
     width_pct: DEFAULT_SECTION_WIDTH_PCT,
@@ -994,12 +894,6 @@ function sectionId(raw: string, used: Set<string>): string {
   return next;
 }
 
-function normalizeKind(raw: unknown): SlotKind {
-  // A stored "feature" cell (Cycle Strip, Glossary, Org Board; before Elements) painted nothing: it is empty.
-  if (raw === "record" || raw === "empty") return raw;
-  return "empty";
-}
-
 function normalizeSection(rec: Record<string, unknown>, used: Set<string>): PageBuilderSection | null {
   const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 48) : "";
   if (!label) return null;
@@ -1007,25 +901,6 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
     typeof rec.id === "string" && rec.id.trim()
       ? sectionId(rec.id, used)
       : sectionId(label, used);
-  const kind = normalizeKind(rec.kind);
-  const foldedType =
-    typeof rec.recordType === "string" ? rec.recordType : "";
-  const recordType =
-    foldedType && PAGE_BUILDER_RECORD_TYPES.some((row) => row.id === foldedType)
-      ? foldedType
-      : undefined;
-  const recordId =
-    typeof rec.recordId === "string" && rec.recordId.trim() ? rec.recordId.trim().slice(0, 80) : undefined;
-  // PB-13: record binding mode + multi-pick list (single stays the default shape).
-  const rawMode = rec.recordMode;
-  const recordMode =
-    rawMode === "multi" || rawMode === "all" || rawMode === "single" ? rawMode : undefined;
-  const recordIds = Array.isArray(rec.recordIds)
-    ? rec.recordIds
-        .filter((row): row is string => typeof row === "string" && row.trim().length > 0)
-        .map((row) => row.trim().slice(0, 80))
-        .slice(0, 24)
-    : undefined;
   const width_pct = clampSectionWidth(rec.width_pct);
   const mobile_width_pct = clampMobileSectionWidth(rec.mobile_width_pct);
   const columns = clampSectionColumns(rec.columns);
@@ -1044,34 +919,9 @@ function normalizeSection(rec: Record<string, unknown>, used: Set<string>): Page
       : rec.idManual === false
         ? false
         : isManualKey(id, label, "row");
-  if (kind === "record") {
-    return ensureRowCells({
-      id,
-      label,
-      kind,
-      recordType: recordType ?? PAGE_BUILDER_RECORD_TYPES[0].id,
-      recordId,
-      recordMode,
-      recordIds,
-      width_pct,
-      mobile_width_pct,
-      columns,
-      collapsed,
-      display_px,
-      height_unit,
-      height_px,
-      height_vh,
-      enabled,
-      in_menu,
-      idManual,
-      ...(heading ? { heading } : {}),
-      cells: cells as PageBuilderCell[] | undefined,
-    });
-  }
   return ensureRowCells({
     id,
     label,
-    kind: "empty",
     width_pct,
     mobile_width_pct,
     columns,

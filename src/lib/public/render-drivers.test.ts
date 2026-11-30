@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DRIVER_RENDER_CATALOG, PAIRABLE_DRIVER_IDS, defaultOutputId, isKnownOutput, paintKind } from "./render-drivers";
+import { DRIVER_RENDER_CATALOG, PAIRABLE_DRIVER_IDS, catalogIdForType, defaultOutputId, isKnownOutput, paintKind } from "./render-drivers";
 import { pairingFromRecord, stampPairingData } from "./driver-pairings";
 
 // What canvas-slot-drivers.tsx paints. A driver whose kind is not here shows nothing on a page.
@@ -45,8 +45,26 @@ test("the driver owns the Element's record type and what it may select", () => {
   assert.equal(projects.target_record_id, "*");
 });
 
-test("an Element for every type that was saved without its type still reads as one", () => {
-  const fields = pairingFromRecord({ id: "p1", name: "Board", data: { driver_id: "rd-org-board-header", target_record_id: "*", selection_mode: "all" } });
-  assert.equal(fields?.target_record_type, "*");
-  assert.equal(pairingFromRecord({ id: "p2", name: "Broken", data: { driver_id: "rd-page-header", target_record_id: "x" } }), null, "a record's Element still needs its type");
+test("an Element reads as its driver, record type, selection and filter, and nothing about display", () => {
+  const fields = pairingFromRecord({
+    id: "p1",
+    name: "Open projects",
+    data: { driver_id: "rd-project-header", target_record_type: "executive_project", target_record_id: "*", selection_mode: "filter", filter_json: '[{"field":"status","value":"active"}]', render_option: "gantt", record_mode: "list" },
+  });
+  assert.deepEqual(Object.keys(fields ?? {}).sort(), ["driver_id", "filter_json", "selection_mode", "target_record_id", "target_record_type"]);
+  // 1.0.38: the type is stored (the step element-record-types wrote it where it was missing); it is not guessed on read.
+  assert.equal(pairingFromRecord({ id: "p2", name: "Board", data: { driver_id: "rd-org-board-header", target_record_id: "*", selection_mode: "all" } }), null);
+});
+
+test("a save sets nothing about display on an Element", () => {
+  const saved = stampPairingData({ driver_id: "rd-project-header", selection_mode: "all", target_record_id: "*" }, "project-header");
+  assert.deepEqual(Object.keys(saved).sort(), ["driver_id", "filter_json", "selection_mode", "target_record_id", "target_record_type"]);
+});
+
+test("one released driver per record type, and only the statistics driver pages", () => {
+  const types = Object.values(DRIVER_RENDER_CATALOG).map((row) => row.recordType);
+  assert.equal(new Set(types).size, types.length);
+  for (const row of Object.values(DRIVER_RENDER_CATALOG)) assert.equal(catalogIdForType(row.recordType), row.id);
+  assert.equal(catalogIdForType("no_such_type"), undefined);
+  assert.deepEqual(Object.values(DRIVER_RENDER_CATALOG).filter((row) => row.supportsPagination).map((row) => row.id), ["statistics-header"]);
 });

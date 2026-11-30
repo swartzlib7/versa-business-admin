@@ -68,7 +68,6 @@ function FieldInput({
   const kind = field.kind ?? "text";
   const isChecked = value === "true" || value === "1";
   const pairingEntry = useDriverCatalog(allValues?.driver_id);
-  if (field.key === "target_kind" || field.key === "record_mode") return null;
   if (!pairingFieldVisible(field.key, pairingEntry, allValues)) return null;
 
   if (scheduleFieldHidden(field.key, allValues?.kind)) return null;

@@ -84,7 +84,7 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Pages | `page` | Custom Records | list | Visitor pages; body as text or HTML |
 | Vehicle Mileage Logs | `treasury_vehicle_mileage_log` | Custom Records | header and lines | One log per vehicle and tax year; lines are trips (1.0.14) |
 | Print Templates | `print_template` | Custom Records (no tab since 1.0.34; Records Editor → Print Templates) | list | 1.0.27. How a record type prints: Prints, Use when, paper, layout (JSON). Invoice, Estimate, Packing Slip, Production Run and Stock Receipt ship ready. [printing.md](printing.md) |
-| Configuration (Elements) | `driver_pairing` | Page Builder → Canvas → Elements | list | One record × one driver, placed on a Cell |
+| Elements | `driver_pairing` | Page Builder → Canvas → Elements | list | Which records one Rendering Driver shows (driver, selection, record or filter). Cells place Elements and hold how each is displayed (1.0.38) |
 | Rendering Drivers | `render_driver` | Page Builder → Canvas | list | Catalog of the code renderers |
 | Custom | `custom` | Environment | list | Parent for the Custom listings |
 | Organization | `organization` | Collaboration tabs, Primary Org | list | A typed table, not a `record` row. `GET /api/organizations` |
@@ -243,7 +243,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 
 ### Page Builder and the public site
 
-- Canvases (up to 12, 1.0.19) made of Rows and Cells; each Cell paints an Element (a record × a driver). Full-HTML-page canvases, SEO fields, `/sitemap.xml`, `/robots.txt` (1.0.4).
+- Canvases (up to 12, 1.0.19) made of Rows and Cells; each Cell places an Element (which records a driver shows) and holds its Render output; the driver's code says how it paints (1.0.38). Full-HTML-page canvases, SEO fields, `/sitemap.xml`, `/robots.txt` (1.0.4).
 - Rendering drivers include Page header, Statistics, Inspections & Reports, Integration, Schedule, Project (table, cards, Gantt), Transaction (Job and money), Asset card, Organization board, Location (card or map), Contact (with email sign-up) and Embed (1.0.2 to 1.0.16).
 - Element filters (Filter mode, 1.0.16; `in`, `gte`, `lt` added 1.0.20). Row headings, site menu switch per canvas (1.0.16).
 - Public pages at `/p/<slug>`; public org board at `/board`. Public data: `GET /api/public/business`, `/api/public/products`, `/api/public/services`, `/api/public/staff`, `/api/public/knowledge-articles`; email sign-up `POST /api/public/subscribe`.

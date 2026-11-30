@@ -139,7 +139,7 @@ Sidebar → **Page Builder** (`/page-builder`). Site chrome that used to sit und
 | Tab | What you do |
 |-----|-------------|
 | **Branding** | Name, color, logo, Headline (Brand / Logo / Cycle Strip). Headline is the visitor footer title. Cycle Strip is the six homepage steps (number, label, description, on/off). It is not a record |
-| **Canvas** | Compose visitor pages, list pairings, and list Rendering Drivers |
+| **Canvas** | Compose visitor pages, make Elements, and list Rendering Drivers |
 | **Menu** | **Operator** sidebar items, or **Public** header/footer links. Off hides the item and turns the route off. Settings stays on |
 | **Sky Animation** | Visitor sky. It stays as first rendered until a full page refresh |
 
@@ -147,11 +147,11 @@ Sidebar → **Page Builder** (`/page-builder`). Site chrome that used to sit und
 
 | Sub-tab | What you do |
 |---------|-------------|
-| **Configuration** | Primary Canvas URL is `/` (slug locked). Its Label is editable and paints on the visitor Home link. Extra canvases are `/p/{slug}`. Plus on an empty Cell lists Element records (icon, Record type, Name) and binds one. **+ Add row** starts Off named `__blank__` — rename it before you can turn it On. Remove uses the same confirm as listings. Columns are 1 through 8. The toggle will not drop a column that already has an Element. X on an empty column removes it and lowers the count by one |
-| **Elements** | Record selection for a driver. Do not delete an Element while a Cell still uses it |
-| **Rendering Drivers** | Marries a record type with a display. **Record type** is a lookup (Contacts is `location`). **Code key** and Shape are locked. Recipes live in product code. **Status** Active is required for Canvas use — confirm if pairings exist before leaving Active or changing Record type. ID is auto and sits at the bottom. No Primary Org |
+| **Configuration** | Primary Canvas URL is `/` (slug locked). Its Label is editable and paints on the visitor Home link. Extra canvases are `/p/{slug}`. Plus on an empty Cell lists the Active Elements (icon, record type, name) and places the one you pick. The bar under the Row then shows that Cell's Element by name, with its record type and driver, and how it is displayed there: **Render output** (when the driver has more than one) and, for statistics, **Page** and **Pagination on display**. These settings belong to the Cell: the same Element can be shown differently in another Cell. **+ Add row** starts Off named `__blank__` — rename it before you can turn it On. Remove uses the same confirm as listings. Columns are 1 through 8. The toggle will not drop a column that already has an Element. X on an empty column removes it and lowers the count by one |
+| **Elements** | Which records a driver shows: the driver, the selection, and the record or filter. Nothing about display. Select an Element to preview it; when its driver has more than one Render output the preview has a switch, which stores nothing. An Element that is not **Active** paints nothing. An Element a Cell still uses cannot be deleted |
+| **Rendering Drivers** | How records of one type are painted. One driver per record type. **Code key** and **Record type** are locked: they are what the product code paints. The Render outputs are in the code too. **Status** Active is required for Canvas use; leaving Active while Elements use the driver asks you to confirm, and their Cells then paint nothing. ID is auto and sits at the bottom. No Primary Org |
 
-HTML Page cells choose a render option. **HTML block** paints the body. **Record card** paints the page title and body inside a card.
+A Cell that shows a Pages record chooses a Render output. **HTML block** paints the body. **Record card** paints the page title and body inside a card.
 
 ### Drivers and what they paint
 

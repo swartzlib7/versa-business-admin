@@ -818,6 +818,25 @@ Same steps as §5.2.1. **Migration 0029** (`npm run db:migrate`): copies any row
 
 Health reports `"version":"1.0.37"`.
 
+### 5.2.36 Existing install to 1.0.38 (Page Builder: each layer holds only what is its own)
+
+Same steps as §5.2.1. **No migration** (`npm run db:migrate` applies none; run it as usual, it still checks the install is not older than 1.0.17). No new libraries. Catalog seed pack `1.0.38-r1`.
+
+- **Back up first** (`npm run backup`). The first start takes five fields out of every Element and writes the canvases back in a new shape.
+- **On the first start**, once each (Records Editor → Retired → Upgrade steps):
+  - `remove-retired-1.0.38`: Target kind, Record mode, Input map, Page size and Page are taken out of the Elements. Their values are first written to `.data/removed/removed-1.0.38-<time>.json` (one entry per value, with the Element's id and name). Log line "Upgrade step remove-retired-1.0.38:".
+  - `cell-shape`: stored canvas Rows and Cells lose the keys from before Elements (`kind`, `recordType`, `recordId`, `driver`, `recordMode`, `recordIds`). Log line "Upgrade step cell-shape: N Cell(s) and M Row(s) ...". Nothing a page shows changes: those keys were not read for paint.
+  - `element-record-types`: an Element stored without its record type (an Organization board Element saved before 1.0.36) gets its driver's. No log line when there is none.
+- **Also at the first start, not a step:** a Rendering Driver whose Record type was edited on the install is set back to the type its code paints.
+- **Check before you upgrade:** Page Builder → Canvas → Elements, the Status column. An Archived Element stops painting from this release. Before, a Cell that had already placed it kept painting it.
+- **Scripts and agents:**
+  - A canvas may still be saved with the old Cell and Row keys; they are not stored. A Cell is `id`, `enabled`, `pairingId`, `renderOutput`, and for a driver that pages `pageNumber` and `showPager`.
+  - An Element is `driver_id`, `selection_mode`, `target_record_id`, `filter_json` (the save sets `target_record_type`). Setting `render_option` answers 400 `RETIRED_FIELD`; setting one of the five removed fields answers 400 and says it was removed in 1.0.38.
+  - A Rendering Driver record is made from `compatible_record_type` alone; `bind_shape` is not read.
+- Check after the restart: health shows `"version":"1.0.38"`; Records Editor → Retired → "Upgrade steps" lists eleven steps, each **Done**; your pages paint as before; on Page Builder → Canvas → Configuration, the bar under a Row shows each Cell's Element by name with a **Render output** list.
+
+Health reports `"version":"1.0.38"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -926,6 +945,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-30 | §5.2.36: upgrade to 1.0.38 (no migration; three upgrade steps: five Element fields removed with their values saved to a file, canvas Rows and Cells stop storing a copy of their Element, Elements without a record type get it; an Element that is not Active stops painting; a driver's Record type is locked and Shape retired). |
 | 2026-11-30 | §5.2.35: upgrade to 1.0.37 (the oldest version to upgrade from is 1.0.17 and `npm run db:migrate` refuses an older install; migration 0029 drops `projects`, `products`, `parties`; three upgrade steps rewrite old names and saved layouts once; old record type names are no longer accepted). §5.2 says the oldest version. |
 | 2026-11-29 | §5.2.34: upgrade to 1.0.36 (migration 0028 drops four unused tables; the first clean-up takes removed fields out of records after saving their values to `.data/removed`; upgrade steps run once from one list; Records Editor → Retired) |
 | 2026-11-29 | §5.2.33: upgrade to 1.0.35 (migration 0027; the Related box and the kinds of link; an integration on a Schedule runs at the Schedule's times; a Schedule's Integration and Location fields carried over to bridges once and retired). |

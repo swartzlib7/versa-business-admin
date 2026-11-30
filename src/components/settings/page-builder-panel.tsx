@@ -36,7 +36,7 @@ import {
   normalizePageBuilder,
   uniqueKey,
   normalizeHomeLabel,
-  cellBindingLabel,
+  cellHasElement,
   clearCellBinding,
   removeEmptyColumn,
   patchRowCell,
@@ -58,7 +58,6 @@ import {
   ColumnCycleToggle,
   LockedCanvasRow,
   ElementPickModal,
-  type PickedElement,
   ElementConfigSection,
   RowCellConfigGrid,
   RowCellStrip,
@@ -68,6 +67,7 @@ import {
   SectionWidthSlider,
   type CellDragSource,
 } from "@/components/settings/page-builder-controls";
+import { reloadElements, useElements, type ElementInfo } from "@/components/settings/use-elements";
 import { fetchCellPaint } from "@/lib/public/resolve-cell-paint-client";
 import type { ResolvedCellPaint } from "@/lib/public/resolve-cell-paint";
 import { useTwinSlot } from "@/components/zones/twin-slot-context";
@@ -120,7 +120,7 @@ function CellPaint({
       cancelled = true;
     };
   }, [cell.pairingId, cell.renderOutput]);
-  if (cell.kind === "empty" || !paint.driver) return null;
+  if (!cellHasElement(cell) || !paint.driver) return null;
   return (
     <div className="h-full min-h-0 w-full min-w-0 overflow-auto p-1">
       <CanvasSlotDriver
@@ -195,10 +195,12 @@ export function PageBuilderPanel() {
     | null
   >(null);
   // PB-13: record browser (search + multi-pick) for record-type sections.
-  const [browserKey, setBrowserKey] = useState<string | null>(null);
-  const [browserRows, setBrowserRows] = useState<{ id: string; name: string }[]>([]);
-  const [browserSearch, setBrowserSearch] = useState("");
-  const [browserLoading, setBrowserLoading] = useState(false);
+  // The Elements by id: a Cell stores only which Element it places (1.0.38).
+  const { byId: elementsById } = useElements();
+  useEffect(() => {
+    void reloadElements();
+  }, []);
+  const elementName = (cell: PageBuilderCell) => elementsById.get(cell.pairingId ?? "")?.name ?? "Element";
   const [slugDraft, setSlugDraft] = useState<string | null>(null);
   const [anchorDraft, setAnchorDraft] = useState<Record<string, string>>({});
 
@@ -376,7 +378,6 @@ export function PageBuilderPanel() {
       id,
       idManual: false,
       label: BLANK_LABEL,
-      kind: "empty",
       enabled: false,
       collapsed: true,
       width_pct: 100,
@@ -426,7 +427,7 @@ export function PageBuilderPanel() {
     setAddCell({ canvas, rowId, cellIndex });
   };
 
-  const pickElementForCell = (element: PickedElement) => {
+  const pickElementForCell = (element: ElementInfo) => {
     if (!addCell) return;
     applyCellBind(
       {
@@ -434,16 +435,8 @@ export function PageBuilderPanel() {
         cellIndex: addCell.cellIndex,
         canvas: addCell.canvas,
       },
-      {
-        kind: "record",
-        recordType: element.recordType,
-        recordId: element.recordId === "*" ? undefined : element.recordId,
-        recordMode: element.recordId === "*" ? "all" : "single",
-        driver: element.codeKey,
-        pairingId: element.id,
-        enabled: true,
-        renderOutput: defaultOutputId(element.codeKey),
-      },
+      // The Cell stores the Element and how it is displayed here, starting at the driver's first output.
+      { pairingId: element.id, enabled: true, renderOutput: defaultOutputId(element.codeKey), pageNumber: undefined, showPager: undefined },
     );
     setAddCell(null);
   };
@@ -457,14 +450,6 @@ export function PageBuilderPanel() {
     const index = editCanvas.sections.findIndex((s) => s.id === req.rowId);
     const row = editCanvas.sections[index];
     if (row) setSection(index, patchRowCell(row, req.cellIndex, patch));
-  };
-
-  const startConfigureCell = (
-    canvas: "primary" | "custom",
-    rowId: string,
-    cellIndex: number,
-  ) => {
-    setAddCell({ canvas, rowId, cellIndex });
   };
 
   const moveSection = (from: number, to: number) => {
@@ -632,7 +617,7 @@ export function PageBuilderPanel() {
         if (index >= 0) setSection(index, patchRowCell(row, cellIndex, { renderOutput: outputId }));
       }
     };
-    if (cell.kind === "empty" || !cell.pairingId) {
+    if (!cellHasElement(cell)) {
       twin.setPreview(null);
       return;
     }
@@ -644,7 +629,7 @@ export function PageBuilderPanel() {
       if (paint.driver === "stat-graph") {
         twin.setPreview({
           kind: "stat-graph",
-          values: paint.stat?.values ?? { name: cellBindingLabel(cell) },
+          values: paint.stat?.values ?? { name: elementName(cell) },
           headerId: paint.stat?.headerId ?? paint.recordId ?? null,
           lines: paint.stat?.lines,
           renderOutput: cell.renderOutput,
@@ -655,7 +640,7 @@ export function PageBuilderPanel() {
       twin.setPreview({
         kind: "canvas-driver",
         driver: paint.driver,
-        label: cellBindingLabel(cell),
+        label: elementName(cell),
         html: paint.html,
         contact: paint.contact,
         integration: paint.integration,
@@ -664,55 +649,10 @@ export function PageBuilderPanel() {
         project: paint.project,
         boards: paint.boards,
         renderOutput: cell.renderOutput,
-        onRenderOutput: commit,
       });
     });
   };
 
-
-  const openRecordBrowser = async (rowId: string, cellIndex: number, recordType: string) => {
-    const key = `${rowId}:${cellIndex}`;
-    setBrowserKey((cur) => (cur === key ? null : key));
-    setBrowserSearch("");
-    setBrowserLoading(true);
-    try {
-      const res = await fetch(
-        `/api/records?type=${encodeURIComponent(recordType)}`,
-        { credentials: "include" },
-      );
-      if (!res.ok) throw new Error("records");
-      const json: { data?: { id: string; name: string }[] } = await res.json();
-      setBrowserRows((json.data ?? []).map((r) => ({ id: r.id, name: r.name || r.id })));
-    } catch {
-      setBrowserRows([]);
-    } finally {
-      setBrowserLoading(false);
-    }
-  };
-
-  const togglePickedRecord = (
-    canvas: "primary" | "custom",
-    rowId: string,
-    cellIndex: number,
-    recordId: string,
-  ) => {
-    const row =
-      canvas === "primary"
-        ? homeSections.find((s) => s.id === rowId)
-        : editCanvas.sections.find((s) => s.id === rowId);
-    if (!row) return;
-    const cell = visibleCells(ensureRowCells(row))[cellIndex];
-    if (!cell) return;
-    const picked = new Set(cell.recordIds ?? []);
-    if (picked.has(recordId)) picked.delete(recordId);
-    else picked.add(recordId);
-    const next = patchRowCell(row, cellIndex, { recordIds: [...picked] });
-    if (canvas === "primary") patchHomeSection(rowId, next);
-    else {
-      const index = editCanvas.sections.findIndex((s) => s.id === rowId);
-      if (index >= 0) setSection(index, next);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -928,7 +868,6 @@ export function PageBuilderPanel() {
               const slot = homeSections.find((s) => s.id === id) ?? {
                 id,
                 label: HOME_SECTION_LABELS[id as keyof typeof HOME_SECTION_LABELS] ?? id,
-                kind: "empty" as const,
               };
               const isDrop = homeDrop === index && homeDrag !== null && homeDrag !== index;
               const homeRow = ensureRowCells(slot);
@@ -943,7 +882,7 @@ export function PageBuilderPanel() {
                     e.preventDefault();
                     if (cellDrag) {
                       const empties = visibleCells(homeRow);
-                      const emptyAt = empties.findIndex((c) => c.kind === "empty");
+                      const emptyAt = empties.findIndex((c) => !cellHasElement(c));
                       const dest = emptyAt >= 0 ? emptyAt : focusCell(id);
                       relocateHomeCell(cellDrag, id, dest);
                       setCellDrag(null);
@@ -1110,7 +1049,7 @@ export function PageBuilderPanel() {
                       onCellDragStart={(source) => setCellDrag(source)}
                       onCellDragEnd={() => setCellDrag(null)}
                       paintCell={(cell, cellIndex) =>
-                        cell.kind === "empty" || !cell.pairingId ? null : (
+                        !cellHasElement(cell) ? null : (
                           <CellPaint
                             cell={cell}
                             cellIndex={cellIndex}
@@ -1132,25 +1071,11 @@ export function PageBuilderPanel() {
                       <ElementConfigSection>
                         <RowCellConfigGrid
                           row={homeRow}
-                          browserKey={browserKey}
-                          browserRows={browserRows}
-                          browserSearch={browserSearch}
-                          browserLoading={browserLoading}
                           onPatch={(cellIndex, patch) =>
                             patchHomeSection(id, patchRowCell(homeRow, cellIndex, patch))
                           }
                           onClear={(cellIndex) =>
                             patchHomeSection(id, clearCellBinding(homeRow, cellIndex))
-                          }
-                          onBrowse={(cellIndex, recordType) =>
-                            void openRecordBrowser(id, cellIndex, recordType)
-                          }
-                          onSearch={setBrowserSearch}
-                          onToggleRecord={(cellIndex, recordId) =>
-                            togglePickedRecord("primary", id, cellIndex, recordId)
-                          }
-                          onConfigure={(cellIndex) =>
-                            startConfigureCell("primary", id, cellIndex)
                           }
                         />
                       </ElementConfigSection>
@@ -1404,7 +1329,7 @@ export function PageBuilderPanel() {
                     e.preventDefault();
                     if (cellDrag && !blank) {
                       const empties = visibleCells(ensureRowCells(row));
-                      const emptyAt = empties.findIndex((c) => c.kind === "empty");
+                      const emptyAt = empties.findIndex((c) => !cellHasElement(c));
                       const dest = emptyAt >= 0 ? emptyAt : focusCell(row.id);
                       relocateCustomCell(cellDrag, row.id, dest);
                       setCellDrag(null);
@@ -1575,7 +1500,7 @@ export function PageBuilderPanel() {
                     onCellDragStart={(source) => setCellDrag(source)}
                     onCellDragEnd={() => setCellDrag(null)}
                     paintCell={(cell, cellIndex) =>
-                      cell.kind === "empty" || !cell.pairingId ? null : (
+                      !cellHasElement(cell) ? null : (
                         <CellPaint
                           cell={cell}
                           cellIndex={cellIndex}
@@ -1601,25 +1526,11 @@ export function PageBuilderPanel() {
                     <ElementConfigSection>
                       <RowCellConfigGrid
                         row={row}
-                        browserKey={browserKey}
-                        browserRows={browserRows}
-                        browserSearch={browserSearch}
-                        browserLoading={browserLoading}
                         onPatch={(cellIndex, patch) =>
                           setSection(index, patchRowCell(row, cellIndex, patch))
                         }
                         onClear={(cellIndex) =>
                           setSection(index, clearCellBinding(row, cellIndex))
-                        }
-                        onBrowse={(cellIndex, recordType) =>
-                          void openRecordBrowser(row.id, cellIndex, recordType)
-                        }
-                        onSearch={setBrowserSearch}
-                        onToggleRecord={(cellIndex, recordId) =>
-                          togglePickedRecord("custom", row.id, cellIndex, recordId)
-                        }
-                        onConfigure={(cellIndex) =>
-                          startConfigureCell("custom", row.id, cellIndex)
                         }
                       />
                     </ElementConfigSection>
@@ -1711,7 +1622,7 @@ export function PageBuilderPanel() {
                     <h2 className="mt-1 text-xl font-semibold">{row.label}</h2>
                     <div className="mt-3 space-y-3">
                       {visibleCells(ensureRowCells(row)).map((cell, cellIndex) =>
-                        cell.kind === "empty" || !cell.pairingId ? (
+                        !cellHasElement(cell) ? (
                           <p key={cell.id} className="text-sm text-muted-foreground">
                             Empty cell · /p/{custom.slug || "overview"}#{row.id}
                           </p>

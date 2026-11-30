@@ -62,7 +62,7 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-canvas",
     name: "Canvas",
     definition:
-      "The editable surface of one Page, and a Page Builder tab. Under Canvas: Configuration (compose), Elements (pairings listing), Rendering Drivers. Primary Canvas is Home (/). Extra canvases are /p/{slug}.",
+      "The editable surface of one Page, and a Page Builder tab. Under Canvas: Configuration (compose), Elements (which records), Rendering Drivers (how they are painted). Primary Canvas is Home (/). Extra canvases are /p/{slug}.",
   },
   {
     id: "e-pb-configuration",
@@ -74,7 +74,7 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-elements",
     name: "Elements",
     definition:
-      "Page Builder → Canvas → Elements. Listing of driver pairings (this record × this recipe). Distinct from an Element, which is the pairing bound on a Cell.",
+      "Page Builder → Canvas → Elements. The listing where Elements are made and edited. Select one to preview it on the zone rail.",
   },
   {
     id: "e-pb-row",
@@ -86,19 +86,19 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-cell",
     name: "Cell",
     definition:
-      "One cell inside a Row. Count equals the Row’s column setting. A Cell is the drop target. The bound Element paints inside the Cell. Off hides that Cell on the visitor Page.",
+      "One cell inside a Row. Count equals the Row’s column setting. A Cell places one Element and holds how it is displayed there: the Render output and, for a driver that pages, the page and whether pagination shows. It keeps no copy of the Element. Off hides that Cell on the visitor Page.",
   },
   {
     id: "e-pb-element",
     name: "Element",
     definition:
-      "Record selection for one Rendering Driver — which records to paint, plus input map and optional filter. Not a driver attribute. Listed under Page Builder → Canvas → Elements. A Cell stores the pairing id and paints that Element.",
+      "Which records one Rendering Driver shows: the driver, a selection (one record, a filter, or all) and the record or filter. Nothing about display. Listed under Page Builder → Canvas → Elements. One Element may be placed in many Cells and displayed differently in each. An Element that is not Active paints nothing.",
   },
   {
     id: "e-pb-element-type",
     name: "Element type",
     definition:
-      "A Records Editor type a driver can paint. The driver chooses the type. Staff refine which rows of that type on the Element.",
+      "The record type a driver paints. The driver sets it on the Element; staff choose which records of that type.",
   },
   {
     id: "e-pb-element-record",
@@ -110,7 +110,7 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-palette",
     name: "Palette",
     definition:
-      "Empty-Cell Plus on Canvas → Configuration. The dialog lists Element records only (icon, Record type, Name). The Cell binds that Element as saved. Record type stays on the Rendering Driver.",
+      "Empty-Cell Plus on Canvas → Configuration. The dialog lists the Active Elements (icon, record type, name). The Cell places the one picked and starts at the driver's first Render output.",
   },
   {
     id: "e-pb-menu-item",
@@ -140,37 +140,25 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-code-key",
     name: "Code key",
     definition:
-      "Stamped from the released catalog for that Shape + Record type pair (page-header, statistics-header). Staff do not invent or edit a key — it is locked on the form.",
+      "Which product code paints (page-header, statistics-header). Set from the released driver for that record type. Staff do not invent or edit a key: it is locked on the form.",
   },
   {
     id: "e-pb-rendering-driver",
     name: "Rendering Driver",
     definition:
-      "One released pairing of Shape + Record type. Extra paint styles are Render outputs on that driver. Code key, Shape, and Record type are owned by product code. Status Active is required for Canvas use.",
+      "How records of one type are painted. One released driver per record type, each backed by product code that declares its Render outputs and whether it pages. Code key and Record type are owned by the code. Status Active is required for Canvas use.",
   },
   {
     id: "e-pb-driver-pairing",
     name: "Driver pairing",
     definition:
-      "Record selection for one Driver: one record, a filter, or all records. Unique on that selection. Select the Elements row to publish the Spatial Twin on the zone rail (same slot as Statistics). Many Cells may point at that same Element.",
-  },
-  {
-    id: "e-pb-driver-input",
-    name: "Driver input",
-    definition:
-      "A named slot the renderer needs (title, body, lines). Mapped to a Record output in the pairing.",
-  },
-  {
-    id: "e-pb-record-output",
-    name: "Record output",
-    definition:
-      "A field or derived value on the header or line (name, body_html, line_count, count_by of a line attribute). Not a Render output.",
+      "The API name of an Element (driver_pairing). See Element.",
   },
   {
     id: "e-pb-render-output",
     name: "Render output",
     definition:
-      "A named paint variant owned by a Rendering Driver. Statistics outputs are Grid 1, 2, 4, 8, and 12 (8 is 4 columns by 2 rows; 12 is 4 by 3). The Cell stores the grid, the page to show, and whether pagination is on. The date under each graph is that period’s start. Not the same as Row columns.",
+      "One of the ways a Rendering Driver can paint, declared in the driver's code. Projects: Table, Cards, Gantt. Statistics: Grid 1, 2, 4, 8 and 12 (8 is 4 columns by 2 rows; 12 is 4 by 3). Each Cell picks its own. The date under each graph is that period’s start. Not the same as Row columns.",
   },
   {
     id: "e-pb-spatial-twin",
@@ -200,7 +188,7 @@ export const PAGE_BUILDER_GLOSSARY_ENTRIES: PageBuilderGlossaryRow[] = [
     id: "e-pb-element-configuration",
     name: "Element configuration",
     definition:
-      "Collapsible bar under a Canvas Row. Holds each Cell’s binding, including Render output and, for Statistics, Grid, Page, and Pagination on display. Starts collapsed. Space stays under the bar when it is open or closed.",
+      "Collapsible bar under a Canvas Row. One column per Cell: the Element's name, its record type and driver, the Render output and, for a driver that pages, Page and Pagination on display. Starts collapsed. Space stays under the bar when it is open or closed.",
   },
   {
     id: "e-pb-ui-components",

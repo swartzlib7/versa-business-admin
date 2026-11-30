@@ -11,7 +11,6 @@ import {
 import { adapter, type RecordFilters } from '@/lib/data/adapter';
 import { DRIVER_PAIRING_TYPE, inferSelectionMode } from '@/lib/public/driver-pairings';
 import {
-  catalogAllowsDriverPair,
   conflictingDriver,
   driverConflictMessage,
   listDriverRecords,
@@ -21,7 +20,7 @@ import {
   listPairingRecords,
   pairingConflictMessage,
 } from '@/lib/public/pairing-unique';
-import { catalogIdFromPair } from '@/lib/public/render-drivers';
+import { catalogIdForType } from '@/lib/public/render-drivers';
 import { RENDER_DRIVER_TYPE } from '@/lib/public/render-driver-locks';
 import { isPostgresDataSource } from '@/lib/db/data-source';
 import { stampPairingFromDriver } from '@/lib/public/stamp-pairing-record';
@@ -113,17 +112,16 @@ export async function POST(request: Request) {
     }
   }
   if (String(body.type_api_name || '') === RENDER_DRIVER_TYPE) {
-    const shape = String(pairingData.bind_shape ?? '');
-    const recordType = String(pairingData.compatible_record_type ?? '');
-    if (!catalogAllowsDriverPair(shape, recordType)) {
+    // A driver is code: a record can only be made for a record type a released driver paints.
+    const catalogId = catalogIdForType(String(pairingData.compatible_record_type ?? ''));
+    if (!catalogId) {
       return NextResponse.json(
-        { error: { code: 'INVALID_DRIVER', message: 'That Shape and Record type pair is not a released driver.' } },
+        { error: { code: 'INVALID_DRIVER', message: 'No released Rendering Driver paints that record type.' } },
         { status: 400 },
       );
     }
-    const catalogId = catalogIdFromPair(shape, recordType);
-    if (catalogId) pairingData.code_key = catalogId;
-    const existing = conflictingDriver(await listDriverRecords(), shape, recordType);
+    pairingData.code_key = catalogId;
+    const existing = conflictingDriver(await listDriverRecords(), catalogId);
     if (existing) {
       return NextResponse.json(
         { error: { code: 'DRIVER_EXISTS', message: driverConflictMessage(existing) } },

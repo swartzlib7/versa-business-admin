@@ -26,7 +26,7 @@ const TABS: Record<
   pairings: {
     api: "driver_pairing",
     label: "Elements",
-    summary: "Record selection for a driver (one record, a filter, or all). Select or expand a row — the Spatial Twin is the zone rail, same as Statistics. One Element per driver and selection. Cannot delete while a Cell still points at it.",
+    summary: "Which records a driver shows: one record, a filter, or all. One Element per driver and selection. How it is displayed is set on each Cell that places it. Select a row to preview it. An Element that is not Active paints nothing, and one a Cell still places cannot be deleted.",
     parentKind: "environment",
     parentApiName: "custom",
     structure: "list",
@@ -34,7 +34,7 @@ const TABS: Record<
   "render-drivers": {
     api: "render_driver",
     label: "Rendering Drivers",
-    summary: "One driver per Shape and Record type. Click a row to edit name and status. Shape, Record type, and Code key are owned by the released catalog.",
+    summary: "How records of one type are painted. One driver per record type; its Render outputs are in its code. Click a row to edit its name and status. Code key and Record type are owned by the code.",
     parentKind: "environment",
     parentApiName: "custom",
     structure: "list",

@@ -40,6 +40,8 @@ export async function fetchCellPaint(cell: PageBuilderCell): Promise<ResolvedCel
   if (!pairing) return {};
   const fields = pairingFromRecord(pairing);
   if (!fields) return {};
+  // 1.0.38: an Element that is not Active paints nothing, like a driver that is not Active.
+  if (String(pairing.status ?? pairing.data?.status ?? "active") !== "active") return {};
 
   let codeKey = "";
   const driverJson = await fetchJson<{ data?: RecordInstance }>(

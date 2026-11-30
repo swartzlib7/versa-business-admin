@@ -82,8 +82,12 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   let report = lifecycleReport(["schedule-fields-to-bridges"]);
   const retired = (object: string, api: string) => report.retired.find((r) => r.object === object && r.api_name === api);
   assert.equal(retired("schedule", "integration_id")?.unused, true, "nothing uses it: ready to remove");
-  assert.equal(retired("driver_pairing", "record_mode")?.unused, false);
-  assert.match(retired("driver_pairing", "record_mode")?.written_by ?? "", /every Driver Pairing save/);
+  assert.equal(retired("page", "slot")?.unused, false);
+  assert.match(retired("page", "slot")?.written_by ?? "", /sample pack/);
+  // 1.0.38: how an Element is displayed is the Cell's, and a driver has no Shape. Nothing uses either.
+  assert.equal(retired("driver_pairing", "render_option")?.unused, true);
+  assert.equal(retired("render_driver", "bind_shape")?.unused, true);
+  assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "driver_pairing" && r.api_name === "record_mode"));
   assert.match(retired("statistics", "unit")?.read_by ?? "", /home-content/);
   assert.equal(retired("document_kind", "quote")?.kind, "value");
   assert.deepEqual(report.internal.map((r) => `${r.object}.${r.api_name}`).sort(), ["print_template.shipped_hash", "statistics.status"]);

@@ -12,7 +12,6 @@ import {
   type FieldDefinition,
   type LayoutDefinition,
 } from "@/lib/fixtures/catalog";
-import { isPairingStampField } from "@/lib/public/driver-pairings";
 import { isDriverCodeOwnedField } from "@/lib/public/render-driver-locks";
 
 export type UiFieldKind =
@@ -179,19 +178,15 @@ const FIELD_HELP: Record<string, string> = {
   source_filter_field_2: "Optional. A second condition: a line counts only when both hold",
   source_filter_value_2: "Commas match any of the values (shipped, delivered)",
   code_key:
-    "Identity of the code renderer (html-block, stat-graph, contacts-cards). Owned by product code — not editable. Staff rename the driver; they do not invent a new key.",
-  bind_shape:
-    "Paint binding from the code catalog (header, header + lines, or lines). Not the record type Structure. One record type can have more than one driver shape.",
+    "Which product code paints (page-header, statistics-header). Owned by the code: not editable. Staff rename the driver; they do not invent a key.",
   compatible_record_type:
-    "Records Editor type this driver paints. Editable. Existing Elements keep the type they were saved with.",
+    "The record type this driver paints. Owned by the code: not editable.",
   driver_id:
-    "The Rendering Driver this Element configures. Display style and record type live on the driver.",
-  render_option:
-    "How this Element paints. The choices come from that driver’s render outputs.",
+    "The Rendering Driver that paints this Element's records. The record type comes from the driver; how it is displayed is set on each Cell.",
   target_record_type:
-    "Which Records Editor type to select from. Must stay compatible with the driver.",
+    "The record type this Element selects from. Set by its driver.",
   target_record_id:
-    "Which record (or all records) this Element paints. This is record selection, not a driver attribute.",
+    "Which record this Element shows, for Selection One.",
   filter_json:
     "Which records to include when Selection Type is Filter. Conditions are combined with AND.",
 };
@@ -200,7 +195,7 @@ const FIELD_HELP: Record<string, string> = {
 const OBJECT_FIELD_HELP: Record<string, Record<string, string>> = {
   render_driver: {
     status:
-      "Active is required for the Canvas type picker and visitor paint. Leaving Active while pairings exist needs confirm.",
+      "Active is required for new Elements and for visitor paint. Leaving Active while Elements use the driver needs a confirm.",
   },
 };
 
@@ -225,8 +220,7 @@ export function fieldDefinitionToUi(fd: FieldDefinition): UiListingField {
     readOnly:
       fd.read_only === true ||
       !!fd.auto_number ||
-      isDriverCodeOwnedField(fd.object_api_name, fd.api_name) ||
-      isPairingStampField(fd.object_api_name, fd.api_name),
+      isDriverCodeOwnedField(fd.object_api_name, fd.api_name),
     lookupFilter: fd.lookup_filter ?? null,
     secret:
       fd.is_secret === true ||

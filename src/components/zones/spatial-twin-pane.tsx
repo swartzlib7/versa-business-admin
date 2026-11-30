@@ -1,5 +1,6 @@
 "use client";
 
+import { outputsForDriver } from "@/lib/public/render-drivers";
 import {
   useCallback,
   useEffect,
@@ -324,11 +325,30 @@ function TwinBody({
     );
   }
   if (preview?.kind === "canvas-driver") {
+    // An Element's preview: the driver's Render outputs to look at. Nothing is stored (a Cell picks its own).
+    const outputs = preview.onRenderOutput ? outputsForDriver(preview.driver) : [];
     return (
       <div className={`${previewClassName} overflow-auto p-3`}>
         <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
           {preview.label || preview.driver}
         </p>
+        {outputs.length > 1 ? (
+          <label className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            Render output
+            <select
+              className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
+              value={outputs.some((out) => out.id === preview.renderOutput) ? preview.renderOutput : outputs[0].id}
+              onChange={(e) => preview.onRenderOutput?.(e.target.value)}
+            >
+              {outputs.map((out) => (
+                <option key={out.id} value={out.id}>
+                  {out.label}
+                </option>
+              ))}
+            </select>
+            <span>Preview only. Each Cell that places this Element picks its own.</span>
+          </label>
+        ) : null}
         <div className="origin-top-left scale-[0.85]" style={{ width: "117%" }}>
           <CanvasSlotDriver
             driver={preview.driver}

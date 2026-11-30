@@ -106,14 +106,6 @@ export async function installDemoCanvas(opts?: { keepCanvas?: boolean }): Promis
     pairings[spec.key] = created.instance.id;
   }
 
-  // Pairings from the 1.0.15 demo that the tour no longer uses.
-  const keptPairings = new Set(specs.map((spec) => sampleExternalId("pairing", spec.key)));
-  for (const row of rows) {
-    const externalId = String(row.data?.external_id ?? "");
-    if (!externalId.startsWith(sampleExternalId("pairing", "")) || keptPairings.has(externalId)) continue;
-    if (adapter.deleteRecord) await adapter.deleteRecord(row.id);
-  }
-
   const lines = await listStatLinesDb(statistics);
   const filled = new Set(
     lines.filter((line) => line.value.trim() !== "").map((line) => line.slot),
@@ -131,23 +123,17 @@ export async function installDemoCanvas(opts?: { keepCanvas?: boolean }): Promis
   }
 
   const demo = demoCanvas({
-    pages: { welcome: page("welcome"), knowledge: page("knowledge") },
-    statistics: { visits: statistics, miles },
-    invoice,
-    location,
-    pairings: {
-      welcome: pairings.welcome,
-      knowledge: pairings.knowledge,
-      orgboard: pairings.orgboard,
-      project: pairings.project,
-      job: pairings.job,
-      statistics: pairings.statistics,
-      miles: pairings.miles,
-      assets: pairings.assets,
-      schedule: pairings.schedule,
-      signup: pairings.signup,
-      location: pairings.location,
-    },
+    welcome: pairings.welcome,
+    knowledge: pairings.knowledge,
+    orgboard: pairings.orgboard,
+    project: pairings.project,
+    job: pairings.job,
+    statistics: pairings.statistics,
+    miles: pairings.miles,
+    assets: pairings.assets,
+    schedule: pairings.schedule,
+    signup: pairings.signup,
+    location: pairings.location,
   });
   const current = normalizePageBuilder(getSiteSettingsFixture().page_builder);
   const demoIds = new Set<string>(DEMO_CANVAS_IDS);

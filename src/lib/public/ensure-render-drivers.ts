@@ -11,7 +11,6 @@ function headerData(row: DriverCatalogEntry) {
   return {
     name: row.label,
     code_key: row.id,
-    bind_shape: row.bindShape,
     compatible_record_type: row.recordType,
     description: row.description ?? "",
     created_by: "user-coa",
@@ -36,7 +35,7 @@ async function listByType(type: string) {
 
 /**
  * One Rendering Driver record per released driver: a missing one is made (a new install, or a
- * release that adds a driver). Until 1.0.36 this also moved Elements and Cells off driver names
+ * release that adds a driver), and its Record type is kept as the code has it. Until 1.0.36 this also moved Elements and Cells off driver names
  * from before 1.0.3 and deleted the old driver records, at every start; every install on 1.0.17
  * or newer has had that done, so it is gone (1.0.37, state_upgradability.md §11.8).
  */
@@ -73,18 +72,15 @@ export async function ensureRenderDriverRecords(): Promise<void> {
     }
   }
 
-  // Keep what the code owns current on the shipped drivers (a release may change a driver's Shape).
+  // Keep what the code owns current on the shipped drivers: the record type the code paints
+  // (locked on the form since 1.0.38; before, it could be edited and nothing followed the edit).
   const refreshed = await listByType(RENDER_DRIVER_TYPE);
   for (const row of refreshed) {
     const wanted = DRIVER_RENDER_CATALOG[String(row.data?.code_key ?? "").trim()];
     if (!wanted || !adapter.updateRecord) continue;
+    if (String(row.data?.compatible_record_type ?? "").trim() === wanted.recordType) continue;
     const data = asData(row.data as Record<string, unknown> | undefined);
-    let changed = data.bind_shape !== wanted.bindShape;
-    data.bind_shape = wanted.bindShape;
-    if (!String(data.compatible_record_type ?? "").trim()) {
-      data.compatible_record_type = wanted.recordType;
-      changed = true;
-    }
-    if (changed) await adapter.updateRecord(row.id, { data });
+    data.compatible_record_type = wanted.recordType;
+    await adapter.updateRecord(row.id, { data });
   }
 }

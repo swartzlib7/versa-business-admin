@@ -38,6 +38,7 @@ const MILESTONE = "Nothing read or wrote it. A project's lines are its tasks (mi
 const TICKET = "Nothing read or wrote it. An inspection has Summary and its lines.";
 const DRIVER = "Nothing read it. A driver's recipe, inputs and outputs live in product code, not on the record.";
 const CYCLE = "The six homepage steps live in Page Builder, Branding, Cycle Strip. The record type had been retired and held no records.";
+const ELEMENT = "Nothing read it. An Element says which records a driver shows: its driver, selection, record and filter. How they are displayed (Render output, page, pager) is set on each Cell.";
 const PAGE_ELEMENT = "An early list of what a canvas Cell could show, from before Elements. Nothing filled or read it. What a Cell shows is an Element (Page Builder, Canvas, Elements).";
 
 export const REMOVED_FIELDS: RemovedField[] = [
@@ -58,6 +59,11 @@ export const REMOVED_FIELDS: RemovedField[] = [
   { object: "render_driver", api_name: "outputs_json", label: "Outputs", removed_in: "1.0.36", note: DRIVER },
   { object: "render_driver", api_name: "supports_filter", label: "Supports filter", removed_in: "1.0.36", note: DRIVER },
   { object: "render_driver", api_name: "supports_pagination", label: "Supports pagination", removed_in: "1.0.36", note: DRIVER },
+  { object: "driver_pairing", api_name: "target_kind", label: "Target kind", removed_in: "1.0.38", note: ELEMENT },
+  { object: "driver_pairing", api_name: "record_mode", label: "Record mode", removed_in: "1.0.38", note: ELEMENT },
+  { object: "driver_pairing", api_name: "input_map_json", label: "Input map", removed_in: "1.0.38", note: ELEMENT },
+  { object: "driver_pairing", api_name: "page_size", label: "Page size", removed_in: "1.0.38", note: ELEMENT },
+  { object: "driver_pairing", api_name: "page", label: "Page", removed_in: "1.0.38", note: ELEMENT },
 ];
 
 export const REMOVED_RECORD_TYPES: RemovedRecordType[] = [
@@ -69,6 +75,8 @@ export const REMOVED_RECORD_TYPES: RemovedRecordType[] = [
 export const REMOVED_VALUE_SETS: RemovedValueSet[] = [
   { api_name: "page_element_driver", label: "Element driver", removed_in: "1.0.36", note: PAGE_ELEMENT },
   { api_name: "page_element_kind", label: "Element kind", removed_in: "1.0.36", note: PAGE_ELEMENT },
+  { api_name: "driver_pairing_target_kind", label: "Pairing target kind", removed_in: "1.0.38", note: ELEMENT },
+  { api_name: "driver_pairing_record_mode", label: "Pairing record mode", removed_in: "1.0.38", note: ELEMENT },
 ];
 
 export const REMOVED_VALUES: RemovedValue[] = [

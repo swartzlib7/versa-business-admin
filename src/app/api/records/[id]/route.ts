@@ -22,7 +22,7 @@ import {
 import { stampPairingFromDriver } from '@/lib/public/stamp-pairing-record';
 import {
   RENDER_DRIVER_TYPE,
-  driverBreakNeeded,
+  driverLeavesActive,
   pairingsForDriver,
   preserveDriverHeaderData,
 } from '@/lib/public/render-driver-locks';
@@ -126,14 +126,7 @@ export async function PATCH(
     if (incoming) incoming = preserveDriverHeaderData(currentData, incoming);
     lines = undefined;
     const nextStatus = body.status != null ? String(body.status) : current.status;
-    const nextType = incoming?.compatible_record_type ?? currentData.compatible_record_type ?? '';
-    const breakNeed = driverBreakNeeded(
-      current.status,
-      nextStatus,
-      currentData.compatible_record_type ?? '',
-      nextType,
-    );
-    if (breakNeed.leavingActive || breakNeed.recordTypeChanged) {
+    if (driverLeavesActive(current.status, nextStatus)) {
       const pairingRows = adapter.listRecords
         ? await adapter.listRecords({ type_api_name: DRIVER_PAIRING_TYPE })
         : listInstances({ type_api_name: DRIVER_PAIRING_TYPE });
@@ -143,7 +136,7 @@ export async function PATCH(
           {
             error: {
               code: 'DRIVER_IN_USE',
-              message: `This driver is used by ${used.length} pairing${used.length === 1 ? '' : 's'}. Confirm before changing Record type or leaving Active.`,
+              message: `This driver is used by ${used.length} Element${used.length === 1 ? '' : 's'}. Confirm before it leaves Active.`,
               pairing_count: used.length,
             },
           },
@@ -284,7 +277,7 @@ export async function DELETE(
         {
           error: {
             code: 'DRIVER_IN_USE',
-            message: `Unbind this driver from ${used.length} pairing${used.length === 1 ? '' : 's'} first.`,
+            message: `${used.length} Element${used.length === 1 ? ' uses' : 's use'} this driver. Delete ${used.length === 1 ? 'it' : 'them'} first.`,
             pairing_count: used.length,
           },
         },
@@ -301,7 +294,7 @@ export async function DELETE(
         {
           error: {
             code: 'PAIRING_IN_USE',
-            message: `Unbind this pairing from ${usages.length} Cell${usages.length === 1 ? '' : 's'} first (e.g. ${first.canvas} / ${first.rowLabel} / Cell ${first.cellIndex + 1}).`,
+            message: `Remove this Element from ${usages.length} Cell${usages.length === 1 ? '' : 's'} first (e.g. ${first.canvas} / ${first.rowLabel} / Cell ${first.cellIndex + 1}).`,
             usages,
           },
         },

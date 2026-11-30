@@ -62,7 +62,6 @@
           {
             "id": "intro",
             "label": "Intro",
-            "kind": "empty",
             "width_pct": 100,
             "mobile_width_pct": 100,
             "columns": 1,
@@ -77,8 +76,7 @@
             "cells": [
               {
                 "id": "intro-c1",
-                "enabled": true,
-                "kind": "empty"
+                "enabled": true
               }
             ]
           }
@@ -118,7 +116,6 @@
           {
             "id": "intro",
             "label": "Intro",
-            "kind": "empty",
             "width_pct": 100,
             "mobile_width_pct": 100,
             "columns": 1,
@@ -133,8 +130,7 @@
             "cells": [
               {
                 "id": "intro-c1",
-                "enabled": true,
-                "kind": "empty"
+                "enabled": true
               }
             ]
           }
