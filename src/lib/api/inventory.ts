@@ -816,7 +816,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/retention",
     auth: "admin",
     summary:
-      "Data retention (1.0.40): data_retention (the six limits: backups_kept, unused_files_days, mail_log_days, request_log_days, server_log_mb, signin_links_days), limits (label, unit, min, max of each), and storage: the database's size by table and by record type, and each folder on disk with its path, files and bytes (uploads, backups with a list, the server log, removed values), plus the uploaded files no record uses.",
+      "Data retention (1.0.40): data_retention (the six limits: backups_kept, unused_files_days, mail_log_days, request_log_days, server_log_mb, signin_links_days), limits (label, unit, min, max of each), and storage: the database's size by table and by record type, and each folder on disk with its path, files and bytes (uploads, backups with a list, the server log, removed values), plus the uploaded files no record uses. 1.0.41: backups (schedule_id, schedule, schedules that can be chosen, next, note, running, last: how the last backup VBA ran ended).",
   },
   {
     group: "Settings",
@@ -824,7 +824,23 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/retention",
     auth: "admin",
     summary:
-      "Change limits: { data_retention: { mail_log_days: 30 } }. Only the keys given change; each is a whole number in its range (400 says which is not). A limit takes effect at the next sweep, write or backup run.",
+      "Change limits: { data_retention: { mail_log_days: 30 } }. Only the keys given change; each is a whole number in its range (400 says which is not). A limit takes effect at the next sweep, write or backup run. 1.0.41: { backup_schedule_id: \"<a Schedule's id>\" } chooses the Schedule backups run on, \"\" none (by hand only); 400 INVALID_BACKUP_SCHEDULE when there is no such Schedule.",
+  },
+  {
+    group: "Settings",
+    method: "GET",
+    path: "/api/settings/backup",
+    auth: "admin",
+    summary:
+      "Backups (1.0.41): the Schedule they run on and its next time, running (a backup under way, or null), last (the last backup VBA ran: started_at, finished_at, ok, trigger schedule or button, name and bytes, or message when it failed) and list (the backups in the backup folder, newest first).",
+  },
+  {
+    group: "Settings",
+    method: "POST",
+    path: "/api/settings/backup",
+    auth: "admin",
+    summary:
+      "Back up now. Answers 202 at once; the run goes on by itself: ask GET until running is null, then last is that run. 409 BACKUP_RUNNING when one is under way. A run that succeeds replaces the last backup (down to backups_kept); one that fails keeps nothing.",
   },
   {
     group: "Settings",

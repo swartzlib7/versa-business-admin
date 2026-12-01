@@ -3,22 +3,24 @@
 /**
  * Settings → Data retention → Configuration (1.0.40, state_data_retention.md): the limit on each
  * thing an install accumulates, what the install holds now, and where each thing lives on disk.
+ * 1.0.41: Backups, the Schedule they run on, Back up now, and how the last run ended.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { DataRetentionSettings, RetentionKey } from "@/lib/settings/data-retention";
 import type { StorageReport } from "@/lib/retention/storage";
+import type { BackupState } from "@/lib/retention/backup-run";
 
 type Limits = Record<RetentionKey, { label: string; unit: string; initial: number; min: number; max: number }>;
-type Answer = { data_retention: DataRetentionSettings; limits: Limits; storage: StorageReport };
+type Answer = { data_retention: DataRetentionSettings; limits: Limits; backups: BackupState; storage: StorageReport };
 
 const th = "px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground";
 const td = "px-4 py-2 align-top";
 
 /** What each limit does, in the words of the screen. */
 const WHAT: Record<RetentionKey, string> = {
-  backups_kept: "A backup run (npm run backup) that succeeds deletes older backups, so this many stay. With 1, each run replaces the last backup. Copy a backup somewhere else to keep it.",
+  backups_kept: "A backup run that succeeds (by the schedule, Back up now or npm run backup) deletes older backups, so this many stay. With 1, each run replaces the last backup. Copy a backup somewhere else to keep it.",
   unused_files_days: "An uploaded file or picture that no record names any more is deleted once it is this many days old. A file from before this install began to check is counted from that day.",
   mail_log_days: "A mail log row is deleted after this many days.",
   request_log_days: "A request log row is deleted after this many days.",
@@ -52,24 +54,72 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
 
 const Path = ({ children }: { children: string }) => <span className="break-all font-mono text-xs text-muted-foreground">{children}</span>;
 
+/** Everything the screen shows, read again. */
+async function fetchAnswer(): Promise<{ data?: Answer; error?: string }> {
+  try {
+    const res = await fetch("/api/settings/retention", { credentials: "include" });
+    const json = await res.json().catch(() => ({}));
+    return res.ok ? { data: json.data as Answer } : { error: json?.error?.message || "Could not load data retention." };
+  } catch {
+    return { error: "Could not load data retention." };
+  }
+}
+
 export function DataRetentionPanel() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "sweep">("");
+  const [scheduleDraft, setScheduleDraft] = useState("");
+  const [backupBusy, setBackupBusy] = useState<"" | "save" | "start">("");
+  const [backupError, setBackupError] = useState("");
 
-  const take = (data: Answer) => {
+  const take = useCallback((data: Answer) => {
     setAnswer(data);
     setDraft(Object.fromEntries(Object.entries(data.data_retention).map(([key, value]) => [key, String(value)])));
-  };
+    setScheduleDraft(data.backups.schedule_id);
+  }, []);
+  const show = useCallback((got: { data?: Answer; error?: string }) => (got.data ? take(got.data) : setError(got.error ?? "")), [take]);
 
   useEffect(() => {
-    void fetch("/api/settings/retention", { credentials: "include" })
-      .then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
-      .then(({ ok, json }) => (ok ? take(json.data as Answer) : setError(json?.error?.message || "Could not load data retention.")))
-      .catch(() => setError("Could not load data retention."));
-  }, []);
+    void fetchAnswer().then(show);
+  }, [show]);
+
+  // While a backup runs, ask every two seconds; when it has ended, read everything again (the
+  // folder's size and the list of backups have changed).
+  const running = answer?.backups.running ?? null;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      void fetch("/api/settings/backup", { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json && !json.data?.running) void fetchAnswer().then(show);
+        })
+        .catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [running, show]);
+
+  const backup = async (what: "save" | "start") => {
+    setBackupBusy(what);
+    setBackupError("");
+    try {
+      const res =
+        what === "save"
+          ? await fetch("/api/settings/retention", { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ backup_schedule_id: scheduleDraft }) })
+          : await fetch("/api/settings/backup", { method: "POST", credentials: "include" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) setBackupError(json?.error?.message || "That did not work.");
+      if (what === "save" && res.ok) take(json.data as Answer);
+      else show(await fetchAnswer());
+    } catch {
+      setBackupError("Network error. Please try again.");
+    } finally {
+      setBackupBusy("");
+    }
+  };
 
   const send = async (method: "PUT" | "POST", body?: unknown) => {
     setBusy(method === "PUT" ? "save" : "sweep");
@@ -98,7 +148,10 @@ export function DataRetentionPanel() {
 
   if (!answer) return <p className="px-1 text-sm text-muted-foreground" role={error ? "alert" : undefined}>{error || "Loading…"}</p>;
 
-  const { limits, storage } = answer;
+  const { limits, storage, backups } = answer;
+  const last = backups.last;
+  const lastBy = last ? (last.trigger === "button" ? "by Back up now" : `by the schedule "${last.schedule ?? ""}"`) : "";
+  const chosenListed = backups.schedules.some((s) => s.id === backups.schedule_id);
   const keys = Object.keys(limits) as RetentionKey[];
   const changed = keys.some((key) => draft[key] !== String(answer.data_retention[key]));
   const save = () => void send("PUT", { data_retention: Object.fromEntries(keys.map((key) => [key, draft[key]?.trim() === "" ? "" : Number(draft[key])])) });
@@ -154,6 +207,85 @@ export function DataRetentionPanel() {
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
           {note ? <p className="text-sm text-muted-foreground" data-retention-note>{note}</p> : null}
         </div>
+      </Section>
+
+      <Section
+        id="backups"
+        title="Backups"
+        lead="VBA makes a backup at the times of the schedule chosen here, and when Back up now is pressed. A backup holds the database, the settings files and the uploaded files. A run that succeeds replaces the last backup, down to Backups kept above; a run that fails keeps nothing and deletes nothing."
+      >
+        <div className="flex flex-wrap items-center gap-2 px-4">
+          <label className="text-sm font-medium" htmlFor="backup-schedule">Backup schedule</label>
+          <select
+            id="backup-schedule"
+            data-backup-schedule
+            className="min-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm"
+            value={scheduleDraft}
+            onChange={(e) => setScheduleDraft(e.target.value)}
+          >
+            <option value="">None: by hand only</option>
+            {backups.schedule_id && !chosenListed ? (
+              <option value={backups.schedule_id}>{backups.schedule ? `${backups.schedule.name} (not Active)` : "(the schedule no longer exists)"}</option>
+            ) : null}
+            {backups.schedules.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          <Button type="button" size="sm" onClick={() => void backup("save")} disabled={backupBusy !== "" || scheduleDraft === backups.schedule_id} data-backup-save>
+            {backupBusy === "save" ? "Saving…" : "Save"}
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => void backup("start")} disabled={backupBusy !== "" || !!backups.running} data-backup-now>
+            {backups.running ? "Backing up…" : "Back up now"}
+          </Button>
+          {backupError ? <p className="text-sm text-destructive" role="alert">{backupError}</p> : null}
+        </div>
+        <div className="space-y-1 px-4 text-sm">
+          <p data-backup-note>{backups.note}</p>
+          <p className="text-muted-foreground">
+            The list holds the Active schedules; a schedule&apos;s times are changed on the schedule itself (Schedules). Its times before it was chosen here never run; a time missed while the server was stopped runs once at the next start.
+          </p>
+          {backups.running ? (
+            <p data-backup-running>A backup is running, started {when(backups.running.started_at)}.</p>
+          ) : null}
+          {last ? (
+            <p className={(last.ok ? "text-muted-foreground" : "text-destructive") + " [overflow-wrap:anywhere]"} role={last.ok ? undefined : "alert"} data-backup-last={last.ok ? "ok" : "failed"}>
+              {last.ok
+                ? `The last backup VBA ran: ${when(last.started_at)}, ${lastBy}: ${last.name ?? "written"}${last.bytes ? ` (${formatBytes(last.bytes)})` : ""}.`
+                : `The last backup VBA ran failed: ${when(last.started_at)}, ${lastBy}. ${last.message ?? ""} It is not tried again before the schedule's next time; Back up now tries at once.`}
+            </p>
+          ) : (
+            <p className="text-muted-foreground" data-backup-last="none">VBA has not run a backup on this install yet.</p>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[500px] border-collapse text-sm" data-backup-list>
+            <thead>
+              <tr className="border-b border-border">
+                <th className={th}>Backup</th>
+                <th className={th}>Made</th>
+                <th className={th + " text-right"}>Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              {storage.backups.list.length ? (
+                storage.backups.list.map((b) => (
+                  <tr key={b.name} className="border-b border-border/60">
+                    <td className={td + " font-mono text-xs"}>{b.name}</td>
+                    <td className={td + " whitespace-nowrap"}>{when(b.created_at)}</td>
+                    <td className={td + " whitespace-nowrap text-right tabular-nums"}>{formatBytes(b.bytes)}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td className={td + " text-muted-foreground"} colSpan={3}>No backup yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="px-4 text-sm text-muted-foreground">
+          In <Path>{storage.backups.path}</Path>. A backup holds every record and the settings file, so keep the folder private.
+        </p>
       </Section>
 
       <Section

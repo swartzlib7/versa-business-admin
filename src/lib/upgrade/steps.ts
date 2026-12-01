@@ -147,6 +147,12 @@ export const UPGRADE_STEPS: UpgradeStep[] = [
     what: "What 1.0.40 removed is taken out of the records (the Exchange action \"Create or update\"): the stored values are saved to a file first.",
     run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.40"),
   },
+  {
+    key: "backup-schedule",
+    since: "1.0.41",
+    what: "Backups run by themselves: the schedule \"Daily backup\" (every day at 02:00) is made and chosen in Settings → Data retention. Changed or set to none there, it is never set again.",
+    run: async () => (await import("@/lib/retention/backup-setup")).chooseShippedBackupSchedule(),
+  },
 ];
 
 /** Steps that could be deleted now that no install is older than OLDEST_UPGRADE_FROM. */

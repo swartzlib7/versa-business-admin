@@ -302,6 +302,19 @@ export async function DELETE(
       );
     }
   }
+  // 1.0.41: the Schedule backups run on is not deleted from under them (a Schedule set to
+  // another Status runs nothing, and Settings → Data retention says so).
+  if (existing?.type_api_name === 'schedule' && getSiteSettingsFixture().backups?.schedule_id === id) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'SCHEDULE_IN_USE',
+          message: 'Backups run on this schedule. Choose another schedule, or none, in Settings → Data retention (Backups) first.',
+        },
+      },
+      { status: 409 },
+    );
+  }
   // 1.0.29 (state_stock.md §6): stock history stays whole. A record that moved stock, a product
   // with movements and a Location with stock on hand are not deleted.
   if (existing) {

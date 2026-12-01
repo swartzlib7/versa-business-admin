@@ -679,7 +679,7 @@ If a count is not zero and you want what is in those records, copy it into the f
 
 ## 15. Data retention (1.0.40)
 
-**Settings → Data retention** is for admins. It answers three questions: what does this install keep that grows, how long or how much of each is kept, and how much space does everything take.
+**Settings → Data retention** is for admins. It answers three questions: what does this install keep that grows, how long or how much of each is kept, and how much space does everything take. Since 1.0.41 it is also where backups are set up and started.
 
 ### The limits
 
@@ -695,6 +695,17 @@ If a count is not zero and you want what is in those records, copy it into the f
 Change a number and press **Save**. The new limit counts from the next clean-up. A clean-up runs a little after the server starts and once a day; **Clean up now** runs one at once and says what it deleted.
 
 Not on the list, on purpose: your records. Transactions, stock movements, messages and statistic values are never deleted by a limit. Exchange needs no limit (section 10): it keeps the first and the latest exchange of each item.
+
+### Backups (1.0.41)
+
+VBA makes a backup by itself: the database, the settings files and the uploaded files, in the backup folder on the server.
+
+- **Backup schedule** says when. It is one of your Schedules; a new install comes with **Daily backup** chosen, every day at 02:00. Under it the screen says when the next backup is.
+- To move the time, open that Schedule (Schedules) and change **Starts at** or the interval. To use another Schedule, pick it and press **Save**. **None: by hand only** stops VBA making backups by itself. Only Active Schedules are in the list, and a Schedule set to another Status makes no backup: the screen then says so.
+- **Back up now** makes one at once. The screen shows "A backup is running" and, when it has ended, the backup in the list.
+- **The last backup VBA ran** is shown with its time, what started it (the schedule or the button), its name and its size. A backup that failed is shown in red with the reason; nothing of it is kept, and the backup before it is still there. It is tried again at the schedule's next time, or at once with Back up now.
+- The list under it holds the backups there are. With **Backups kept** at 1 there is one: each backup replaces the last. **To keep a backup, have its folder copied somewhere else.**
+- The Schedule backups run on cannot be deleted. Choose another, or None, first.
 
 ### What the install holds
 

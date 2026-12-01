@@ -160,7 +160,12 @@ export function ensureDurableCatalog(): void {
       .catch((err) => console.error("Upgrade steps failed:", err?.message ?? err))
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
-      .catch((err) => console.error("Integration engine did not start:", err));
+      .catch((err) => console.error("Integration engine did not start:", err))
+      // 1.0.41: backups run at the times of the Schedule chosen in Settings → Data retention
+      // (after the steps: one of them chooses the Schedule a release ships).
+      .then(() => import("@/lib/retention/backup-run"))
+      .then((mod) => mod.startBackupSchedule())
+      .catch((err) => console.error("The backup schedule did not start:", err));
     // 1.0.40: the request log is written every few seconds, and what has passed its limit is
     // deleted a little after the start and once a day (Settings → Data retention).
     void Promise.all([import("@/lib/logs/request-log"), import("@/lib/retention/sweep")])

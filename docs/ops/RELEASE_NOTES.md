@@ -1,9 +1,24 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.40 (2026-11-30)
+**Current:** 1.0.41 (2026-11-30)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.41 — VBA runs backups itself
+
+**No migration** when coming from 1.0.40. No new libraries. Catalog seed pack `1.0.41-r1`. **Back up first and copy that backup somewhere else:** from this release a backup runs every night and replaces the one before it. Upgrade steps are in the Ops Manual, §5.2.39.
+
+Until now a backup was made only when someone ran `npm run backup` on the server. Now VBA makes them.
+
+- **A backup every night, out of the box.** Every install, new or upgraded, gets the Schedule **Daily backup** (every day at 02:00, the install's time zone), chosen as the **Backup schedule** in Settings → Data retention. The first backup runs at the next 02:00.
+- **The schedule is one of your Schedules.** Move the time by changing that Schedule's Starts at or interval. Pick another Active Schedule on the screen, or **None: by hand only**. The screen says when the next backup is, or why none runs (the Schedule is not Active, or has no time to come). A time missed while the server was stopped runs once at the next start. The Schedule backups run on cannot be deleted while it is chosen.
+- **Back up now.** A button on the same screen (and `POST /api/settings/backup`) makes a backup at once. One backup runs at a time, as a process of its own, so a large database does not hold up the app.
+- **How the last backup went** is on the screen: when, started by the schedule or the button, the backup's name and size, or, in red, the reason it failed. The same lines go to the server log. The backups in the folder are listed with their time and size.
+- **A run that fails keeps nothing.** It deletes no older backup, removes what it had written and says which part failed in one line. Before, a failed run left its folder behind; run every night, those would have piled up. A folder a killed run left is removed by the next run.
+- **Backups kept** (1 on every install until changed) counts for every run alike: the schedule's, the button's and `npm run backup`. To keep a backup, copy its folder somewhere else.
+- **For operators:** a cron job or timer for `npm run backup` is no longer needed. The server needs `pg_dump` on its PATH.
+- **Left for later:** telling someone when a backup failed (OI-51), showing on the Schedule's own page that backups run on it (OI-52), stopping a run that hangs (OI-53).
 
 ## 1.0.40 — data retention: a limit on everything that accumulates, and Exchange as one row per operation
 

@@ -24,6 +24,7 @@ import {
   type EmailDeliverySettings,
 } from "@/lib/settings/email-delivery";
 import { normalizeDataRetention, type DataRetentionSettings } from "@/lib/settings/data-retention";
+import { normalizeBackupSettings, type BackupSettings } from "@/lib/retention/backup-schedule";
 
 export type { CycleStep };
 
@@ -80,6 +81,11 @@ export interface FixtureSiteSettings {
    * unused from this moment, not from its own date (retention/unused-files.ts).
    */
   retention_since?: string;
+  /**
+   * 1.0.41: the Schedule backups run on, when it was chosen, and the last backup VBA itself ran
+   * (retention/backup-schedule.ts).
+   */
+  backups?: BackupSettings;
   /**
    * 1.0.19: site-pack items this install already has had ("record:<key>", "canvas:<id>").
    * The start-up step adds a pack page or canvas only once; one deleted here stays deleted.
@@ -233,6 +239,7 @@ function parseSettings(raw: unknown): FixtureSiteSettings | null {
       time_zone: isTimeZone(parsed.time_zone) ? parsed.time_zone.trim() : undefined,
       data_retention: parsed.data_retention ? normalizeDataRetention(parsed.data_retention) : undefined,
       retention_since: typeof parsed.retention_since === "string" && !Number.isNaN(Date.parse(parsed.retention_since)) ? parsed.retention_since : undefined,
+      backups: parsed.backups ? normalizeBackupSettings(parsed.backups) : undefined,
       upgrade_steps_done: Array.isArray(parsed.upgrade_steps_done)
         ? parsed.upgrade_steps_done.filter((key): key is string => typeof key === "string")
         : undefined,
@@ -548,6 +555,7 @@ export function upsertSiteSettingsFixture(
         ? normalizeDataRetention({ ...normalizeDataRetention(current.data_retention), ...input.data_retention })
         : current.data_retention,
     retention_since: input.retention_since !== undefined ? input.retention_since : current.retention_since,
+    backups: input.backups !== undefined ? normalizeBackupSettings({ ...normalizeBackupSettings(current.backups), ...input.backups }) : current.backups,
     upgrade_steps_done: input.upgrade_steps_done !== undefined ? input.upgrade_steps_done : current.upgrade_steps_done,
   };
   const surfaces =

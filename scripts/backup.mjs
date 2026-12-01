@@ -9,7 +9,13 @@
  *
  * 1.0.40: after a run that succeeded, older backups in the same folder are deleted, so the folder
  * holds "Backups kept" of them (Settings → Data retention; 1 on a new install: a run replaces the
- * last backup). Copy a backup somewhere else to keep it. A run that failed deletes nothing.
+ * last backup). Copy a backup somewhere else to keep it. A run that failed deletes no older backup.
+ *
+ * 1.0.41: VBA runs this command itself, at the times of the Schedule chosen in Settings → Data
+ * retention and on "Back up now" (src/lib/retention/backup-run.ts). So that failed runs cannot
+ * pile up, a run writes into vba-<date>-<time>.partial-<its process id> and the folder gets its
+ * name only when everything succeeded; a run that failed removes what it wrote, and a folder left
+ * by a run that was killed is removed by the next run.
  *
  * Writes one folder per run, e.g. backups/vba-2026-11-19-153000/:
  *   db.dump            pg_dump custom format (restore: pg_restore -d "$DATABASE_URL" --clean db.dump)
@@ -24,7 +30,7 @@
  * Needs pg_dump on the PATH for the database part (DATA_SOURCE=postgres).
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadEnvLocal } from "./load-env-local.mjs";
 
@@ -49,7 +55,39 @@ const includeUploads = args.includes("--uploads") ? true : args.includes("--no-u
 const pad = (n) => String(n).padStart(2, "0");
 const now = new Date();
 const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-const dir = join(outRoot, `vba-${stamp}`);
+const finalDir = join(outRoot, `vba-${stamp}`);
+/** Written here; named `finalDir` only when the run succeeded. */
+const dir = `${finalDir}.partial-${process.pid}`;
+
+// 1.0.41: whatever stops the run (a folder that cannot be written, a full disk), it says why in
+// one line, keeps nothing of its own and deletes no older backup.
+process.on("uncaughtException", (err) => {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Nothing more can be done about the folder here.
+  }
+  console.error(`Backup failed: ${err?.message ?? err}.`);
+  console.error("Nothing from this run was kept, and no older backup was deleted.");
+  process.exit(1);
+});
+if (existsSync(finalDir)) throw new Error(`a backup named ${finalDir} exists already (two runs in the same second); run it again`);
+mkdirSync(outRoot, { recursive: true });
+
+// What a run that was killed left behind (its process is gone). A run still under way is left alone.
+for (const name of readdirSync(outRoot)) {
+  const left = /^vba-\d{4}-\d{2}-\d{2}-\d{4,6}\.partial-(\d+)$/.exec(name);
+  if (!left) continue;
+  let alive = true;
+  try {
+    process.kill(Number(left[1]), 0);
+  } catch (err) {
+    alive = err?.code === "EPERM";
+  }
+  if (alive) continue;
+  rmSync(join(outRoot, name), { recursive: true, force: true });
+  console.log(`  – removed what a stopped run left: ${name}`);
+}
 mkdirSync(dir, { recursive: true });
 
 const version = (() => {
@@ -61,7 +99,8 @@ const version = (() => {
 })();
 const manifest = { product: "Versa - Business Admin", version, created_at: now.toISOString(), items: [], skipped: [] };
 const size = (file) => (existsSync(file) ? statSync(file).size : 0);
-let failed = false;
+/** Why the run failed, one line per part that did; empty when it succeeded. */
+const failures = [];
 
 // 1. Database
 const usesPostgres = (process.env.DATA_SOURCE ?? "postgres").trim() !== "fixture";
@@ -71,8 +110,7 @@ if (usesPostgres && process.env.DATABASE_URL) {
   if (run.status === 0) {
     manifest.items.push({ item: "database", file: "db.dump", bytes: size(file) });
   } else {
-    failed = true;
-    manifest.skipped.push({ item: "database", reason: run.error ? String(run.error.message) : `pg_dump exited ${run.status}` });
+    failures.push(`database: ${run.error ? String(run.error.message) : `pg_dump exited ${run.status}`}`);
   }
 } else {
   manifest.skipped.push({ item: "database", reason: usesPostgres ? "DATABASE_URL is not set" : "DATA_SOURCE=fixture (no database)" });
@@ -110,21 +148,24 @@ if (!includeUploads) {
   if (run.status === 0) {
     manifest.items.push({ item: "uploads", file: "uploads.tar.gz", bytes: size(file), folder: uploadsRoot, includes: uploadDirs });
   } else {
-    failed = true;
-    manifest.skipped.push({ item: "uploads", reason: `tar exited ${run.status}`, folder: uploadsRoot });
+    failures.push(`uploads: ${run.error ? String(run.error.message) : `tar exited ${run.status}`} (${uploadsRoot})`);
   }
 }
 
 writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
 const mb = (n) => `${(n / (1024 * 1024)).toFixed(1)} MB`;
-console.log(`Backup written to ${dir}`);
-for (const item of manifest.items) console.log(`  ✓ ${item.file} (${mb(item.bytes)})`);
-for (const item of manifest.skipped) console.log(`  – ${item.item}: ${item.reason}`);
-if (failed) {
-  console.error("Backup finished with errors (see above). No older backup was deleted.");
+if (failures.length) {
+  // 1.0.41: a failed run keeps nothing, so runs that fail night after night cannot fill the disk.
+  rmSync(dir, { recursive: true, force: true });
+  console.error(`Backup failed: ${failures.join("; ")}.`);
+  console.error("Nothing from this run was kept, and no older backup was deleted.");
   process.exit(1);
 }
+renameSync(dir, finalDir);
+console.log(`Backup written to ${finalDir}`);
+for (const item of manifest.items) console.log(`  ✓ ${item.file} (${mb(item.bytes)})`);
+for (const item of manifest.skipped) console.log(`  – ${item.item}: ${item.reason}`);
 
 // 4. Older backups (1.0.40). Only folders this script named, in the folder just written to.
 /** The Backups kept setting, or null when it cannot be read (then nothing is deleted). */

@@ -360,7 +360,17 @@ When Versa - Business Admin shares a Versa AGi host with agents:
 
 ### 3.7 Backups
 
-**A run replaces the last backup (1.0.40).** After a run that succeeded, older backups in the same folder are deleted so that **Backups kept** of them stay (Settings → Data retention; 1 on a new install). A run that failed deletes nothing. **To keep a backup, copy its folder somewhere else.** Only folders the script itself named (`vba-<date>-<time>`) are deleted. Settings → Data retention shows the backup folder, the backups in it and their size. Nothing runs a backup on a schedule (OI-49): use cron or a systemd timer.
+**VBA runs backups itself (1.0.41).** Settings → Data retention → Backups has the **Backup schedule**: one Schedule record, whose times are the backup's times. Every install ships with the Schedule **Daily backup** (every day at 02:00, the install's time zone) made and chosen; the first backup runs at the next 02:00 after the upgrade. No cron or timer is needed: take an old one out, or it and VBA each make a backup a night.
+
+- **Another time:** open the Schedule (Schedules) and change Starts at or the interval. **Another schedule, or none:** pick it in Backup schedule and Save; None means by hand only. The list holds the Active Schedules.
+- **A backup now:** the **Back up now** button, `POST /api/settings/backup`, or `npm run backup` on the server.
+- **How the last one went** is on the same screen (when, started by what, the backup's name and size, or the reason it failed, in red) and in the server log: `Backup (schedule "Daily backup"): written to …`, `Backup (…) failed: …`. **Nobody is told about a failure** (OI-51): look at the screen after the first night, and from time to time.
+- **When backups stop:** the chosen Schedule set to a Status other than Active runs nothing (the screen and one server log line say so). It cannot be deleted while it is chosen. A time missed while the server was stopped runs once at the next start. A failed run is not tried again before the Schedule's next time.
+- **The server needs `pg_dump` on its PATH**, of the database server's version or newer. Where it is missing, every run fails with `pg_dump` named in the reason.
+
+**A run replaces the last backup (1.0.40).** After a run that succeeded, older backups in the same folder are deleted so that **Backups kept** of them stay (Settings → Data retention; 1 on a new install). **To keep a backup, copy its folder somewhere else**: with the nightly run, a backup made by hand is replaced the next night. Only folders the script itself named (`vba-<date>-<time>`) are deleted. Settings → Data retention shows the backup folder, the backups in it and their size.
+
+**A run that fails keeps nothing (1.0.41).** It deletes no older backup, removes what it had written and says which part failed (`Backup failed: database: pg_dump exited 1.`). While it runs, a backup is in `vba-<date>-<time>.partial-<process id>`; the folder gets its name when every part succeeded, and one left by a run that was killed is removed by the next run.
 
 **`npm run backup`** (1.0.14) writes one folder per run under `backups/` (git-ignored): `db.dump` (`pg_dump -Fc`), `env.local`, `data/` (site-settings, catalog, sample-data JSON) and `uploads.tar.gz`, plus `manifest.json`. Needs `pg_dump` on the PATH. Restore the database with `pg_restore -d "$DATABASE_URL" --clean db.dump` and the uploads with `tar -xzf uploads.tar.gz -C <uploads folder>`.
 
@@ -885,6 +895,20 @@ Same steps as §5.2.1. **Two migrations** (0032, 0033). No new libraries. Catalo
 
 Health reports `"version":"1.0.40"`.
 
+### 5.2.39 Existing install to 1.0.41 (VBA runs backups itself)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.40. No new libraries. Catalog seed pack `1.0.41-r1`.
+
+- **Back up first, and copy that backup somewhere else.** From this release a backup runs every night and, with Backups kept at 1, replaces the one before it: the backup you make before upgrading is gone the next night unless it was copied.
+- **On the first start**, once (Records Editor → Retired → Upgrade steps): `backup-schedule` makes the Schedule **Daily backup** (Active, every 1 day, Starts at 02:00, the install's time zone) and chooses it as the backup schedule. The start prints `Upgrade step backup-schedule: Backups now run on the schedule "Daily backup" (every day at 02:00).` The first backup runs at the next 02:00. To change the time, or to stop VBA running backups, see §3.7; the choice is never set back.
+- **Disk:** a backup holds the database dump and the uploaded files (unless `VBA_BACKUP_UPLOADS=false`), in the backup folder (`backups` in the app folder, or `VBA_BACKUPS_DIR`). Settings → Data retention shows its size after the first run. While a run is under way the folder holds the old backup and the new one.
+- **Cron or a timer that runs `npm run backup`:** take it out, or change the Backup schedule to None. Both together are harmless but each replaces the other's backup.
+- **A failed run leaves no folder** (before, it left what it had written). A script that looked into a failed run's folder finds none; the reason is in what the command prints.
+- **Scripts and agents:** new addresses `GET` and `POST /api/settings/backup` (admin); `GET /api/settings/retention` also answers `backups`, and `PUT` takes `backup_schedule_id`.
+- Check after the restart: health shows `"version":"1.0.41"`; Records Editor → Retired → "Upgrade steps" lists fifteen steps, each **Done**; Settings → Data retention → Backups names Daily backup and the next backup's time; press **Back up now** once and see the backup appear in the list. The next morning, see that the night's run is the last backup shown.
+
+Health reports `"version":"1.0.41"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -993,6 +1017,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-30 | §3.7 Backups rewritten and §5.2.39: upgrade to 1.0.41 (no migration; one upgrade step makes and chooses the Schedule "Daily backup"; VBA runs backups itself at 02:00 and on Back up now; a failed run keeps nothing; cron for backups is no longer needed) |
 | 2026-11-30 | §5.2.38: upgrade to 1.0.40 (migrations 0032 and 0033; two upgrade steps: Exchange rows reduced to one per item and operation with the rows between deleted for good, and the old action value cleaned up; uploaded files no record names are deleted 30 days after the upgrade, not at it). §3.2 rewritten: the server log file, the request log and the mail log, each with its limit. §3.7: a backup run deletes older backups down to Backups kept; `--keep`, `VBA_BACKUPS_DIR`. |
 | 2026-11-30 | §5.2.37: upgrade to 1.0.39 (migration 0030 drops the departments table and a user's department column, after `db:migrate` saves what they held; one upgrade step takes fifteen removed fields out of records and users, values saved to a file; eight open addresses nothing called are removed; the Users API refuses the removed names; a save no longer slows with every statistic its type feeds; migration 0031 indexes the Integrations' waiting queue rows; the public pages show the Primary Org's profile). |
 | 2026-11-30 | §5.2.36: upgrade to 1.0.38 (no migration; three upgrade steps: five Element fields removed with their values saved to a file, canvas Rows and Cells stop storing a copy of their Element, Elements without a record type get it; an Element that is not Active stops painting; a driver's Record type is locked and Shape retired). |

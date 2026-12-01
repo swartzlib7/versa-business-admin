@@ -266,6 +266,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - E-Mail Delivery: the system mailbox Credential.
 - API: the same list as `GET /api`.
 - Data retention (1.0.40, admin): `GET /api/settings/retention` gives the six limits (`backups_kept`, `unused_files_days`, `mail_log_days`, `request_log_days`, `server_log_mb`, `signin_links_days`), their ranges, and what the install holds: the database's size by table and by record type, and each folder on disk with its path, files and bytes. `PUT` changes limits (`{ "data_retention": { "mail_log_days": 30 } }`); `POST` cleans up now. Every limit is a whole number, 1 or more.
+- Backups run by VBA (1.0.41, admin): a backup is made at the times of one Schedule record, the backup schedule (every install ships with "Daily backup", every day at 02:00, chosen). `GET /api/settings/backup` gives the schedule, its next time, `running`, `last` (the last backup VBA ran: ok, started by `schedule` or `button`, name and bytes, or the reason it failed) and the list of backups. `POST /api/settings/backup` backs up now: 202 at once, then ask `GET` until `running` is null; 409 `BACKUP_RUNNING` while one runs. `PUT /api/settings/retention` with `{ "backup_schedule_id": "<a Schedule's id>" }` chooses another Schedule, `""` none. To move the time, change that Schedule's Starts at or interval. The chosen Schedule cannot be deleted (409 `SCHEDULE_IN_USE`).
 - Logs (1.0.40, admin): `GET /api/logs/mail` (each message sent or not sent: recipient, subject, status, error; no text) and `GET /api/logs/requests` (each `/api` call: time, method, path without query, `caller_kind` user / token / none, `caller_id`, `caller_name`, address; not the answer's status). Newest first, 100 a page, `?before=`.
 
 ### Pick lists (1.0.31)
@@ -281,7 +282,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 ### Operations
 
 - Health and version: `GET /api/health` (also `time_zone`, `process_time_zone`).
-- Backup: `npm run backup` (database, settings, optionally uploads; never the data key). Since 1.0.40 a run that succeeds deletes older backups in the same folder down to Backups kept (1: it replaces the last). Copy a backup elsewhere to keep it; `--keep N` for one run.
+- Backup: `npm run backup` (database, settings, optionally uploads; never the data key). Since 1.0.40 a run that succeeds deletes older backups in the same folder down to Backups kept (1: it replaces the last). Copy a backup elsewhere to keep it; `--keep N` for one run. Since 1.0.41 VBA runs the same command itself, nightly and on Back up now (above), and a run that fails keeps nothing.
 - The server's text log is `.data/logs/server.log` (1.0.40), kept to the Server log limit. Read it there instead of asking where the process prints.
 - Restarts, upgrades and what never to do: [operations.md](operations.md) and the [Ops Manual](../ops/BUSINESS_ADMIN_OPS_MANUAL.md).
 
@@ -312,7 +313,7 @@ Do not assume these exist. Do not build them without the Primary User. The full 
 - **Job costing extras**: totals across linked records stored on the project; a line split across several bills; auto-creating vendor bills from the bill of materials; production costing (labour, machine time, electricity); flows and triggers as pipeline steps ([state_records_pipeline.md](../production/state/state_records_pipeline.md), L-1 to L-8).
 - **Linked from and Clone on screen for flat list types** such as Records, Assets and Materiel (L-7). The API clone works on any record.
 - **Allocated / Remaining shown only on bills**: invoices show them empty today (L-8).
-- **Backups on a schedule, or from a screen** (OI-49): `npm run backup` is run by hand or by the host's cron.
+- **Being told when a backup failed** (OI-51): the reason is on Settings → Data retention and in the server log only. Restoring a backup is done by hand on the server (Ops Manual §3.7).
 - **The answer's status in the request log, and a log of page views** (OI-50).
 - **Alerts sent by e-mail**: E-Mail Delivery serves account mail only ([state_layout_ui.md](../production/state/state_layout_ui.md)).
 - **Receipts** (the customer-side analog of vendor Integrations): named only; no tab until tasked ([shape_business_admin.md](../production/state/shape_business_admin.md)).

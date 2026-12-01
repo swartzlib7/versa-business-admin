@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { backupDue, failureReason, nextBackup, normalizeBackupSettings, type BackupSchedule } from "./backup-schedule";
+
+const ZONE = "America/New_York";
+/** Every day at 02:00 New York, from 1 Dec 2026 (07:00 UTC in winter). */
+const daily: BackupSchedule = {
+  id: "s1",
+  name: "Daily backup",
+  status: "active",
+  data: { kind: "recurring", interval_count: "1", interval_unit: "day", starts_at: "2026-12-01T02:00" },
+  created_at: "2026-11-30T12:00:00.000Z",
+};
+const at = (iso: string) => new Date(iso);
+
+describe("backup schedule", () => {
+  it("is due when a time has come since the schedule was chosen", () => {
+    const settings = normalizeBackupSettings({ schedule_id: "s1", schedule_since: "2026-11-30T12:00:00.000Z" });
+    assert.equal(backupDue(daily, settings, at("2026-12-01T06:59:00Z"), ZONE).due, false);
+    const due = backupDue(daily, settings, at("2026-12-01T07:00:30Z"), ZONE);
+    assert.equal(due.due, true);
+    assert.equal(due.at?.toISOString(), "2026-12-01T07:00:00.000Z");
+  });
+
+  it("does not run a time from before the schedule was chosen", () => {
+    const settings = normalizeBackupSettings({ schedule_id: "s1", schedule_since: "2026-12-03T12:00:00.000Z" });
+    assert.equal(backupDue(daily, settings, at("2026-12-03T12:05:00Z"), ZONE).due, false);
+    assert.equal(backupDue(daily, settings, at("2026-12-04T07:00:00Z"), ZONE).due, true);
+  });
+
+  it("runs a time once: not again after a run started, failed or not", () => {
+    for (const ok of [true, false]) {
+      const settings = normalizeBackupSettings({
+        schedule_id: "s1",
+        schedule_since: "2026-11-30T12:00:00.000Z",
+        last: { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:40.000Z", ok, trigger: "schedule" },
+      });
+      assert.equal(backupDue(daily, settings, at("2026-12-01T07:02:00Z"), ZONE).due, false);
+      assert.equal(backupDue(daily, settings, at("2026-12-02T07:00:00Z"), ZONE).due, true);
+    }
+  });
+
+  it("runs the latest missed time once after a stop", () => {
+    const settings = normalizeBackupSettings({
+      schedule_id: "s1",
+      schedule_since: "2026-11-30T12:00:00.000Z",
+      last: { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:40.000Z", ok: true, trigger: "schedule" },
+    });
+    const due = backupDue(daily, settings, at("2026-12-05T15:00:00Z"), ZONE);
+    assert.equal(due.at?.toISOString(), "2026-12-05T07:00:00.000Z");
+  });
+
+  it("a backup by the button before a time does not stand in for it", () => {
+    const settings = normalizeBackupSettings({
+      schedule_id: "s1",
+      schedule_since: "2026-11-30T12:00:00.000Z",
+      last: { started_at: "2026-12-01T06:00:00.000Z", finished_at: "2026-12-01T06:00:10.000Z", ok: true, trigger: "button" },
+    });
+    assert.equal(backupDue(daily, settings, at("2026-12-01T07:00:00Z"), ZONE).due, true);
+  });
+
+  it("runs nothing with no schedule, or one that is not Active", () => {
+    const settings = normalizeBackupSettings({ schedule_id: "s1", schedule_since: "2026-11-30T12:00:00.000Z" });
+    assert.equal(backupDue(null, settings, at("2026-12-02T07:00:00Z"), ZONE).due, false);
+    assert.equal(backupDue({ ...daily, status: "inactive" }, settings, at("2026-12-02T07:00:00Z"), ZONE).due, false);
+    assert.equal(nextBackup({ ...daily, status: "inactive" }, at("2026-12-02T07:00:00Z"), ZONE), null);
+    assert.equal(nextBackup(null, at("2026-12-02T07:00:00Z"), ZONE), null);
+  });
+
+  it("names the next time", () => {
+    assert.equal(nextBackup(daily, at("2026-12-01T07:00:00Z"), ZONE)?.toISOString(), "2026-12-02T07:00:00.000Z");
+    assert.equal(nextBackup(daily, at("2026-11-30T20:00:00Z"), ZONE)?.toISOString(), "2026-12-01T07:00:00.000Z");
+  });
+
+  it("a choice with no moment stored runs nothing from the past", () => {
+    const settings = normalizeBackupSettings({ schedule_id: "s1" });
+    assert.equal(backupDue(daily, settings, at("2026-12-05T15:00:00Z"), ZONE).due, false);
+  });
+});
+
+describe("backup settings", () => {
+  it("start empty: by hand only", () => {
+    assert.deepEqual(normalizeBackupSettings(undefined), { schedule_id: "", schedule_since: "" });
+    assert.deepEqual(normalizeBackupSettings({ schedule_id: 7, schedule_since: "soon" }), { schedule_id: "", schedule_since: "" });
+  });
+
+  it("keep the last run, and drop one with no start", () => {
+    const kept = normalizeBackupSettings({ last: { started_at: "2026-12-01T07:00:20.000Z", ok: true, trigger: "button", name: "vba-2026-12-01-020020", bytes: 12 } });
+    assert.deepEqual(kept.last, { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:20.000Z", ok: true, trigger: "button", name: "vba-2026-12-01-020020", bytes: 12 });
+    assert.equal(normalizeBackupSettings({ last: { ok: true } }).last, undefined);
+  });
+});
+
+describe("why a backup failed", () => {
+  it("gives the command's last lines", () => {
+    const out = "pg_dump: error: connection to server at \"localhost\" failed\nBackup failed: database: pg_dump exited 1.\nNothing from this run was kept, and no older backup was deleted.\n";
+    assert.equal(failureReason(out), 'pg_dump: error: connection to server at "localhost" failed Backup failed: database: pg_dump exited 1.');
+  });
+
+  it("takes a password out of a database address", () => {
+    assert.equal(failureReason("could not reach postgres://vba:s3cret@db.example:5432/vba"), "could not reach postgres://vba:…@db.example:5432/vba");
+  });
+
+  it("says so when nothing was printed, and stays short", () => {
+    assert.equal(failureReason("\n\n"), "The backup command stopped without saying why.");
+    assert.equal(failureReason("x".repeat(2000)).length, 600);
+  });
+});

@@ -21,9 +21,11 @@ function refusal(request: Request): NextResponse | null {
 
 async function answer() {
   const { storageReport } = await import("@/lib/retention/storage");
+  const { backupState } = await import("@/lib/retention/backup-run");
   return {
     data_retention: normalizeDataRetention(getSiteSettingsFixture().data_retention),
     limits: RETENTION_LIMITS,
+    backups: await backupState(),
     storage: await storageReport(),
   };
 }
@@ -35,15 +37,36 @@ export async function GET(request: Request) {
   return NextResponse.json({ data: await answer() });
 }
 
-/** Change limits: `{ "data_retention": { "mail_log_days": 30 } }`. Only the keys given change. */
+/**
+ * Change limits: `{ "data_retention": { "mail_log_days": 30 } }` (only the keys given change),
+ * and, 1.0.41, the Schedule backups run on: `{ "backup_schedule_id": "<a Schedule's id>" }`, or
+ * `""` for by hand only. Either or both.
+ */
 export async function PUT(request: Request) {
   const no = refusal(request);
   if (no) return no;
-  const body = (await request.json().catch(() => null)) as { data_retention?: unknown } | null;
-  const problem = dataRetentionProblem(body?.data_retention);
-  if (problem) return NextResponse.json({ error: { code: "INVALID_DATA_RETENTION", message: problem } }, { status: 400 });
-  upsertSiteSettingsFixture({ data_retention: body!.data_retention as never });
-  await flushSiteSettings();
+  const body = (await request.json().catch(() => null)) as { data_retention?: unknown; backup_schedule_id?: unknown } | null;
+  const limits = body?.data_retention !== undefined;
+  const schedule = body?.backup_schedule_id !== undefined;
+  if (!limits && !schedule) {
+    return NextResponse.json({ error: { code: "INVALID_DATA_RETENTION", message: "Send data_retention (the limits to change), backup_schedule_id, or both." } }, { status: 400 });
+  }
+  if (limits) {
+    const problem = dataRetentionProblem(body!.data_retention);
+    if (problem) return NextResponse.json({ error: { code: "INVALID_DATA_RETENTION", message: problem } }, { status: 400 });
+  }
+  if (schedule) {
+    if (typeof body!.backup_schedule_id !== "string") {
+      return NextResponse.json({ error: { code: "INVALID_BACKUP_SCHEDULE", message: 'backup_schedule_id is a Schedule\'s id, or "" for by hand only.' } }, { status: 400 });
+    }
+    const { chooseBackupSchedule } = await import("@/lib/retention/backup-run");
+    const problem = await chooseBackupSchedule(body!.backup_schedule_id);
+    if (problem) return NextResponse.json({ error: { code: "INVALID_BACKUP_SCHEDULE", message: problem } }, { status: 400 });
+  }
+  if (limits) {
+    upsertSiteSettingsFixture({ data_retention: body!.data_retention as never });
+    await flushSiteSettings();
+  }
   return NextResponse.json({ data: await answer() });
 }
 
