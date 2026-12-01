@@ -161,6 +161,14 @@ export function ensureDurableCatalog(): void {
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err));
+    // 1.0.40: the request log is written every few seconds, and what has passed its limit is
+    // deleted a little after the start and once a day (Settings → Data retention).
+    void Promise.all([import("@/lib/logs/request-log"), import("@/lib/retention/sweep")])
+      .then(([log, sweep]) => {
+        log.startRequestLog();
+        sweep.startRetentionSweep();
+      })
+      .catch((err) => console.error("Data retention did not start:", err));
   }
   void import("@/lib/sample-data/apply").then((mod) => {
     void mod.hydrateSampleData();

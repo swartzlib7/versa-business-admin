@@ -225,6 +225,20 @@
       "when": 1790500100000,
       "tag": "0031_exchange_open_rows_index",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1790600000000,
+      "tag": "0032_exchange_item_rows_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1790600100000,
+      "tag": "0033_mail_and_request_log",
+      "breakpoints": true
     }
   ]
 }

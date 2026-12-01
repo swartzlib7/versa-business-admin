@@ -813,6 +813,46 @@ export const API_RESOURCES: ApiResource[] = [
   {
     group: "Settings",
     method: "GET",
+    path: "/api/settings/retention",
+    auth: "admin",
+    summary:
+      "Data retention (1.0.40): data_retention (the six limits: backups_kept, unused_files_days, mail_log_days, request_log_days, server_log_mb, signin_links_days), limits (label, unit, min, max of each), and storage: the database's size by table and by record type, and each folder on disk with its path, files and bytes (uploads, backups with a list, the server log, removed values), plus the uploaded files no record uses.",
+  },
+  {
+    group: "Settings",
+    method: "PUT",
+    path: "/api/settings/retention",
+    auth: "admin",
+    summary:
+      "Change limits: { data_retention: { mail_log_days: 30 } }. Only the keys given change; each is a whole number in its range (400 says which is not). A limit takes effect at the next sweep, write or backup run.",
+  },
+  {
+    group: "Settings",
+    method: "POST",
+    path: "/api/settings/retention",
+    auth: "admin",
+    summary:
+      "Clean up now: delete what has passed its limit (uploaded files no record uses, used sign-in links, mail log rows, request log rows) without waiting for the daily run. Answers what was deleted and the storage figures after.",
+  },
+  {
+    group: "Settings",
+    method: "GET",
+    path: "/api/logs/mail",
+    auth: "admin",
+    summary:
+      "The mail log (1.0.40): every message VBA sent or could not send, newest first, 100 a page (?before=<created_at of the last row>): recipient, subject, status (sent, failed), error. No message text.",
+  },
+  {
+    group: "Settings",
+    method: "GET",
+    path: "/api/logs/requests",
+    auth: "admin",
+    summary:
+      "The request log (1.0.40): every call to an /api address except /api/health, newest first, 100 a page (?before=<id of the last row>): method, path (no query), caller_kind (user, token, none), caller_id, caller_name, address. Noted as the call arrives: the answer's status is not logged.",
+  },
+  {
+    group: "Settings",
+    method: "GET",
     path: "/api/settings/branding",
     auth: "session",
     summary: "Brand name, color, logo, and sky animation.",

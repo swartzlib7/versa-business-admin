@@ -110,6 +110,7 @@ export const REMOVED_VALUE_SETS: RemovedValueSet[] = [
 
 export const REMOVED_VALUES: RemovedValue[] = [
   { value_set: "public_html_slot", api_value: "contacts", label: "Contacts", removed_in: "1.0.36", note: "Nothing read or wrote it. The homepage Contacts section is filled from Organization, Contacts." },
+  { value_set: "exchange_action", api_value: "upsert", label: "Create or update", removed_in: "1.0.40", note: "An Exchange row now says Create, Update or Delete: an item has one row for each (the upgrade step rewrote the stored rows)." },
 ];
 
 const fieldKeys = new Set(REMOVED_FIELDS.map((f) => `${f.object}::${f.api_name}`));

@@ -23,6 +23,7 @@ Host install/orient: Versa AGi skill **`business_admin`** (`coa_only`). Host API
 | HTTP API catalog | `GET /api` (open) and Settings → API |
 | Doing work over the API (records, lines, job costing, shipments, stock, printing, attachments, statistics) | `docs/agents/README.md` |
 | Integrations between installs, access tokens (1.0.20) | `docs/agents/integrations.md` |
+| What the server printed, who called the API, what mail went (1.0.40) | `.data/logs/server.log`; Settings → Data retention → Request log, Mail log (`GET /api/logs/requests`, `GET /api/logs/mail`) |
 | Designing a change or a new capability (a brief, a spec) | `docs/agents/extending.md` — the state docs in `docs/production/state/` are senior to any brief |
 
 ## First run
@@ -38,6 +39,7 @@ The first boot also installs the **site pack**: the Versa AGi Primary slides, th
 - Delete the routines that only served what you replaced, in the same change. `node scripts/unused-files.mjs` and `node scripts/unused-exports.mjs` (1.0.39) must both report none. Work that repairs what an older version stored is an upgrade step in `src/lib/upgrade/steps.ts` (run once per install), not a routine that runs at every start.
 - **The oldest version an install upgrades from is 1.0.17** (1.0.37, `src/lib/upgrade/floor.json`, state_upgradability.md §11.8). Never repair or translate old stored data when it is read: write an upgrade step that rewrites what is stored, once. A step older than the oldest version is deleted with its code.
 - **Page Builder has three layers and none holds another's facts** (1.0.38, `docs/production/state/state_page_builder.md` "The three layers"). A Rendering Driver says how records are painted (in its code). An Element says which records. A Cell places an Element and holds how it is displayed there. A setting goes on the layer whose purpose it serves; nothing is copied between layers, and no parameter stays that is unused.
+- **Nothing an install keeps grows without a limit** (1.0.40, `docs/production/state/state_data_retention.md`). A new log, event table or folder of files ships with a limit in Settings → Data retention that takes effect, and with its path or table on that screen. Exchange is not a history: one row per item and operation, never one per exchange.
 - Agents are a **user type** (`human` | `agent`). No agent-fleet chrome. List agents with `GET /api/users?type=agent`.
 - Talk to VBA over HTTP or Script Tasks. Do not share the host Versa AGi database.
 - Restart: exact PID from `ss -tlnp`, then rebuild when the running process must show the change. Health: `curl -sS localhost:<port>/api/health` in its own call. Never `pkill -f`.

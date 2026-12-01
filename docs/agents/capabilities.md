@@ -75,7 +75,7 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Certifications & Awards | `qualification_certifications_awards` | Qualification | list | |
 | Credentials | `vendor_credential` | Collaboration → Vendor | header and lines | Secret Configuration (encrypted); lines are the Users list (1.0.20) |
 | Integrations | `vendor_integration` | Collaboration → Vendor | header and lines | Direction, mode; one flow line per record type (1.0.20) |
-| Exchange | `vendor_exchange` | Collaboration → Vendor | list | One row per item sent or received (1.0.20) |
+| Exchange | `vendor_exchange` | Collaboration → Vendor | list | Per item sent or received: one Create row, one Update row (rewritten by each later exchange), one Delete row (1.0.40). Not a history |
 | Locations | `location` | Environment | list | Address, phone, email, Organization, Primary address, Holds stock (1.0.29) |
 | Events | `event` | Environment | list | |
 | Knowledge | `knowledge` | Environment | list | Documents, recordings, photos, research |
@@ -204,6 +204,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Attach in one call: `POST /api/records/{id}/files`, `POST /api/organizations/{id}/files`. Take one off: `DELETE /api/records/{id}/files/{fileId}`, `DELETE /api/organizations/{id}/files/{fileId}`.
 - Upload without attaching: `POST /api/records/files`. Read: `GET /api/records/files/{id}`. Allowed types and size: `GET /api/records/files`.
 - Uploads can live in any folder (`VBA_UPLOADS_DIR`), for example a synced drive (1.0.14).
+- A stored file that no record names is deleted once it is older than the "Files no record uses" limit (30 days on a new install; 1.0.40). So attach an uploaded file to its record; do not keep file ids anywhere but on records.
 - Recipe: [attachments.md](attachments.md).
 
 ### Integrations, access tokens, credentials and secrets (1.0.20)
@@ -211,7 +212,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Integrations between two VBA installs: send or receive, push or pull, one flow line per record type with a filter (`eq`, `ne`, `contains`, `starts_with`, `empty`, `not_empty`, `in`, `gte`, `lt`).
 - Statistics travel with their values and time zone; a value that would land on another day is refused.
 - Endpoints: `POST /api/exchange` (receive a push), `GET /api/exchange` (answer a pull), `POST /api/exchange/actions` (`run`, `resend`, `repull`).
-- Exchange lists every item that went out or came in, with ok, skipped, pending or error.
+- Exchange holds, for each item on an Integration and side, at most three rows: `action` `create` (the first exchange; fixed once ok), `update` (the latest later exchange, rewritten each time) and `delete` (1.0.40). Each has `status` ok, skipped, pending or error. It is not a history: do not count rows to count exchanges. On the wire an item is still `upsert` or `delete`.
 - Access tokens: `POST /api/credentials/{id}/token` on a Credential with Auth type Access token. Shown once; each acts as its own System account and works only where its Integration allows.
 - Use a stored secret from a script: be on the Credential's Users list, sign in as yourself, `GET /api/credentials/{id}/secret`. Others get `403 NOT_ON_USERS_LIST`.
 - Secret fields are encrypted at rest and masked in every API answer (1.0.18).
@@ -264,6 +265,8 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Appearance: themes Light, Dusk, Slate, Dark, Architect; the default site theme (1.0.7).
 - E-Mail Delivery: the system mailbox Credential.
 - API: the same list as `GET /api`.
+- Data retention (1.0.40, admin): `GET /api/settings/retention` gives the six limits (`backups_kept`, `unused_files_days`, `mail_log_days`, `request_log_days`, `server_log_mb`, `signin_links_days`), their ranges, and what the install holds: the database's size by table and by record type, and each folder on disk with its path, files and bytes. `PUT` changes limits (`{ "data_retention": { "mail_log_days": 30 } }`); `POST` cleans up now. Every limit is a whole number, 1 or more.
+- Logs (1.0.40, admin): `GET /api/logs/mail` (each message sent or not sent: recipient, subject, status, error; no text) and `GET /api/logs/requests` (each `/api` call: time, method, path without query, `caller_kind` user / token / none, `caller_id`, `caller_name`, address; not the answer's status). Newest first, 100 a page, `?before=`.
 
 ### Pick lists (1.0.31)
 
@@ -278,7 +281,8 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 ### Operations
 
 - Health and version: `GET /api/health` (also `time_zone`, `process_time_zone`).
-- Backup: `npm run backup` (database, settings, optionally uploads; never the data key).
+- Backup: `npm run backup` (database, settings, optionally uploads; never the data key). Since 1.0.40 a run that succeeds deletes older backups in the same folder down to Backups kept (1: it replaces the last). Copy a backup elsewhere to keep it; `--keep N` for one run.
+- The server's text log is `.data/logs/server.log` (1.0.40), kept to the Server log limit. Read it there instead of asking where the process prints.
 - Restarts, upgrades and what never to do: [operations.md](operations.md) and the [Ops Manual](../ops/BUSINESS_ADMIN_OPS_MANUAL.md).
 
 ## Printing (1.0.27)
@@ -308,6 +312,8 @@ Do not assume these exist. Do not build them without the Primary User. The full 
 - **Job costing extras**: totals across linked records stored on the project; a line split across several bills; auto-creating vendor bills from the bill of materials; production costing (labour, machine time, electricity); flows and triggers as pipeline steps ([state_records_pipeline.md](../production/state/state_records_pipeline.md), L-1 to L-8).
 - **Linked from and Clone on screen for flat list types** such as Records, Assets and Materiel (L-7). The API clone works on any record.
 - **Allocated / Remaining shown only on bills**: invoices show them empty today (L-8).
+- **Backups on a schedule, or from a screen** (OI-49): `npm run backup` is run by hand or by the host's cron.
+- **The answer's status in the request log, and a log of page views** (OI-50).
 - **Alerts sent by e-mail**: E-Mail Delivery serves account mail only ([state_layout_ui.md](../production/state/state_layout_ui.md)).
 - **Receipts** (the customer-side analog of vendor Integrations): named only; no tab until tasked ([shape_business_admin.md](../production/state/shape_business_admin.md)).
 

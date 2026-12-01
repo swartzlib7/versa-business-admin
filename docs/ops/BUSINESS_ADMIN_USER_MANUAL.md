@@ -236,7 +236,7 @@ An Attachments field holds up to **10 files of up to 20 MB** each: PDF, Word, Ex
 
 - Pictures show as a small thumbnail; other files show an icon with the name and size.
 - Click a file to open it. PDFs and pictures open in the browser; other files download. The download arrow always downloads.
-- The **×** removes the file from this record. The stored file is kept, so cancelling the edit loses nothing.
+- The **×** removes the file from this record. The stored file is kept for a while, so cancelling the edit loses nothing. A file that no record uses any more (it was removed, or its record was deleted, and no copy of the record has it) is deleted once it is 30 days old (1.0.40; an admin can change the number of days in Settings → Data retention).
 
 Since 1.0.23 the same **Documents & Photos** field is on Transactions, Contacts, Projects, Policies, Hats, Products, Services, Sales, Promotion & Marketing, Inspections & Reports, Staff, Messages, Reviews, Examinations, Certifications & Awards, Knowledge, Events, Locations, Schedules and Vehicle Mileage Logs, and on every organization (vendors, customers, partners, branches, your own), usually at the end of the form.
 
@@ -388,7 +388,11 @@ On a receiving Integration the filter decides what is kept; anything else is lis
 
 ### What you see
 
-- **Exchange**: every record and statistic value that went out or came in, and what happened: OK, Skipped, Pending (will try again) or Error (with the reason).
+- **Exchange**: for each record and statistic value that went out or came in, up to three rows (1.0.40), and what happened: OK, Skipped, Pending (will try again) or Error (with the reason).
+  - **Create**: the first time the item went across. Once it is OK this row stays as it is.
+  - **Update**: the latest change after that. Each new change replaces what this row showed; **Last modified** says when.
+  - **Delete**: the item was deleted at the source.
+  - Exchange is not a history: it shows the first and the latest exchange of each item, not every one between. **Resend all** and **Pull everything again** add no rows.
 - On the Integration: **Last run**, **Last result** (what was sent; for a pull, the window it asked about and how many records were new, so you can see it move forward even when nothing changed), **Last error**, **Run now**, **Resend all** (push) or **Pull everything again** (pull). After five failed sends in a row, or if the other install refuses the token, the Integration switches itself to **Error** and keeps everything waiting. Fix the cause and set it back to **Active**.
 - A record that came from an integration says **Kept in step by an integration**: the other install wins, so changes you make here are replaced on the next sync.
 - **A delete on the other install never deletes your copy.** The copy says **Deleted at the source on …** and stays. A deleted statistic value stays too.
@@ -672,3 +676,35 @@ What happens to a retired field:
 
 If a count is not zero and you want what is in those records, copy it into the field named under **Use now** before the release that removes it.
 
+
+## 15. Data retention (1.0.40)
+
+**Settings → Data retention** is for admins. It answers three questions: what does this install keep that grows, how long or how much of each is kept, and how much space does everything take.
+
+### The limits
+
+| Limit | Starts at | What it does |
+|---|---|---|
+| **Backups kept** | 1 | A backup run that succeeds deletes older backups, so this many stay. With 1, each run replaces the last backup. To keep one, copy it somewhere else |
+| **Files no record uses** | 30 days | An uploaded file or picture that no record names any more is deleted once it is this many days old. A file from before the install began to check (the upgrade to 1.0.40) is counted from that day |
+| **Mail log** | 90 days | A mail log row is deleted after this many days |
+| **Request log** | 30 days | A request log row is deleted after this many days |
+| **Server log** | 10 MB | The server's text log is kept to this size |
+| **Used sign-in links** | 30 days | A password-reset or email-confirmation link is deleted this many days after it was used or ran out |
+
+Change a number and press **Save**. The new limit counts from the next clean-up. A clean-up runs a little after the server starts and once a day; **Clean up now** runs one at once and says what it deleted.
+
+Not on the list, on purpose: your records. Transactions, stock movements, messages and statistic values are never deleted by a limit. Exchange needs no limit (section 10): it keeps the first and the latest exchange of each item.
+
+### What the install holds
+
+- **On disk** lists the backup folder, the server log, uploaded files, uploaded pictures and the removed-values folder: where each is on the server, how many files, and the size. It also says how many uploaded files no record uses.
+- **Database** shows the database's size, then each table and each record type, largest first. This is where you see which kind of record takes the space.
+
+### Mail log
+
+Every message VBA sent or could not send: when, to whom, the subject, and **Sent** or **Not sent** with the reason. The text of a message is not kept, because it carries a sign-in link or a temporary password.
+
+### Request log
+
+Every call to VBA's API: when, the method and address, who called, and from where. "Who" is a signed-in user's name, **Access token of** a Credential (an Integration or a script), or **Not signed in**. The list does not say how the call was answered. **Show older** loads the next hundred rows.

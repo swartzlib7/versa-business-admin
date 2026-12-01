@@ -294,7 +294,7 @@ export const valueSets: ValueSet[] = [
     id: 'vs-exchange-action',
     api_name: 'exchange_action',
     label: 'Exchange action',
-    description: 'What an Exchange row does at the far end.',
+    description: "Which of an item's Exchange rows this is: its Create, its Update or its Delete (1.0.40).",
   },
   {
     id: 'vs-event-kind',
@@ -1380,8 +1380,10 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-idir-receive', value_set_id: 'vs-integration-direction', api_value: 'receive', label: 'Receive', sort_order: 20, active: true },
   { id: 'vsi-imode-push', value_set_id: 'vs-integration-mode', api_value: 'push', label: 'Push', sort_order: 10, active: true },
   { id: 'vsi-imode-pull', value_set_id: 'vs-integration-mode', api_value: 'pull', label: 'Pull', sort_order: 20, active: true },
-  { id: 'vsi-ea-upsert', value_set_id: 'vs-exchange-action', api_value: 'upsert', label: 'Create or update', sort_order: 10, active: true },
-  { id: 'vsi-ea-delete', value_set_id: 'vs-exchange-action', api_value: 'delete', label: 'Delete', sort_order: 20, active: true },
+  // 1.0.40: an item has one Exchange row per operation, in the order of its life (exchange-rows.ts).
+  { id: 'vsi-ea-create', value_set_id: 'vs-exchange-action', api_value: 'create', label: 'Create', sort_order: 10, active: true },
+  { id: 'vsi-ea-update', value_set_id: 'vs-exchange-action', api_value: 'update', label: 'Update', sort_order: 20, active: true },
+  { id: 'vsi-ea-delete', value_set_id: 'vs-exchange-action', api_value: 'delete', label: 'Delete', sort_order: 30, active: true },
   { id: 'vsi-eo-in', value_set_id: 'vs-exchange-origin', api_value: 'inbound', label: 'Inbound', sort_order: 10, active: true },
   { id: 'vsi-eo-out', value_set_id: 'vs-exchange-origin', api_value: 'outbound', label: 'Outbound', sort_order: 20, active: true },
   { id: 'vsi-eo-agent', value_set_id: 'vs-exchange-origin', api_value: 'agent', label: 'Agent', sort_order: 30, active: true },
@@ -2841,7 +2843,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-vendor_exchange-payload', object_api_name: 'vendor_exchange', api_name: 'payload', label: 'Payload', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: true },
   { id: 'fld-vendor_exchange-replicate', object_api_name: 'vendor_exchange', api_name: 'replicate', label: 'Replicate', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: true },
   { id: 'fld-vendor_exchange-error_message', object_api_name: 'vendor_exchange', api_name: 'error_message', label: 'Error message', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true },
-  { id: 'fld-vendor_exchange-action', object_api_name: 'vendor_exchange', api_name: 'action', label: 'Action', data_type: 'picklist', is_system: true, is_required: false, default_value: 'upsert', value_set_api_name: 'exchange_action', lookup_object_api_name: null, sort_order: 35, active: true },
+  { id: 'fld-vendor_exchange-action', object_api_name: 'vendor_exchange', api_name: 'action', label: 'Action', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'exchange_action', lookup_object_api_name: null, sort_order: 35, active: true },
   { id: 'fld-vendor_exchange-attempts', object_api_name: 'vendor_exchange', api_name: 'attempts', label: 'Attempts', data_type: 'number', is_system: true, is_required: false, default_value: '0', value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: true },
   { id: 'fld-vendor_exchange-external_id', object_api_name: 'vendor_exchange', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 120, active: true },
 

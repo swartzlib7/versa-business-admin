@@ -92,6 +92,37 @@ export const authToken = pgTable('auth_token', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// 1.0.40 (migration 0033): the mail log. One row per message sent or failed; no message text
+// (a reset or confirmation message carries a sign-in link). Trimmed by Data retention.
+export const mailLog = pgTable(
+  'mail_log',
+  {
+    id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    recipient: text('recipient').notNull(),
+    subject: text('subject').notNull(),
+    status: text('status').notNull(),
+    error: text('error').notNull().default(''),
+  },
+  (table) => [index('mail_log_created_idx').on(table.createdAt)],
+);
+
+// 1.0.40 (migration 0033): the request log. One row per call to an /api address: the address
+// without its query, who called and from where. Trimmed by Data retention.
+export const requestLog = pgTable(
+  'request_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    method: text('method').notNull(),
+    path: text('path').notNull(),
+    callerKind: text('caller_kind').notNull(),
+    callerId: text('caller_id').notNull().default(''),
+    address: text('address').notNull().default(''),
+  },
+  (table) => [index('request_log_created_idx').on(table.createdAt)],
+);
+
 // 1.0.37: the tables parties, projects and products are gone (migration 0029). Projects and
 // products are records (executive_project, production_product); parties was never used.
 
@@ -162,6 +193,10 @@ export const record = pgTable(
     index('record_open_outbound_idx')
       .on(sql`(${table.header}->>'integration_id')`, sql`(${table.header}->>'source_id')`)
       .where(sql`${table.header}->>'origin' = 'outbound' AND ${table.header}->>'status' IN ('new', 'pending')`),
+    // 1.0.40: one item's Exchange rows (its Create, Update and Delete) on one Integration.
+    index('record_exchange_item_idx')
+      .on(sql`(${table.header}->>'integration_id')`, sql`(${table.header}->>'source_id')`)
+      .where(sql`${table.header}->>'origin' IN ('inbound', 'outbound')`),
   ],
 );
 

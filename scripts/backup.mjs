@@ -4,9 +4,14 @@
  *
  *   npm run backup                      database + settings + uploads
  *   npm run backup -- --no-uploads      skip the uploads folder
- *   npm run backup -- --out /mnt/backup write somewhere else (default ./backups)
+ *   npm run backup -- --out /mnt/backup write somewhere else (default: VBA_BACKUPS_DIR, else ./backups)
+ *   npm run backup -- --keep 3          keep the newest 3 this once (default: the Backups kept setting)
  *
- * Writes one folder per run, e.g. backups/vba-2026-11-19-1530/:
+ * 1.0.40: after a run that succeeded, older backups in the same folder are deleted, so the folder
+ * holds "Backups kept" of them (Settings → Data retention; 1 on a new install: a run replaces the
+ * last backup). Copy a backup somewhere else to keep it. A run that failed deletes nothing.
+ *
+ * Writes one folder per run, e.g. backups/vba-2026-11-19-153000/:
  *   db.dump            pg_dump custom format (restore: pg_restore -d "$DATABASE_URL" --clean db.dump)
  *   env.local          a copy of .env.local without VBA_DATA_KEY (still holds secrets: keep the backup private)
  *   data/              .data/site-settings.json, catalog.json, sample-data.json when present
@@ -19,7 +24,7 @@
  * Needs pg_dump on the PATH for the database part (DATA_SOURCE=postgres).
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadEnvLocal } from "./load-env-local.mjs";
 
@@ -27,11 +32,17 @@ loadEnvLocal();
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
-  console.log("Usage: npm run backup -- [--out DIR] [--no-uploads | --uploads]");
+  console.log("Usage: npm run backup -- [--out DIR] [--keep N] [--no-uploads | --uploads]");
   process.exit(0);
 }
 const outIndex = args.indexOf("--out");
-const outRoot = resolve(outIndex >= 0 && args[outIndex + 1] ? args[outIndex + 1] : "backups");
+const outRoot = resolve(outIndex >= 0 && args[outIndex + 1] ? args[outIndex + 1] : process.env.VBA_BACKUPS_DIR?.trim() || "backups");
+const keepIndex = args.indexOf("--keep");
+const keepArg = keepIndex >= 0 ? Number(args[keepIndex + 1]) : null;
+if (keepArg !== null && !(Number.isInteger(keepArg) && keepArg >= 1)) {
+  console.error("--keep needs a whole number, 1 or more.");
+  process.exit(1);
+}
 const envWantsUploads = (process.env.VBA_BACKUP_UPLOADS ?? "true").trim().toLowerCase() !== "false";
 const includeUploads = args.includes("--uploads") ? true : args.includes("--no-uploads") ? false : envWantsUploads;
 
@@ -111,6 +122,39 @@ console.log(`Backup written to ${dir}`);
 for (const item of manifest.items) console.log(`  ✓ ${item.file} (${mb(item.bytes)})`);
 for (const item of manifest.skipped) console.log(`  – ${item.item}: ${item.reason}`);
 if (failed) {
-  console.error("Backup finished with errors (see above).");
+  console.error("Backup finished with errors (see above). No older backup was deleted.");
   process.exit(1);
+}
+
+// 4. Older backups (1.0.40). Only folders this script named, in the folder just written to.
+/** The Backups kept setting, or null when it cannot be read (then nothing is deleted). */
+async function backupsKept() {
+  if (keepArg !== null) return keepArg;
+  if (!usesPostgres || !process.env.DATABASE_URL) return null;
+  const { default: postgres } = await import("postgres");
+  const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  try {
+    const rows = await sql`SELECT body->'data_retention'->>'backups_kept' AS kept FROM site_settings WHERE id = 'site'`;
+    if (!rows.length) return null;
+    const kept = Number(rows[0].kept ?? 1); // not set yet: a new install's 1
+    return Number.isInteger(kept) && kept >= 1 ? kept : 1;
+  } catch {
+    return null;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+const kept = await backupsKept();
+if (kept === null) {
+  console.log("  – older backups: kept (the Backups kept setting could not be read; use --keep N)");
+} else {
+  const older = readdirSync(outRoot)
+    .filter((name) => /^vba-\d{4}-\d{2}-\d{2}-\d{4,6}$/.test(name) && statSync(join(outRoot, name)).isDirectory())
+    .sort()
+    .reverse()
+    .slice(kept);
+  for (const name of older) {
+    rmSync(join(outRoot, name), { recursive: true, force: true });
+    console.log(`  – deleted older backup ${name} (Backups kept: ${kept})`);
+  }
 }

@@ -23,6 +23,7 @@ import {
   normalizeEmailDelivery,
   type EmailDeliverySettings,
 } from "@/lib/settings/email-delivery";
+import { normalizeDataRetention, type DataRetentionSettings } from "@/lib/settings/data-retention";
 
 export type { CycleStep };
 
@@ -71,6 +72,14 @@ export interface FixtureSiteSettings {
   /** Visitor theme when this browser has not chosen one. */
   public_default_theme?: UiTheme;
   email_delivery?: EmailDeliverySettings;
+  /** 1.0.40: the limit on each thing an install accumulates (settings/data-retention.ts). */
+  data_retention?: DataRetentionSettings;
+  /**
+   * 1.0.40: when this install began to check which uploaded files no record uses (ISO time).
+   * Written once, at the first start of 1.0.40 or later. A file older than this is counted as
+   * unused from this moment, not from its own date (retention/unused-files.ts).
+   */
+  retention_since?: string;
   /**
    * 1.0.19: site-pack items this install already has had ("record:<key>", "canvas:<id>").
    * The start-up step adds a pack page or canvas only once; one deleted here stays deleted.
@@ -222,6 +231,8 @@ function parseSettings(raw: unknown): FixtureSiteSettings | null {
         ? parsed.site_pack_added.filter((key): key is string => typeof key === "string")
         : undefined,
       time_zone: isTimeZone(parsed.time_zone) ? parsed.time_zone.trim() : undefined,
+      data_retention: parsed.data_retention ? normalizeDataRetention(parsed.data_retention) : undefined,
+      retention_since: typeof parsed.retention_since === "string" && !Number.isNaN(Date.parse(parsed.retention_since)) ? parsed.retention_since : undefined,
       upgrade_steps_done: Array.isArray(parsed.upgrade_steps_done)
         ? parsed.upgrade_steps_done.filter((key): key is string => typeof key === "string")
         : undefined,
@@ -532,6 +543,11 @@ export function upsertSiteSettingsFixture(
         : normalizeEmailDelivery(current.email_delivery),
     site_pack_added: input.site_pack_added !== undefined ? input.site_pack_added : current.site_pack_added,
     time_zone: input.time_zone !== undefined ? input.time_zone : current.time_zone,
+    data_retention:
+      input.data_retention !== undefined
+        ? normalizeDataRetention({ ...normalizeDataRetention(current.data_retention), ...input.data_retention })
+        : current.data_retention,
+    retention_since: input.retention_since !== undefined ? input.retention_since : current.retention_since,
     upgrade_steps_done: input.upgrade_steps_done !== undefined ? input.upgrade_steps_done : current.upgrade_steps_done,
   };
   const surfaces =

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/ui/page-header";
 import { SubTabBar } from "@/components/ui/sub-tab-bar";
@@ -45,8 +45,8 @@ function canvasSubFromValue(value: string | null): CanvasSubKind {
   return "configuration";
 }
 
+/** Read in the browser only (the server paints Canvas, Configuration). */
 function tabFromSearch(): PageBuilderTab {
-  if (typeof window === "undefined") return "canvas";
   const q = new URLSearchParams(window.location.search).get("tab");
   if (q === "cycle-strip") return "branding";
   if (q === "page-builder" || q === "elements" || q === "html-pages") {
@@ -57,12 +57,6 @@ function tabFromSearch(): PageBuilderTab {
 }
 
 function subFromSearch(tab: PageBuilderTab): string {
-  if (typeof window === "undefined") {
-    if (tab === "branding") return "brand";
-    if (tab === "menu") return "operator";
-    if (tab === "canvas") return "configuration";
-    return "configuration";
-  }
   const params = new URLSearchParams(window.location.search);
   const qTab = params.get("tab");
   const sub = params.get("sub");
@@ -92,23 +86,33 @@ function writeSearch(tab: PageBuilderTab, sub: string) {
   }
 }
 
+const neverChanges = () => () => undefined;
+/** "tab|sub" as the address names them: one text, so two reads of the same address are equal. */
+const sectionInAddress = () => {
+  const tab = tabFromSearch();
+  return `${tab}|${subFromSearch(tab)}`;
+};
+
 export default function PageBuilderPage() {
   const brand = useBrand();
-  const [tab, setTab] = useState<PageBuilderTab>(() => tabFromSearch());
-  const [subTab, setSubTab] = useState<string>(() => subFromSearch(tabFromSearch()));
+  // 1.0.40: the server cannot see `?tab=` and `?sub=`, so it paints Canvas, Configuration; the
+  // browser then shows what the address names. Read this way (not as the state's first value) the
+  // first paint matches the server's, which opening the page on another section did not.
+  const fromAddress = useSyncExternalStore(neverChanges, sectionInAddress, () => "canvas|configuration");
+  const [picked, setPicked] = useState<{ tab: PageBuilderTab; sub: string } | null>(null);
+  const tab = picked?.tab ?? (fromAddress.split("|")[0] as PageBuilderTab);
+  const subTab = picked?.sub ?? fromAddress.split("|")[1];
+  const pick = (nextTab: PageBuilderTab, nextSub: string) => {
+    setPicked({ tab: nextTab, sub: nextSub });
+    writeSearch(nextTab, nextSub);
+  };
+  const setSubTab = (nextSub: string) => pick(tab, nextSub);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("tab") === "ui-components" || q.get("sub") === "ui-components") {
-      window.location.replace("/glossary?tab=ui-components");
-      return;
-    }
-    if (q.get("tab") === "appearance") {
-      window.location.replace("/settings?tab=appearance");
-      return;
-    }
-    writeSearch(tab, subTab);
-  }, [tab, subTab]);
+    if (q.get("tab") === "ui-components" || q.get("sub") === "ui-components") window.location.replace("/glossary?tab=ui-components");
+    else if (q.get("tab") === "appearance") window.location.replace("/settings?tab=appearance");
+  }, []);
 
   return (
     <AppShell>
@@ -121,11 +125,7 @@ export default function PageBuilderPage() {
           tabsValue={tab}
           onTabChange={(id) => {
             const next = id as PageBuilderTab;
-            setTab(next);
-            if (next === "branding") setSubTab("brand");
-            else if (next === "menu") setSubTab("operator");
-            else if (next === "canvas") setSubTab("configuration");
-            else setSubTab("configuration");
+            pick(next, next === "branding" ? "brand" : next === "menu" ? "operator" : "configuration");
           }}
           tabsAriaLabel="Page Builder sections"
         />

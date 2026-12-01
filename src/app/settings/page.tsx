@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { Separator } from "@/components/ui/separator";
 import { useBrand } from "@/components/shell/brand-provider";
@@ -15,14 +15,24 @@ import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { Button } from "@/components/ui/button";
 import { isTimeZone } from "@/lib/statistics/time-zone";
 import { TimeZoneSelect } from "@/components/statistics/time-zone-select";
+import { DataRetentionPanel } from "@/components/settings/data-retention-panel";
+import { MailLogPanel, RequestLogPanel } from "@/components/settings/log-panels";
 
-type SettingsTab = "modes" | "appearance" | "email" | "api";
+type SettingsTab = "modes" | "appearance" | "email" | "api" | "retention";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "modes", label: "Modes" },
   { id: "appearance", label: "Appearance" },
   { id: "email", label: "E-Mail Delivery" },
   { id: "api", label: "API" },
+  { id: "retention", label: "Data retention" },
+];
+
+/** 1.0.40: Data retention's sub-sections (the limits and sizes, then the two logs). */
+const RETENTION_SUBS = [
+  { id: "configuration", label: "Configuration" },
+  { id: "mail", label: "Mail log" },
+  { id: "requests", label: "Request log" },
 ];
 
 const MOVED_TO_PAGE_BUILDER: Record<string, string> = {
@@ -190,26 +200,23 @@ function SystemPanel() {
   );
 }
 
-function settingsTabFromSearch(): SettingsTab {
-  if (typeof window === "undefined") return "modes";
+/** The section the address names (`?tab=`), "modes" when it names none. No side effects: read at every render. */
+function tabInAddress(): SettingsTab {
   const q = new URLSearchParams(window.location.search).get("tab");
-  if (q === "records") {
-    window.location.replace("/records-editor");
-    return "modes";
-  }
-  if (q === "users") {
-    window.location.replace("/users");
-    return "modes";
-  }
-  if (q && MOVED_TO_PAGE_BUILDER[q]) {
-    const sub = new URLSearchParams(window.location.search).get("sub");
+  return q && TABS.some((t) => t.id === q) ? (q as SettingsTab) : "modes";
+}
+
+/** An old address of a section that moved to another page: go there. */
+function leaveForMovedSection() {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get("tab");
+  if (q === "records") window.location.replace("/records-editor");
+  else if (q === "users") window.location.replace("/users");
+  else if (q && MOVED_TO_PAGE_BUILDER[q]) {
+    const sub = params.get("sub");
     const dest = MOVED_TO_PAGE_BUILDER[q];
     window.location.replace(sub ? `${dest}${dest.includes("?") ? "&" : "?"}sub=${sub}` : dest);
-    return "modes";
   }
-  if (q === "system" || q === "information") return "modes";
-  if (q && TABS.some((t) => t.id === q)) return q as SettingsTab;
-  return "modes";
 }
 
 function writeSettingsSearch(tab: SettingsTab) {
@@ -222,24 +229,36 @@ function writeSettingsSearch(tab: SettingsTab) {
   }
 }
 
+const neverChanges = () => () => undefined;
+
 export default function SettingsPage() {
-  const [tab, setTab] = useState<SettingsTab>(() => settingsTabFromSearch());
+  // 1.0.40: the server cannot see `?tab=`, so it paints Modes; the browser then shows the section the
+  // address names. Read this way (not as the state's first value) the first paint matches the
+  // server's, which a reload on another section did not.
+  const fromAddress = useSyncExternalStore<SettingsTab>(neverChanges, tabInAddress, () => "modes");
+  const [picked, setPicked] = useState<SettingsTab | null>(null);
+  const tab = picked ?? fromAddress;
+  const [retentionSub, setRetentionSub] = useState("configuration");
   const brand = useBrand();
 
   useEffect(() => {
-    writeSettingsSearch(tab);
-  }, [tab]);
+    leaveForMovedSection();
+  }, []);
+  const pick = (next: SettingsTab) => {
+    setPicked(next);
+    writeSettingsSearch(next);
+  };
 
   return (
     <AppShell>
       <div className="space-y-3">
         <PageHeader
           title="Settings"
-          subtitle="System modes, appearance, e-mail delivery, and API. Site chrome lives under Page Builder."
+          subtitle="System modes, appearance, e-mail delivery, API, and data retention. Site chrome lives under Page Builder."
           accent={brand.brand_color}
           tabs={TABS}
           tabsValue={tab}
-          onTabChange={(id) => setTab(id as SettingsTab)}
+          onTabChange={(id) => pick(id as SettingsTab)}
           tabsAriaLabel="Settings sections"
         />
 
@@ -297,6 +316,21 @@ export default function SettingsPage() {
             >
               <ApiDocsPanel />
             </PanelShell>
+          </div>
+        )}
+
+        {tab === "retention" && (
+          <div className="space-y-3">
+            <SubTabBar
+              items={RETENTION_SUBS}
+              activeId={retentionSub}
+              accent={brand.brand_color}
+              onSelect={setRetentionSub}
+              ariaLabel="Data retention sub-sections"
+            />
+            {retentionSub === "configuration" && <DataRetentionPanel />}
+            {retentionSub === "mail" && <MailLogPanel />}
+            {retentionSub === "requests" && <RequestLogPanel />}
           </div>
         )}
       </div>

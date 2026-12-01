@@ -8,7 +8,8 @@
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
 import { parsePairingFilter, recordMatchesFilter, type PairingFilterCondition } from "@/lib/public/pairing-filter";
 import { lineFor, type IntegrationLine } from "@/lib/integrations/token-auth";
-import { lastVersions, listDeleteRowsSince, patchRow, writeRow } from "@/lib/integrations/exchange-store";
+import { itemRows, listDeleteRowsSince, patchRow, writeRow } from "@/lib/integrations/exchange-store";
+import { lastVersion, rowFor } from "@/lib/integrations/exchange-rows";
 import { itemLabel, neverSent, recordItem, statLineItem, statZoneOf, type ExchangeItem } from "@/lib/integrations/items";
 import { MAX_ITEMS, PULL_OVERLAP_MS } from "@/lib/integrations/rules";
 
@@ -72,23 +73,33 @@ export async function servePull(args: {
   const page = items.slice(args.cursor, args.cursor + MAX_ITEMS);
   const next = args.cursor + MAX_ITEMS < items.length ? String(args.cursor + MAX_ITEMS) : null;
 
-  // The called side's log: what left, once per version (a repeat inside the overlap is not logged again).
-  const served = await lastVersions(args.integration.id, "outbound");
+  // The called side's log: what left. One Create row per item, then its one Update row (1.0.40);
+  // a repeat of the version already served (inside the overlap) writes nothing.
+  const served = await itemRows(args.integration.id, "outbound", page.filter((item) => item.action !== "delete").map((item) => item.id));
   for (const item of page) {
     if (item.action === "delete") continue;
-    if (served.get(`${item.table}:${item.id}`) === item.updated_at) continue;
-    await writeRow({
-      name: itemLabel(item),
-      origin: "outbound",
-      status: "ok",
-      action: item.action,
-      integration_id: args.integration.id,
-      source_table: item.table,
-      source_id: item.id,
-      source_version: item.updated_at,
-      payload: JSON.stringify(item),
-      error_message: "",
-    });
+    const key = `${item.table}:${item.id}`;
+    const rows = served.get(key) ?? [];
+    if (lastVersion(rows) === item.updated_at) continue;
+    const { operation, row } = rowFor(rows, "upsert");
+    const saved = await writeRow(
+      {
+        ...(row?.data ?? {}),
+        name: itemLabel(item),
+        origin: "outbound",
+        status: "ok",
+        attempts: "0",
+        action: operation,
+        integration_id: args.integration.id,
+        source_table: item.table,
+        source_id: item.id,
+        source_version: item.updated_at,
+        payload: JSON.stringify(item),
+        error_message: "",
+      },
+      row?.id,
+    );
+    if (saved) served.set(key, [...rows.filter((r) => r.id !== saved.id), saved]);
   }
   for (const row of deletes) {
     if (row.data.status !== "ok" && page.some((i) => i.id === row.data.source_id && i.action === "delete")) {

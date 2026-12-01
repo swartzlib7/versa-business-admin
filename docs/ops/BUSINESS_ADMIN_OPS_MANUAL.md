@@ -300,8 +300,16 @@ Alert when: non-200, `status!=ok`, DB disconnected, version ≠ expected release
 
 ### 3.2 Logs
 
-- Dev: process stdout / `.logs/` if present  
-- Prod-like: process manager journal (systemd/pm2/docker logs)  
+Three logs, each kept to its limit in **Settings → Data retention** (1.0.40), which also shows where each is and how big:
+
+| Log | Where | What is in it | Limit |
+|-----|-------|---------------|-------|
+| **Server log** | `.data/logs/server.log` (and `server.log.1`, the file before it) | Everything the server prints, each line with its time: the start, upgrade steps, warnings, errors. The first line of each start says "Server started." | Server log (MB), both files together |
+| **Request log** | Table `request_log`; Settings → Data retention → Request log | Each call to an `/api` address except `/api/health`: time, method, address without its query, who called, from where. Not the answer's status | Request log (days) |
+| **Mail log** | Table `mail_log`; Settings → Data retention → Mail log | Each message sent or not sent: recipient, subject, result. Never the text | Mail log (days) |
+
+- What the server prints also still goes to where the process was started (a terminal, a file, the process manager's journal). That copy is not VBA's to trim: when the server is started with `> __tmp/next.log`, that file grows until it is removed; under systemd the journal's own limits apply. The copy in `.data/logs` is the one that is kept to a size.
+- Behind a reverse proxy, the request log's "from" is the address the proxy passes on (`X-Forwarded-For`, else `X-Real-IP`).
 - Do not commit log dumps into git  
 
 ### 3.3 Dependency and lockfile hygiene
@@ -352,11 +360,15 @@ When Versa - Business Admin shares a Versa AGi host with agents:
 
 ### 3.7 Backups
 
+**A run replaces the last backup (1.0.40).** After a run that succeeded, older backups in the same folder are deleted so that **Backups kept** of them stay (Settings → Data retention; 1 on a new install). A run that failed deletes nothing. **To keep a backup, copy its folder somewhere else.** Only folders the script itself named (`vba-<date>-<time>`) are deleted. Settings → Data retention shows the backup folder, the backups in it and their size. Nothing runs a backup on a schedule (OI-49): use cron or a systemd timer.
+
 **`npm run backup`** (1.0.14) writes one folder per run under `backups/` (git-ignored): `db.dump` (`pg_dump -Fc`), `env.local`, `data/` (site-settings, catalog, sample-data JSON) and `uploads.tar.gz`, plus `manifest.json`. Needs `pg_dump` on the PATH. Restore the database with `pg_restore -d "$DATABASE_URL" --clean db.dump` and the uploads with `tar -xzf uploads.tar.gz -C <uploads folder>`.
 
 | Option | Effect |
 |--------|--------|
-| `--out DIR` | Write somewhere else, e.g. an external drive |
+| `--out DIR` | Write somewhere else, e.g. an external drive (older backups are trimmed there too) |
+| `--keep N` (1.0.40) | Keep the newest N for this run, whatever Backups kept says |
+| `VBA_BACKUPS_DIR=/path` in `.env.local` (1.0.40) | The backup folder when no `--out` is given (default `backups` in the app folder). Restart after changing it, so the screen shows the same folder |
 | `--no-uploads` / `--uploads` | Skip or include the uploads folder for this run |
 | `VBA_BACKUP_UPLOADS=false` in `.env.local` | Skip uploads by default (use when the uploads folder is a drive that is already backed up) |
 
@@ -855,6 +867,24 @@ Same steps as §5.2.1. **Two migrations** (0030, 0031). No new libraries. Catalo
 
 Health reports `"version":"1.0.39"`.
 
+### 5.2.38 Existing install to 1.0.40 (data retention; Exchange as one row per operation)
+
+Same steps as §5.2.1. **Two migrations** (0032, 0033). No new libraries. Catalog seed pack `1.0.40-r1`.
+
+- **Back up first, with the release you are on, and copy that backup somewhere else.** Two things in this release delete for good: the first start deletes Exchange rows, and from 1.0.40 a backup run deletes the backup before it (Backups kept is 1 on every install until you change it).
+- **`npm run db:migrate`:** migration 0032 adds the index `record_exchange_item_idx` on `record` (an item's Exchange rows, by Integration and item); 0033 adds the tables `mail_log` and `request_log`. Nothing is rewritten.
+- **On the first start**, once (Records Editor → Retired → Upgrade steps):
+  - `exchange-one-row-per-operation`: Exchange rows stored as one per exchange become one per item and operation. For each item on each Integration and side: the first row that reached OK becomes its **Create** (when none did, its newest row), the newest row after it its **Update**, its newest delete its **Delete**. **The other rows are deleted for good**; no file is written. Log line "Upgrade step exchange-one-row-per-operation: Exchange: N Create and M Update row(s) kept, K row(s) between them deleted." No line when there are no Exchange rows.
+  - `remove-retired-1.0.40`: an Exchange row made by hand that still said "Create or update" has that value saved to `.data/removed/removed-1.0.40-<time>.json` and emptied. Usually nothing to do.
+- **Uploaded files no record names are not deleted at the upgrade.** The first start writes down when this install began to check (`retention_since` in the site settings, shown under "On disk"). A file older than that is counted from that moment, so what was left on disk by records deleted, or files taken off forms, since the install began goes when "Files no record uses" (30 days) has passed since the upgrade. Settings → Data retention says how many such files there are. To keep them longer, raise the limit; to keep one, attach it to a record again or copy it from the uploads folder.
+- **New on disk:** `.data/logs/server.log` (and later `server.log.1`). The server's own text log, kept to 10 MB until you change it. It is not in a backup.
+- **New setting, optional:** `VBA_BACKUPS_DIR` in `.env.local` moves the backup folder (§3.7).
+- **Partners on older releases:** nothing changes in what two installs send each other. Upgrade them in any order.
+- **Scripts and agents:** an Exchange row's `action` is `create`, `update` or `delete`; `upsert` is gone, and a script that counted Exchange rows per item to count exchanges no longer can. New addresses: `/api/settings/retention`, `/api/logs/mail`, `/api/logs/requests` (admin).
+- Check after the restart: health shows `"version":"1.0.40"`; Records Editor → Retired → "Upgrade steps" lists fourteen steps, each **Done**; Settings → Data retention opens and lists six limits, five folders and the database's tables; Collaboration → Vendor → Exchange shows Create, Update and Delete in the Action column.
+
+Health reports `"version":"1.0.40"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -963,6 +993,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-11-30 | §5.2.38: upgrade to 1.0.40 (migrations 0032 and 0033; two upgrade steps: Exchange rows reduced to one per item and operation with the rows between deleted for good, and the old action value cleaned up; uploaded files no record names are deleted 30 days after the upgrade, not at it). §3.2 rewritten: the server log file, the request log and the mail log, each with its limit. §3.7: a backup run deletes older backups down to Backups kept; `--keep`, `VBA_BACKUPS_DIR`. |
 | 2026-11-30 | §5.2.37: upgrade to 1.0.39 (migration 0030 drops the departments table and a user's department column, after `db:migrate` saves what they held; one upgrade step takes fifteen removed fields out of records and users, values saved to a file; eight open addresses nothing called are removed; the Users API refuses the removed names; a save no longer slows with every statistic its type feeds; migration 0031 indexes the Integrations' waiting queue rows; the public pages show the Primary Org's profile). |
 | 2026-11-30 | §5.2.36: upgrade to 1.0.38 (no migration; three upgrade steps: five Element fields removed with their values saved to a file, canvas Rows and Cells stop storing a copy of their Element, Elements without a record type get it; an Element that is not Active stops painting; a driver's Record type is locked and Shape retired). |
 | 2026-11-30 | §5.2.35: upgrade to 1.0.37 (the oldest version to upgrade from is 1.0.17 and `npm run db:migrate` refuses an older install; migration 0029 drops `projects`, `products`, `parties`; three upgrade steps rewrite old names and saved layouts once; old record type names are no longer accepted). §5.2 says the oldest version. |

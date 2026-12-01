@@ -1,9 +1,48 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.39 (2026-11-30)
+**Current:** 1.0.40 (2026-11-30)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.40 — data retention: a limit on everything that accumulates, and Exchange as one row per operation
+
+**Two migrations** (0032: an index for an item's Exchange rows; 0033: the tables `mail_log` and `request_log`). No new libraries. Catalog seed pack `1.0.40-r1`. **Back up first** with the 1.0.39 `npm run backup`, and copy that backup somewhere else: the first start deletes Exchange rows for good, and from this release a backup run deletes the backup before it. Upgrade steps are in the Ops Manual, section 5.2.38.
+
+Before this release nothing an install kept was ever trimmed. Now each thing that accumulates has a limit, and one screen shows the limits, where each thing lives on disk and how big it is.
+
+- **Settings → Data retention** (new section, admins).
+  - **Limits**, each a whole number you can change, each taking effect from the next run:
+
+    | Limit | New install | What it does |
+    |---|---|---|
+    | Backups kept | 1 | A backup run that succeeds deletes older backups so this many stay |
+    | Files no record uses | 30 days | An uploaded file or picture no record names is deleted once it is this old |
+    | Mail log | 90 days | A mail log row is deleted after this long |
+    | Request log | 30 days | A request log row is deleted after this long |
+    | Server log | 10 MB | The server's text log is kept to this size |
+    | Used sign-in links | 30 days | A password-reset or email-confirmation link is deleted this long after it was used or ran out |
+
+  - **On disk:** the backup folder, the uploads folders, the server log and the removed-values folder, each with its full path, number of files and size.
+  - **Database:** its size, then every table and every record type, largest first.
+  - **Clean up now** deletes what has passed its limit at once. Otherwise that happens two minutes after the server starts and once a day.
+- **A backup run replaces the last backup.** `npm run backup` now deletes older backups in the backup folder after a run that succeeded, down to Backups kept. A run that failed deletes nothing. To keep a backup, copy it somewhere else. `--keep 3` keeps three for one run. The backup folder can be set with `VBA_BACKUPS_DIR` (default `backups` in the app folder, as before).
+- **Uploaded files no record uses are deleted.** Until now a file stayed on disk for good once uploaded: deleting its record, or taking it off the form, left it there (a clone shares its source's files, so VBA could not delete on the spot). Now a file whose id is written nowhere in the database is deleted once it is older than the limit. **Nothing is deleted at the upgrade:** a file from before the install began to check (its first start of 1.0.40) is counted from that day, so what earlier years left behind goes 30 days after the upgrade, unless you change the limit. Until then the screen says how many such files there are.
+- **The server's text log is a file VBA owns:** `.data/logs/server.log`, each line with its time, kept to the Server log limit (the current file and `server.log.1`). What the server prints still goes where it went before as well.
+- **Two new logs**, under Settings → Data retention:
+  - **Mail log:** every message VBA sent or could not send, with the recipient, the subject and the result. The message text is not kept: it carries a sign-in link or a temporary password.
+  - **Request log:** every call to an `/api` address (not the health check), with the time, the method, the address without its query, who called (the signed-in user, or the Credential whose access token was presented) and from where. It does not say how the call was answered (OI-50).
+- **Exchange keeps one row per item and operation, not one per exchange.** For each item on an Integration there is a **Create** row (the first exchange), an **Update** row (rewritten by every later exchange) and a **Delete** row. So the list grows with the number of items exchanged, not with the number of changes, and needs no limit.
+  - **The first start deletes the rows between an item's first and its newest, for good** (by the Primary User's word). On a test install 1,479 rows became 1,344.
+  - What you can no longer see: the versions between an item's first and newest exchange, and a refusal once that item has been exchanged again. When two installs talked is in the request log.
+  - The Action pick list is Create, Update, Delete. "Create or update" is removed.
+  - **Resend all** and **Pull everything again** rewrite rows; they add none.
+  - Nothing changes in what two installs send each other, so a 1.0.40 install exchanges with an older one.
+  - A receive or a pull now reads only the rows of the items it is handling. Before, it read every finished row of the Integration each time.
+  - Fixed on the way: several saves of one record at the same moment could each queue their own row for it (eight saves made up to seven). Writes to an Integration's queue now take turns, and one row is left.
+- **Fixed: Settings and Page Builder opened directly on a later section** (a bookmark, a reload) threw a page error before showing it. Both now open cleanly on any section.
+- **For agents and scripts:** `GET`, `PUT` and `POST /api/settings/retention`, `GET /api/logs/mail`, `GET /api/logs/requests` (all admin). `docs/agents/capabilities.md` has them.
+- **Left for later:** Exchange fields and values nothing uses (OI-48), backups on a schedule or from the screen (OI-49), the answer's status in the request log (OI-50).
 
 ## 1.0.39 — the third clean-up: open addresses nothing called, and what only they kept
 

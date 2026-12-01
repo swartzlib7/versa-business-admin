@@ -135,6 +135,18 @@ export const UPGRADE_STEPS: UpgradeStep[] = [
     what: "What 1.0.39 removed is taken out of the records and users (fifteen fields nothing reads any more): the stored values are saved to a file first.",
     run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.39"),
   },
+  {
+    key: "exchange-one-row-per-operation",
+    since: "1.0.40",
+    what: "Exchange keeps one row per item and operation: an item's first row becomes its Create, its newest its Update, and the rows between are deleted for good.",
+    run: async () => (await import("@/lib/integrations/exchange-upgrade")).oneRowPerOperation(),
+  },
+  {
+    key: "remove-retired-1.0.40",
+    since: "1.0.40",
+    what: "What 1.0.40 removed is taken out of the records (the Exchange action \"Create or update\"): the stored values are saved to a file first.",
+    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.40"),
+  },
 ];
 
 /** Steps that could be deleted now that no install is older than OLDEST_UPGRADE_FROM. */

@@ -2,15 +2,16 @@
  * Applying received items (1.0.20, state_integrations.md §3.6, §4). Push and pull use
  * the same code: match on External ID, the receive line's filter, the statistics
  * rules S1–S8, and a delete only marks the copy (I12). Every stored, skipped or
- * refused item writes an inbound Exchange row; a repeat of a version already applied
- * changes nothing and writes nothing.
+ * refused item is written to the item's inbound Exchange row (its Create, its Update or its
+ * Delete; 1.0.40); a repeat of a version already applied changes nothing and writes nothing.
  */
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { parsePairingFilter, recordMatchesFilter } from "@/lib/public/pairing-filter";
 import { lineFor } from "@/lib/integrations/token-auth";
-import { lastVersions, writeRow } from "@/lib/integrations/exchange-store";
+import { itemRows, writeRow } from "@/lib/integrations/exchange-store";
+import { lastVersion, rowFor } from "@/lib/integrations/exchange-rows";
 import { copyExternalId } from "@/lib/integrations/rules";
 import { ALREADY_HERE, itemLabel, type ExchangeItem, type ItemResult, type RecordItem, type StatLineItem } from "@/lib/integrations/items";
 
@@ -27,7 +28,14 @@ const STANDARD = new Set(["name", "status", "external_id", "source_deleted_at"])
 
 export async function applyItems(ctx: Ctx, items: ExchangeItem[]): Promise<ItemResult[]> {
   const { adapter } = await import("@/lib/data/adapter");
-  const seen = await lastVersions(ctx.integration.id, "inbound");
+  // 1.0.40: the engine's memory is each item's own rows (its Create, Update and Delete), read once
+  // for the batch. `seen`: the newest version of each item already applied here.
+  const stored = await itemRows(ctx.integration.id, "inbound", items.map((item) => item.id));
+  const seen = new Map<string, string>();
+  for (const [key, rows] of stored) {
+    const version = lastVersion(rows);
+    if (version) seen.set(key, version);
+  }
   const copies = new Map<string, Map<string, RecordInstance>>();
   const copiesOf = async (type: string) => {
     if (!copies.has(type)) {
@@ -48,19 +56,29 @@ export async function applyItems(ctx: Ctx, items: ExchangeItem[]): Promise<ItemR
     }
     if (ctx.pulling && result.status === "retry") result = { ...result, status: "error" };
     if (result.status !== "retry" && !(result as ItemResult & { quiet?: boolean }).quiet) {
-      await writeRow({
-        name: itemLabel(item),
-        origin: "inbound",
-        status: result.status,
-        action: item.action,
-        integration_id: ctx.integration.id,
-        source_table: item.table,
-        source_id: item.id,
-        source_version: item.updated_at,
-        payload: JSON.stringify(item),
-        external_id: result.external_id ?? "",
-        error_message: result.message ?? "",
-      });
+      // The item's Create row until that is OK, then its one Update row; a delete has its own.
+      const key = `${item.table}:${item.id}`;
+      const rows = stored.get(key) ?? [];
+      const { operation, row } = rowFor(rows, item.action);
+      const saved = await writeRow(
+        {
+          ...(row?.data ?? {}),
+          name: itemLabel(item),
+          origin: "inbound",
+          status: result.status,
+          attempts: "0",
+          action: operation,
+          integration_id: ctx.integration.id,
+          source_table: item.table,
+          source_id: item.id,
+          source_version: item.updated_at,
+          payload: JSON.stringify(item),
+          external_id: result.external_id ?? row?.data.external_id ?? "",
+          error_message: result.message ?? "",
+        },
+        row?.id,
+      );
+      if (saved) stored.set(key, [...rows.filter((r) => r.id !== saved.id), saved]);
     }
     delete (result as ItemResult & { quiet?: boolean }).quiet;
     results.push(result);

@@ -12,6 +12,7 @@
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
 import { readRecordSecret } from "@/lib/secrets/read-secret";
 import { listOpenRows, patchRow, readRow, type ExchangeRow } from "@/lib/integrations/exchange-store";
+import { inTurn } from "@/lib/integrations/queue";
 import { installTimeZone } from "@/lib/settings/install-time-zone";
 import { isTimeZone } from "@/lib/statistics/time-zone";
 import { ALREADY_HERE, EXCHANGE_VERSION, type ExchangeItem, type ItemResult } from "@/lib/integrations/items";
@@ -229,38 +230,44 @@ async function sendWaiting(integration: RecordInstance, ignoreBackoff = false): 
     if (!answer.ok) {
       for (const sentRow of batch) {
         // Read the row again: a save during the send may have newer values that must not be overwritten.
-        const row = (await readRow(sentRow.id)) ?? sentRow;
-        await patchRow(row, { status: "pending", attempts: String((Number(row.data.attempts) || 0) + 1), error_message: answer.error });
+        await inTurn(integration.id, async () => {
+          const row = (await readRow(sentRow.id)) ?? sentRow;
+          await patchRow(row, { status: "pending", attempts: String((Number(row.data.attempts) || 0) + 1), error_message: answer.error });
+        });
       }
       await setOutcome(integration, answer.error, answer.stop);
       return answer.error;
     }
     const results = (answer.json.results ?? []) as ItemResult[];
     for (const sentRow of batch) {
-      // A save during the send may have put newer values on this row: then it stays waiting for the next run.
-      const row = (await readRow(sentRow.id)) ?? sentRow;
-      if (row.data.source_version !== sentRow.data.source_version || row.data.action !== sentRow.data.action) {
-        retry += 1;
-        continue;
-      }
-      const result = results.find((r) => r.table === row.data.source_table && r.id === row.data.source_id);
-      if (!result || result.status === "retry") {
-        retry += 1;
-        await patchRow(row, { status: "pending", attempts: String((Number(row.data.attempts) || 0) + 1), error_message: result?.message ?? "No answer for this item." });
-        continue;
-      }
-      if (result.status === "skipped") skipped += 1;
-      if (result.status === "error") refused += 1;
-      if (result.status === "ok") {
-        if (row.data.source_table === "stat_line") values += 1;
-        else records += 1;
-      }
-      await patchRow(row, {
-        status: result.status === "skipped" ? "skipped" : result.status,
-        external_id: result.external_id ?? row.data.external_id ?? "",
-        error_message: result.message ?? "",
+      // The row is read and marked in one turn of the queue (queue.ts `inTurn`), so a save cannot
+      // land between the two.
+      await inTurn(integration.id, async () => {
+        // A save during the send may have put newer values on this row: then it stays waiting for the next run.
+        const row = (await readRow(sentRow.id)) ?? sentRow;
+        if (row.data.source_version !== sentRow.data.source_version || row.data.action !== sentRow.data.action) {
+          retry += 1;
+          return;
+        }
+        const result = results.find((r) => r.table === row.data.source_table && r.id === row.data.source_id);
+        if (!result || result.status === "retry") {
+          retry += 1;
+          await patchRow(row, { status: "pending", attempts: String((Number(row.data.attempts) || 0) + 1), error_message: result?.message ?? "No answer for this item." });
+          return;
+        }
+        if (result.status === "skipped") skipped += 1;
+        if (result.status === "error") refused += 1;
+        if (result.status === "ok") {
+          if (row.data.source_table === "stat_line") values += 1;
+          else records += 1;
+        }
+        await patchRow(row, {
+          status: result.status === "skipped" ? "skipped" : result.status,
+          external_id: result.external_id ?? row.data.external_id ?? "",
+          error_message: result.message ?? "",
+        });
+        if (result.status === "ok") sent += 1;
       });
-      if (result.status === "ok") sent += 1;
     }
   }
   const parts = [

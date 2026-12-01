@@ -4,6 +4,16 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // 1.0.40: what the server prints is also kept in .data/logs/server.log, to the Server log
+    // limit (Settings → Data retention). Started first, so the start-up lines are in it.
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { startServerLog } = await import("./lib/retention/server-log");
+      const { getSiteSettingsFixture, siteSettingsHydrated } = await import("./lib/fixtures/site-settings");
+      const { INITIAL_DATA_RETENTION, normalizeDataRetention } = await import("./lib/settings/data-retention");
+      startServerLog(() =>
+        siteSettingsHydrated() ? normalizeDataRetention(getSiteSettingsFixture().data_retention).server_log_mb : INITIAL_DATA_RETENTION.server_log_mb,
+      );
+    }
     const { hydrateSiteSettings } = await import("./lib/fixtures/site-settings");
     const { fresh } = await hydrateSiteSettings();
     if (fresh) {

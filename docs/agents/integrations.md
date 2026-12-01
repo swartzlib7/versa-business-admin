@@ -105,6 +105,7 @@ curl -sS -X DELETE "$BASE/api/relations/$BRIDGE_ID" -H "Authorization: Bearer $T
 
 - Integration `last_run_at`, `last_result` (push: what was sent; pull: each line's window `from … to …` in the partner's clock and how many were new), `last_error`, status. `error` = five failed sends in a row or a refused token; fix the cause, set it to `active`.
 - Exchange rows with `status` `pending` (will retry) or `error` (read `error_message`; a person has to act).
+- Exchange is not a history (1.0.40). An item has at most three rows on an Integration and side, told apart by `action`: `create` (its first exchange; fixed once `ok`), `update` (its latest later exchange; rewritten each time, `updated_at` says when) and `delete`. `source_version` is the item's version the row last held. To learn when the two installs talked, read the request log (`GET /api/logs/requests`, admin), not the number of rows.
 - A received copy carries `external_id` `<receiving integration id>:<source id>`; `source_deleted_at` is set when the source deleted it (the copy is kept).
 
 ## Rules

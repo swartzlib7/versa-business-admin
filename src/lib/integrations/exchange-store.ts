@@ -1,11 +1,12 @@
 /**
- * Exchange rows (1.0.20, state_integrations.md §3.3): one `vendor_exchange` record per
- * item that came in or went out. They are ordinary records (Collaboration → Vendor →
+ * Exchange rows (1.0.20, state_integrations.md §3.3): `vendor_exchange` records. Since 1.0.40 an
+ * item has at most three on one Integration and side: its Create, its Update and its Delete
+ * (exchange-rows.ts). They are ordinary records (Collaboration → Vendor →
  * Exchange), written straight to the store (never through the save pipeline, so they
  * never queue themselves). Lookups here are SQL on the record header, so a save does
  * not have to load every Exchange row.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { record as recordTable, recordType as recordTypeTable } from "@/lib/db/schema";
 import { createRecordDb, updateRecordDb } from "@/lib/db/records-store";
@@ -40,17 +41,32 @@ async function select(where: ReturnType<typeof sql>, limit?: number): Promise<Ex
   }));
 }
 
-/** The open (new or pending) outbound row for one item, if any. */
-export async function findOpenRow(integrationId: string, table: string, sourceId: string): Promise<ExchangeRow | null> {
-  const rows = await select(
-    sql`${recordTable.header}->>'integration_id' = ${integrationId}
-      AND ${recordTable.header}->>'source_table' = ${table}
-      AND ${recordTable.header}->>'source_id' = ${sourceId}
-      AND ${recordTable.header}->>'origin' = 'outbound'
-      AND ${recordTable.header}->>'status' IN ('new', 'pending')`,
-    1,
-  );
-  return rows[0] ?? null;
+const LOOK_UP_AT_ONCE = 500;
+
+/**
+ * The rows of some items on one Integration and side, by `table:id` (1.0.40): at most a Create,
+ * an Update and a Delete each (exchange-rows.ts). One read for a whole batch, by the index
+ * `record_exchange_item_idx` (migration 0032): the origin is written as the index names it.
+ */
+export async function itemRows(integrationId: string, origin: "inbound" | "outbound", sourceIds: string[]): Promise<Map<string, ExchangeRow[]>> {
+  const out = new Map<string, ExchangeRow[]>();
+  const ids = [...new Set(sourceIds.filter(Boolean))];
+  const side = origin === "inbound" ? sql`'inbound'` : sql`'outbound'`;
+  for (let i = 0; i < ids.length; i += LOOK_UP_AT_ONCE) {
+    const rows = await select(
+      sql`${recordTable.header}->>'integration_id' = ${integrationId}
+        AND ${inArray(sql`${recordTable.header}->>'source_id'`, ids.slice(i, i + LOOK_UP_AT_ONCE))}
+        AND ${recordTable.header}->>'origin' IN ('inbound', 'outbound')
+        AND ${recordTable.header}->>'origin' = ${side}`,
+    );
+    for (const row of rows) {
+      const key = `${row.data.source_table}:${row.data.source_id}`;
+      const list = out.get(key);
+      if (list) list.push(row);
+      else out.set(key, [row]);
+    }
+  }
+  return out;
 }
 
 /** Open outbound rows of an Integration, oldest first. */
@@ -73,32 +89,18 @@ export async function listDeleteRowsSince(integrationId: string, since: Date | n
   return since ? rows.filter((r) => Date.parse(r.created_at) >= since.getTime()) : rows;
 }
 
-/**
- * For each source id, the newest `updated_at` already applied (inbound) or served
- * (outbound) for an Integration: a repeat of the same version is not applied or logged again.
- */
-export async function lastVersions(integrationId: string, origin: "inbound" | "outbound"): Promise<Map<string, string>> {
-  const rows = await select(
-    sql`${recordTable.header}->>'integration_id' = ${integrationId}
-      AND ${recordTable.header}->>'origin' = ${origin}
-      AND ${recordTable.header}->>'status' IN ('ok', 'skipped')`,
-  );
-  const out = new Map<string, string>();
-  for (const row of rows) {
-    const key = `${row.data.source_table}:${row.data.source_id}`;
-    const version = row.data.source_version ?? "";
-    if (version && (!out.has(key) || out.get(key)! < version)) out.set(key, version);
-  }
-  return out;
-}
-
-export async function writeRow(data: Record<string, string>, existingId?: string): Promise<void> {
+/** Write an Exchange row (a new one, or `existingId` rewritten); the row as stored, or null when the write failed. */
+export async function writeRow(data: Record<string, string>, existingId?: string): Promise<ExchangeRow | null> {
   // The Exchange Status field is the record's own status (`header.status`).
   const full: Record<string, string> = { attempts: "0", status: "new", ...data };
+  const now = new Date().toISOString();
   if (existingId) {
     const res = await updateRecordDb(existingId, { data: full, name: full.name, status: full.status });
-    if (!res.ok) console.warn("Exchange row update failed:", res.message);
-    return;
+    if (!res.ok) {
+      console.warn("Exchange row update failed:", res.message);
+      return null;
+    }
+    return { id: existingId, data: full, created_at: String(res.instance.data?.created_at ?? now), updated_at: now };
   }
   const res = await createRecordDb({
     type_api_name: "vendor_exchange",
@@ -108,7 +110,11 @@ export async function writeRow(data: Record<string, string>, existingId?: string
     status: full.status,
     data: full,
   });
-  if (!res.ok) console.warn("Exchange row create failed:", res.message);
+  if (!res.ok) {
+    console.warn("Exchange row create failed:", res.message);
+    return null;
+  }
+  return { id: res.instance.id, data: full, created_at: now, updated_at: now };
 }
 
 /** One Exchange row as stored now (to see whether a save changed it during a send). */

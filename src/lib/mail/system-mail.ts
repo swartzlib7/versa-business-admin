@@ -69,21 +69,30 @@ export async function mailIsActive(): Promise<boolean> {
   return (await loadSystemMailbox()) !== null;
 }
 
+/** Send one message from the system mailbox. Every attempt is written to the mail log (1.0.40). */
 export async function sendSystemMail(message: OutboundMail): Promise<void> {
-  const mailbox = await loadSystemMailbox();
-  if (!mailbox) throw new Error("MAIL_NOT_CONFIGURED");
-  const transport = nodemailer.createTransport({
-    host: mailbox.host,
-    port: mailbox.port,
-    secure: mailbox.secure,
-    auth: { user: mailbox.user, pass: mailbox.password },
-    requireTLS: !mailbox.secure && mailbox.port === 587,
-  });
-  await transport.sendMail({
-    from: mailbox.from,
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
-    html: message.html,
-  });
+  const { logMail } = await import("@/lib/logs/mail-log");
+  try {
+    const mailbox = await loadSystemMailbox();
+    if (!mailbox) throw new Error("MAIL_NOT_CONFIGURED");
+    const transport = nodemailer.createTransport({
+      host: mailbox.host,
+      port: mailbox.port,
+      secure: mailbox.secure,
+      auth: { user: mailbox.user, pass: mailbox.password },
+      requireTLS: !mailbox.secure && mailbox.port === 587,
+    });
+    await transport.sendMail({
+      from: mailbox.from,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    await logMail({ to: message.to, subject: message.subject, error: reason === "MAIL_NOT_CONFIGURED" ? "No system mailbox is set (Settings, E-Mail Delivery)." : reason });
+    throw err;
+  }
+  await logMail({ to: message.to, subject: message.subject });
 }
