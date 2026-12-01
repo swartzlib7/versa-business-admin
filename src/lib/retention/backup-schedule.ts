@@ -28,6 +28,14 @@ export type BackupLast = {
   bytes?: number;
   /** Why it failed, when it did. */
   message?: string;
+  /**
+   * How many administrators were told of the failure by mail (1.0.42): a run on the schedule that
+   * failed is mailed to every active administrator. Not there until the mails have gone, and for
+   * a run that succeeded or that Back up now started.
+   */
+  mailed?: number;
+  /** True when that mail could not go because no system mailbox is set (1.0.42). */
+  mail_off?: boolean;
 };
 
 export type BackupSettings = {
@@ -62,6 +70,8 @@ export function normalizeBackupSettings(raw: unknown): BackupSettings {
       ...(typeof last.name === "string" && last.name ? { name: last.name } : {}),
       ...(typeof last.bytes === "number" && Number.isFinite(last.bytes) ? { bytes: last.bytes } : {}),
       ...(typeof last.message === "string" && last.message ? { message: last.message } : {}),
+      ...(typeof last.mailed === "number" && Number.isInteger(last.mailed) && last.mailed >= 0 ? { mailed: last.mailed } : {}),
+      ...(last.mail_off === true ? { mail_off: true } : {}),
     };
   }
   return out;
@@ -77,6 +87,11 @@ export function backupDue(schedule: BackupSchedule | null, settings: BackupSetti
   // A choice with no moment stored (it cannot be made that way) runs nothing from the past.
   const since = Math.max(ms(settings.last?.started_at), ms(settings.schedule_since) || now.getTime());
   return at.getTime() > since ? { due: true, at } : { due: false };
+}
+
+/** Has a run that started at `startedAt` gone past the Backup time limit (minutes)? */
+export function pastTimeLimit(startedAt: string, minutes: number, now: Date): boolean {
+  return now.getTime() - ms(startedAt) >= minutes * 60_000;
 }
 
 /** The Schedule's next time, or null when it runs nothing (not Active, or no time to come). */

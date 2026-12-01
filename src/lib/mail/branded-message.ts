@@ -101,3 +101,23 @@ export function emailChangedNotice(input: { nextEmail: string }): MailMessage {
   message.subject = `Your ${name} email is changing`;
   return message;
 }
+
+/** A backup on the schedule failed (1.0.42): sent to every active administrator. */
+export function backupFailedMessage(input: { schedule: string; started: string; reason: string; next: string }): MailMessage {
+  const { name } = brandBits();
+  const what = `The backup on the schedule "${input.schedule}" that started ${input.started} failed.`;
+  const kept = "Nothing from this run was kept, and no older backup was deleted.";
+  const again = `${input.next ? `It is not tried again before the schedule's next time, ${input.next}.` : "The schedule has no time to come, so it is not tried again."} To try at once, sign in as an administrator and press Back up now in Settings → Data retention.`;
+  const who = "This message went to every active administrator.";
+  const message = shell(
+    "The backup failed",
+    `<p>${escapeHtml(what)}</p>
+     <p>Why: ${escapeHtml(input.reason)}</p>
+     <p>${escapeHtml(kept)}</p>
+     <p>${escapeHtml(again)}</p>
+     <p style="font-size:13px;color:#52525b;">${who}</p>`,
+    `${what}\nWhy: ${input.reason}\n${kept}\n${again}\n${who}`,
+  );
+  message.subject = `${name}: the backup failed`;
+  return message;
+}

@@ -1,9 +1,21 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.41 (2026-11-30)
+**Current:** 1.0.42 (2026-12-01)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.42 — a failed backup is told, a hung one is stopped, and a record says what uses it
+
+**No migration** when coming from 1.0.41, no upgrade step, no new libraries. Catalog seed pack `1.0.42-r1`. Upgrade steps are in the Ops Manual, §5.2.40.
+
+1.0.41 made backups run by themselves. A backup that failed at 02:00 was then known only to whoever opened Settings → Data retention. This release closes that, and two things beside it.
+
+- **A failed backup is mailed.** When a run on the schedule fails, every active administrator gets a mail from the system mailbox (Settings → E-Mail Delivery): which schedule, when, why, that nothing was kept, and when it is tried again. One mail per failed run. With no system mailbox set, no mail can go; the screen and the server log say so. A run started with Back up now is not mailed: the person who pressed it sees how it ended.
+- **A line at the top of every page**, for administrators: "The last backup failed (when, by what). This line stays until a backup succeeds.", with a link to Settings → Data retention. A second line shows while a backup schedule is chosen that will run nothing (it was deleted, is not Active, or has no time to come). The lines go by themselves when their cause does. `GET /api/alerts` gives the same list.
+- **A backup that hangs is stopped.** New limit **Backup time limit** (Settings → Data retention, 120 minutes on every install until changed): a backup VBA runs that has not finished by then is stopped, with the `pg_dump` or `tar` it was waiting for, and counts as a run that failed (so it is mailed and shown like one). Before, a hung run held back every later backup until the server was restarted. A change to the limit reaches a run that is under way. `npm run backup` by hand has no limit.
+- **Used by**, on a record's own page. The Related box now starts with how many things follow the record, so a change can be weighed first. A Schedule shows the Integrations and Events on it, the Knowledge about it, and **Backups** when backups run on it, with when the next one is and a link to where that is set. A Location shows its Schedules, Events and Knowledge. `GET /api/records/{id}/relations` answers `used_by`.
+- **Left for later:** other things that fail unattended on the line at the top (OI-54); choosing who is mailed, and a link in the mail (OI-55); counting field links in Used by, and a Used by column in the list (OI-56).
 
 ## 1.0.41 — VBA runs backups itself
 

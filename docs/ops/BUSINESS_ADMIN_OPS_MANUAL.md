@@ -364,9 +364,15 @@ When Versa - Business Admin shares a Versa AGi host with agents:
 
 - **Another time:** open the Schedule (Schedules) and change Starts at or the interval. **Another schedule, or none:** pick it in Backup schedule and Save; None means by hand only. The list holds the Active Schedules.
 - **A backup now:** the **Back up now** button, `POST /api/settings/backup`, or `npm run backup` on the server.
-- **How the last one went** is on the same screen (when, started by what, the backup's name and size, or the reason it failed, in red) and in the server log: `Backup (schedule "Daily backup"): written to …`, `Backup (…) failed: …`. **Nobody is told about a failure** (OI-51): look at the screen after the first night, and from time to time.
+- **How the last one went** is on the same screen (when, started by what, the backup's name and size, or the reason it failed, in red) and in the server log: `Backup (schedule "Daily backup"): written to …`, `Backup (…) failed: …`. Since 1.0.42 a failure is told: see "When a backup fails" below.
 - **When backups stop:** the chosen Schedule set to a Status other than Active runs nothing (the screen and one server log line say so). It cannot be deleted while it is chosen. A time missed while the server was stopped runs once at the next start. A failed run is not tried again before the Schedule's next time.
 - **The server needs `pg_dump` on its PATH**, of the database server's version or newer. Where it is missing, every run fails with `pg_dump` named in the reason.
+
+**When a backup fails (1.0.42).**
+
+- **Mail.** A run on the schedule that fails is mailed to every active administrator that has an address (people and agents; not members, not the accounts behind tokens), from the system mailbox (Settings → E-Mail Delivery). One mail per failed run. **Set a system mailbox, or no mail can go**: the screen then says "No one was told by mail: no system mailbox is set", and the server log `Backup: no one was told by mail`. Each mail is in the Mail log (Settings → Data retention → Mail log); the server log says `Backup: 2 of 2 administrators told by mail.` A run started with Back up now is not mailed.
+- **The line at the top of every page**, for administrators, while the last backup VBA ran failed: it goes when a backup succeeds (fix the cause, press **Back up now**). A second line shows while the chosen backup schedule will run nothing (deleted, not Active, no time to come): choose another, or None. Scripts and agents: `GET /api/alerts`.
+- **A run that hangs** (a `pg_dump` waiting for a locked table, a backup folder on a drive that has gone) is stopped at the **Backup time limit** (Settings → Data retention, 120 minutes until changed), with everything it started, and counts as a failed run: reason "It was stopped: it had not finished after N minutes, the Backup time limit". Set the limit well above what a backup of this install takes (the screen shows nothing of a run's length; the server log's `Backup (…): written to` line and the line before it give it). To stop a run that is under way, set the limit below the minutes it has run: the change counts within 15 seconds. `npm run backup` by hand has no limit.
 
 **A run replaces the last backup (1.0.40).** After a run that succeeded, older backups in the same folder are deleted so that **Backups kept** of them stay (Settings → Data retention; 1 on a new install). **To keep a backup, copy its folder somewhere else**: with the nightly run, a backup made by hand is replaced the next night. Only folders the script itself named (`vba-<date>-<time>`) are deleted. Settings → Data retention shows the backup folder, the backups in it and their size.
 
@@ -909,6 +915,18 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.40. No new librarie
 
 Health reports `"version":"1.0.41"`.
 
+### 5.2.40 Existing install to 1.0.42 (a failed backup is told, a hung one stopped)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.41, no upgrade step. No new libraries. Catalog seed pack `1.0.42-r1`.
+
+- **Set a system mailbox** (Settings → E-Mail Delivery) if the install has none: a failed backup is mailed to the administrators only when one is set. Check that each administrator's address on Users is one that is read.
+- **New limit: Backup time limit**, 120 minutes on every install. A backup VBA runs that takes longer is stopped and counts as failed. On an install whose backup takes more than an hour, raise it (Settings → Data retention) before the next night.
+- **New on every page for administrators:** a line at the top while the last backup VBA ran failed, or while the chosen backup schedule will run nothing. An install whose last backup failed before the upgrade shows the line at once after it: press **Back up now**.
+- **Scripts and agents:** new address `GET /api/alerts`; `GET /api/records/{id}/relations` also answers `used_by`; `GET /api/catalog/relation-kinds` also answers `user` per kind; `data_retention` has a seventh key, `backup_minutes`; `last` of `GET /api/settings/backup` may carry `mailed` or `mail_off`.
+- Check after the restart: health shows `"version":"1.0.42"`; Settings → Data retention → Limits starts with Backup time limit; open the Schedule "Daily backup" (Environment → Schedule → Schedules) and see "Used by 1 · Backups" in its Related box.
+
+Health reports `"version":"1.0.42"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1017,6 +1035,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-12-01 | §3.7 "When a backup fails" and §5.2.40: upgrade to 1.0.42 (no migration, no step; a failed backup is mailed to the administrators and shown at the top of every page; the Backup time limit stops a run that hangs; Used by on a record's Related box) |
 | 2026-11-30 | §3.7 Backups rewritten and §5.2.39: upgrade to 1.0.41 (no migration; one upgrade step makes and chooses the Schedule "Daily backup"; VBA runs backups itself at 02:00 and on Back up now; a failed run keeps nothing; cron for backups is no longer needed) |
 | 2026-11-30 | §5.2.38: upgrade to 1.0.40 (migrations 0032 and 0033; two upgrade steps: Exchange rows reduced to one per item and operation with the rows between deleted for good, and the old action value cleaned up; uploaded files no record names are deleted 30 days after the upgrade, not at it). §3.2 rewritten: the server log file, the request log and the mail log, each with its limit. §3.7: a backup run deletes older backups down to Backups kept; `--keep`, `VBA_BACKUPS_DIR`. |
 | 2026-11-30 | §5.2.37: upgrade to 1.0.39 (migration 0030 drops the departments table and a user's department column, after `db:migrate` saves what they held; one upgrade step takes fifteen removed fields out of records and users, values saved to a file; eight open addresses nothing called are removed; the Users API refuses the removed names; a save no longer slows with every statistic its type feeds; migration 0031 indexes the Integrations' waiting queue rows; the public pages show the Primary Org's profile). |

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backupDue, failureReason, nextBackup, normalizeBackupSettings, type BackupSchedule } from "./backup-schedule";
+import { backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, type BackupSchedule } from "./backup-schedule";
 
 const ZONE = "America/New_York";
 /** Every day at 02:00 New York, from 1 Dec 2026 (07:00 UTC in winter). */
@@ -88,6 +88,32 @@ describe("backup settings", () => {
     const kept = normalizeBackupSettings({ last: { started_at: "2026-12-01T07:00:20.000Z", ok: true, trigger: "button", name: "vba-2026-12-01-020020", bytes: 12 } });
     assert.deepEqual(kept.last, { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:20.000Z", ok: true, trigger: "button", name: "vba-2026-12-01-020020", bytes: 12 });
     assert.equal(normalizeBackupSettings({ last: { ok: true } }).last, undefined);
+  });
+});
+
+describe("who was told of a failed run", () => {
+  const failed = { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:40.000Z", ok: false, trigger: "schedule", message: "pg_dump exited 1" };
+
+  it("keeps how many administrators were mailed, none included", () => {
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 2 } }).last?.mailed, 2);
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 0 } }).last?.mailed, 0);
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: "2" } }).last?.mailed, undefined);
+    assert.equal(normalizeBackupSettings({ last: failed }).last?.mailed, undefined);
+  });
+
+  it("keeps that no mailbox was set", () => {
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mail_off: true } }).last?.mail_off, true);
+    assert.equal(normalizeBackupSettings({ last: failed }).last?.mail_off, undefined);
+  });
+});
+
+describe("the backup time limit", () => {
+  it("is passed when the minutes are up, not before", () => {
+    const started = "2026-12-01T07:00:00.000Z";
+    assert.equal(pastTimeLimit(started, 120, at("2026-12-01T08:59:59Z")), false);
+    assert.equal(pastTimeLimit(started, 120, at("2026-12-01T09:00:00Z")), true);
+    assert.equal(pastTimeLimit(started, 1, at("2026-12-01T07:00:59Z")), false);
+    assert.equal(pastTimeLimit(started, 1, at("2026-12-01T07:01:00Z")), true);
   });
 });
 

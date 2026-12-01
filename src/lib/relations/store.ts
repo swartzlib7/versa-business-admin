@@ -61,6 +61,28 @@ export type RelatedGroup = {
   rows: RelatedRow[];
 };
 
+/** Something that uses a record without a bridge: a setting that names it (1.0.42). */
+export type SettingUse = {
+  /** What uses it, e.g. "Backups". */
+  label: string;
+  /** One sentence on how. */
+  detail: string;
+  /** Where that is set, when there is a screen for it. */
+  href?: string;
+  link?: string;
+};
+
+/**
+ * What uses a record (1.0.42): the records bridged to it that follow it (the kind's `user` end)
+ * and the settings that name it. `total` is how many things a change to the record reaches.
+ */
+export type UsedBy = {
+  total: number;
+  /** Per type that uses it, A to Z, zero counts left out. */
+  parts: Array<{ type: string; label: string; count: number }>;
+  settings: SettingUse[];
+};
+
 export type BridgeRow = {
   id: string;
   kind: string;
@@ -147,11 +169,23 @@ export function registerGroupNotes(kind: string, make: GroupNotes): void {
   noteMakers.set(kind, make);
 }
 
+export type SettingUses = (record: RecordRef) => Promise<SettingUse[]> | SettingUse[];
+
+const settingUses = ((globalThis as Record<string, unknown>).__vbaSettingUses__ ??= new Map<string, Map<string, SettingUses>>()) as Map<string, Map<string, SettingUses>>;
+
+/** A setting that can name a record of this type says here when it does (`key` names the setting). */
+export function registerSettingUses(typeApiName: string, key: string, make: SettingUses): void {
+  const makers = settingUses.get(typeApiName) ?? new Map<string, SettingUses>();
+  makers.set(key, make);
+  settingUses.set(typeApiName, makers);
+}
+
 /**
  * The record's bridges, one group per kind its type takes part in (empty groups included, so the
- * screen can offer Add), plus `other`: bridges of a kind that is not in the list of kinds.
+ * screen can offer Add), plus `other`: bridges of a kind that is not in the list of kinds, and
+ * `used_by`: what uses the record (null for a type nothing can use).
  */
-export async function relatedGroups(recordId: string): Promise<{ record: RecordRef; groups: RelatedGroup[]; other: BridgeRow[] } | null> {
+export async function relatedGroups(recordId: string): Promise<{ record: RecordRef; groups: RelatedGroup[]; other: BridgeRow[]; used_by: UsedBy | null } | null> {
   const record = (await loadRecordRefs([recordId])).get(recordId);
   if (!record) return null;
   const bridges = await bridgesOfRecord(recordId);
@@ -164,12 +198,22 @@ export async function relatedGroups(recordId: string): Promise<{ record: RecordR
   }
   const groups: RelatedGroup[] = [];
   const used = new Set<string>();
+  const users = new Map<string, { type: string; label: string; count: number }>();
+  const makers = [...(settingUses.get(record.type)?.values() ?? [])];
+  let usable = makers.length > 0;
   for (const { kind, side } of kindsForType(record.type)) {
     const mine = bridges.filter((b) => b.kind === kind.api_name && (side === "source" ? b.source_record_id === recordId : b.target_record_id === recordId));
     for (const b of mine) used.add(b.id);
     const paired = mine.map((bridge) => ({ bridge, other: others.get(side === "source" ? bridge.target_record_id ?? "" : bridge.source_record_id) ?? null }));
     const words = (await noteMakers.get(kind.api_name)?.({ kind, side, record, rows: paired })) ?? {};
     const otherType = side === "source" ? kind.target_type : kind.source_type;
+    if (kind.user !== side) {
+      // The other end uses this record.
+      usable = true;
+      const part = users.get(otherType) ?? { type: otherType, label: typeLabel(otherType), count: 0 };
+      part.count += mine.length;
+      users.set(otherType, part);
+    }
     groups.push({
       kind: kind.api_name,
       side,
@@ -190,7 +234,13 @@ export async function relatedGroups(recordId: string): Promise<{ record: RecordR
       })),
     });
   }
-  return { record, groups, other: bridges.filter((b) => !used.has(b.id)) };
+  let usedBy: UsedBy | null = null;
+  if (usable) {
+    const settings = (await Promise.all(makers.map((make) => make(record)))).flat().sort((a, b) => a.label.localeCompare(b.label));
+    const parts = [...users.values()].filter((part) => part.count > 0).sort((a, b) => a.label.localeCompare(b.label));
+    usedBy = { total: settings.length + parts.reduce((sum, part) => sum + part.count, 0), parts, settings };
+  }
+  return { record, groups, other: bridges.filter((b) => !used.has(b.id)), used_by: usedBy };
 }
 
 export type AddBridgeInput = { kind?: unknown; record_id?: unknown; organization_id?: unknown; data?: unknown };

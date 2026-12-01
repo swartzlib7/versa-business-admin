@@ -4,7 +4,7 @@ import { INITIAL_DATA_RETENTION, RETENTION_KEYS, RETENTION_LIMITS, dataRetention
 
 test("1.0.40: a new install starts with a limit on everything that accumulates", () => {
   assert.deepEqual(normalizeDataRetention(undefined), INITIAL_DATA_RETENTION);
-  assert.deepEqual(INITIAL_DATA_RETENTION, { backups_kept: 1, mail_log_days: 90, request_log_days: 30, server_log_mb: 10, signin_links_days: 30, unused_files_days: 30 });
+  assert.deepEqual(INITIAL_DATA_RETENTION, { backup_minutes: 120, backups_kept: 1, mail_log_days: 90, request_log_days: 30, server_log_mb: 10, signin_links_days: 30, unused_files_days: 30 });
   for (const key of RETENTION_KEYS) assert.ok(RETENTION_LIMITS[key].min >= 1, `${key} has no "never"`);
 });
 

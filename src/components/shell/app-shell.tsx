@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Sidebar, SIDEBAR_COLLAPSE_EVENT, readSidebarCollapsed } from './sidebar';
 import { Header } from './header';
 import { DemoPasswordAlert } from './demo-password-alert';
+import { AdminAlerts } from './admin-alerts';
 import { cn } from '@/lib/utils';
 
 export function AppShell({
@@ -58,6 +59,7 @@ export function AppShell({
       >
         <Header />
         <DemoPasswordAlert />
+        <AdminAlerts />
         <main
           className={cn(
             "flex-1 p-4 lg:p-6",

@@ -7,13 +7,20 @@
  * what the command does by hand (a run that succeeded replaces the last backup, down to Backups
  * kept; a run that failed keeps nothing) is what happens here. One run at a time. How the last
  * run VBA made ended is stored in the settings and shown on the screen.
+ *
+ * 1.0.42: a run that has not finished after the Backup time limit (Settings → Data retention) is
+ * stopped, with everything it started, and counts as a run that failed; and a run on the schedule
+ * that failed is mailed to the administrators (retention/backup-alert.ts).
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { flushSiteSettings, getSiteSettingsFixture, upsertSiteSettingsFixture } from "@/lib/fixtures/site-settings";
 import { backupsDir } from "@/lib/retention/paths";
-import { backupDue, failureReason, nextBackup, normalizeBackupSettings, type BackupLast, type BackupSchedule, type BackupTrigger } from "@/lib/retention/backup-schedule";
+import { backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, type BackupLast, type BackupSchedule, type BackupTrigger } from "@/lib/retention/backup-schedule";
+import { scheduleRuns } from "@/lib/integrations/schedule-run";
+import { whenPhrase } from "@/lib/schedules/occurrences";
+import { normalizeDataRetention } from "@/lib/settings/data-retention";
 
 export type BackupRunning = { started_at: string; trigger: BackupTrigger; schedule?: string };
 
@@ -23,6 +30,10 @@ const SAID_KEY = "__vbaBackupScheduleSaid__";
 const CHECK_MS = 60_000;
 /** What the command printed is kept to this much (its end), for the reason of a failure. */
 const OUTPUT_KEPT = 8_000;
+/** How often a run under way is held against the Backup time limit. */
+const LIMIT_CHECK_MS = 15_000;
+/** A run that is stopped is asked to end, and made to this long after. */
+const STOP_GRACE_MS = 5_000;
 
 const g = globalThis as Record<string, unknown>;
 
@@ -32,9 +43,16 @@ export function backupRunning(): BackupRunning | null {
 
 const megabytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-async function finish(running: BackupRunning, ok: boolean, output: string): Promise<void> {
+function store(last: BackupLast): Promise<void> {
+  upsertSiteSettingsFixture({ backups: { ...normalizeBackupSettings(getSiteSettingsFixture().backups), last } });
+  return flushSiteSettings();
+}
+
+/** `reason` is why the run failed when VBA knows it better than what the command printed (it stopped the run). */
+async function finish(running: BackupRunning, ok: boolean, output: string, reason?: string): Promise<void> {
   const last: BackupLast = { started_at: running.started_at, finished_at: new Date().toISOString(), ok, trigger: running.trigger, ...(running.schedule ? { schedule: running.schedule } : {}) };
   const by = running.trigger === "button" ? "Back up now" : `schedule "${running.schedule ?? ""}"`;
+  let mail = false;
   if (ok) {
     const written = /Backup written to (.+)/.exec(output)?.[1]?.trim() ?? "";
     if (written) {
@@ -44,14 +62,59 @@ async function finish(running: BackupRunning, ok: boolean, output: string): Prom
     }
     console.log(`Backup (${by}): written to ${written || backupsDir()}${last.bytes ? ` (${megabytes(last.bytes)})` : ""}.`);
   } else {
-    last.message = failureReason(output);
+    last.message = reason ?? failureReason(output);
     console.error(`Backup (${by}) failed: ${last.message}`);
+    // Whoever pressed Back up now sees how it ended; a run on the schedule nobody watches.
+    if (running.trigger === "schedule") {
+      const { mailIsActive } = await import("@/lib/mail/system-mail");
+      mail = await mailIsActive().catch(() => false);
+      if (!mail) {
+        last.mail_off = true;
+        console.warn("Backup: no one was told by mail: no system mailbox is set (Settings → E-Mail Delivery).");
+      }
+    }
   }
   try {
-    upsertSiteSettingsFixture({ backups: { ...normalizeBackupSettings(getSiteSettingsFixture().backups), last } });
-    await flushSiteSettings();
+    await store(last);
   } catch (err) {
     console.warn("Backup: how the run ended could not be stored:", (err as Error)?.message ?? err);
+  }
+  // The mails go after the result is stored, so a slow mail server does not keep the run "running".
+  if (mail) {
+    void import("@/lib/retention/backup-alert")
+      .then((mod) => mod.mailBackupFailure(last))
+      .then((mailed) => {
+        if (normalizeBackupSettings(getSiteSettingsFixture().backups).last?.started_at === last.started_at) return store({ ...last, mailed });
+      })
+      .catch((err) => console.warn("Backup: the administrators could not be told by mail:", (err as Error)?.message ?? err));
+  }
+}
+
+/** Signal the command and everything it started (it runs as the head of its own process group). */
+function signalRun(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (!child.pid) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // It has ended.
+    }
+  }
+}
+
+/** What a run VBA stopped had written: the command names its unfinished folder by its process id. */
+async function removeUnfinished(pid: number | undefined): Promise<void> {
+  if (!pid) return;
+  try {
+    const { readdir, rm } = await import("node:fs/promises");
+    const dir = backupsDir();
+    for (const name of await readdir(dir)) {
+      if (/^vba-[\d-]+\.partial-\d+$/.test(name) && name.endsWith(`.partial-${pid}`)) await rm(path.join(dir, name), { recursive: true, force: true });
+    }
+  } catch (err) {
+    console.warn("Backup: what the stopped run had written could not be removed (the next run removes it):", (err as Error)?.message ?? err);
   }
 }
 
@@ -69,10 +132,10 @@ export function startBackup(trigger: BackupTrigger, schedule?: string): { starte
     output = (output + chunk.toString("utf8")).slice(-OUTPUT_KEPT);
   };
   let ended = false;
-  const end = (ok: boolean, more = "") => {
+  const end = (ok: boolean, more = "", reason?: string) => {
     if (ended) return;
     ended = true;
-    void finish(running, ok, output + more).finally(() => {
+    void finish(running, ok, output + more, reason).finally(() => {
       delete g[RUNNING_KEY];
     });
   };
@@ -82,11 +145,45 @@ export function startBackup(trigger: BackupTrigger, schedule?: string): { starte
     return { started: true, running };
   }
   try {
-    const child = spawn(process.execPath, [script], { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    // `detached`: the command heads a process group of its own, so that stopping it also stops the
+    // pg_dump or tar it is waiting for.
+    const child = spawn(process.execPath, [script], { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    /** The limit (minutes) the run was stopped at; 0 while it has not been stopped. */
+    let stoppedAt = 0;
+    const done = (code: number | null, signal: NodeJS.Signals | null) => {
+      clearInterval(watch);
+      if (!stoppedAt) return end(code === 0, code === 0 ? "" : signal ? `\nThe backup command was stopped (${signal}).` : "");
+      void removeUnfinished(child.pid);
+      end(
+        false,
+        "",
+        `It was stopped: it had not finished after ${stoppedAt} minute${stoppedAt === 1 ? "" : "s"}, the Backup time limit (Settings → Data retention). Nothing from this run was kept, and no older backup was deleted.`,
+      );
+    };
+    // The limit is read at every look, so a change to it reaches a run that is under way.
+    const watch = setInterval(() => {
+      const minutes = normalizeDataRetention(getSiteSettingsFixture().data_retention).backup_minutes;
+      if (stoppedAt || !pastTimeLimit(running.started_at, minutes, new Date())) return;
+      stoppedAt = minutes;
+      signalRun(child, "SIGTERM");
+      const force = setTimeout(() => {
+        signalRun(child, "SIGKILL");
+        done(null, "SIGKILL");
+      }, STOP_GRACE_MS);
+      force.unref?.();
+    }, LIMIT_CHECK_MS);
+    watch.unref?.();
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
-    child.on("error", (err) => end(false, `\nThe backup command could not be started: ${err.message}`));
-    child.on("close", (code, signal) => end(code === 0, code === 0 ? "" : signal ? `\nThe backup command was stopped (${signal}).` : ""));
+    child.on("error", (err) => {
+      clearInterval(watch);
+      end(false, `\nThe backup command could not be started: ${err.message}`);
+    });
+    child.on("close", done);
+    // A stopped run is over when the command is: what it started may hold its output open longer.
+    child.on("exit", (code, signal) => {
+      if (stoppedAt) done(code, signal);
+    });
   } catch (err) {
     end(false, `\nThe backup command could not be started: ${(err as Error)?.message ?? err}`);
   }
@@ -114,7 +211,6 @@ async function check(): Promise<void> {
   if (!settings.schedule_id) return sayOnce("");
   const schedule = await chosenBackupSchedule(settings.schedule_id);
   if (!schedule) return sayOnce("Backups: the schedule chosen in Settings → Data retention no longer exists, so no backup runs. Choose another there.");
-  const { scheduleRuns } = await import("@/lib/integrations/schedule-run");
   if (!scheduleRuns(schedule.status)) return sayOnce(`Backups: the schedule "${schedule.name}" is not Active, so no backup runs.`);
   sayOnce("");
   if (backupRunning()) return;
@@ -128,6 +224,18 @@ export function startBackupSchedule(): void {
   const timer = setInterval(() => void check().catch((err) => console.warn("Backups: the schedule could not be read:", (err as Error)?.message ?? err)), CHECK_MS);
   timer.unref?.();
   g[TIMER_KEY] = timer;
+}
+
+/**
+ * When backups run, in one sentence. `halted`: a schedule is chosen and no backup will run on it
+ * (it is gone, not Active, or has no time to come).
+ */
+export function backupNote(scheduleId: string, schedule: BackupSchedule | null, next: Date | null, zone: string): { note: string; halted: boolean } {
+  if (!scheduleId) return { note: "By hand only: no schedule is chosen, so a backup is made when someone presses Back up now or runs npm run backup.", halted: false };
+  if (!schedule) return { note: "The schedule that was chosen no longer exists, so no backup runs. Choose another.", halted: true };
+  if (!scheduleRuns(schedule.status)) return { note: `The schedule "${schedule.name}" is not Active, so no backup runs.`, halted: true };
+  if (!next) return { note: `The schedule "${schedule.name}" has no time to come, so no backup runs.`, halted: true };
+  return { note: `Next backup: ${whenPhrase(next, zone)} (${zone}).`, halted: false };
 }
 
 export type BackupState = {
@@ -152,9 +260,7 @@ export async function backupState(): Promise<BackupState> {
   const running = backupRunning();
   const settings = normalizeBackupSettings(getSiteSettingsFixture().backups);
   const { adapter } = await import("@/lib/data/adapter");
-  const { scheduleRuns } = await import("@/lib/integrations/schedule-run");
   const { installTimeZone } = await import("@/lib/settings/install-time-zone");
-  const { whenPhrase } = await import("@/lib/schedules/occurrences");
   const zone = installTimeZone();
   const all = adapter.listRecords ? await adapter.listRecords({ type_api_name: "schedule" }) : [];
   const schedules = all
@@ -163,12 +269,7 @@ export async function backupState(): Promise<BackupState> {
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const schedule = await chosenBackupSchedule(settings.schedule_id);
   const next = nextBackup(schedule, new Date(), zone);
-  let note: string;
-  if (!settings.schedule_id) note = "By hand only: no schedule is chosen, so a backup is made when someone presses Back up now or runs npm run backup.";
-  else if (!schedule) note = "The schedule that was chosen no longer exists, so no backup runs. Choose another.";
-  else if (!scheduleRuns(schedule.status)) note = `The schedule "${schedule.name}" is not Active, so no backup runs.`;
-  else if (!next) note = `The schedule "${schedule.name}" has no time to come, so no backup runs.`;
-  else note = `Next backup: ${whenPhrase(next, zone)} (${zone}).`;
+  const { note } = backupNote(settings.schedule_id, schedule, next, zone);
   return {
     schedule_id: settings.schedule_id,
     schedule: schedule ? { id: schedule.id, name: schedule.name, status: schedule.status } : null,

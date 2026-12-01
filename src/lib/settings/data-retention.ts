@@ -6,6 +6,8 @@
  */
 
 export type DataRetentionSettings = {
+  /** A backup VBA runs (by the schedule or Back up now) is stopped when it has not finished after this many minutes (1.0.42). */
+  backup_minutes: number;
   /** `npm run backup` keeps this many backups in the backup folder; older ones are deleted after a run that succeeded. */
   backups_kept: number;
   /** An uploaded file or picture no record names is deleted once it is this many days old. */
@@ -24,6 +26,7 @@ export type RetentionKey = keyof DataRetentionSettings;
 
 /** The limits a new install starts with, and what each may be set to. */
 export const RETENTION_LIMITS: Record<RetentionKey, { label: string; unit: string; initial: number; min: number; max: number }> = {
+  backup_minutes: { label: "Backup time limit", unit: "minutes", initial: 120, min: 1, max: 10_080 },
   backups_kept: { label: "Backups kept", unit: "backups", initial: 1, min: 1, max: 100 },
   unused_files_days: { label: "Files no record uses", unit: "days", initial: 30, min: 1, max: 3650 },
   mail_log_days: { label: "Mail log", unit: "days", initial: 90, min: 1, max: 3650 },

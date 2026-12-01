@@ -561,7 +561,7 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/records/{id}/relations",
     auth: "session",
-    summary: "The record's bridges from both ends: `groups` (one per kind its type takes part in, with the bridge's own fields and a note such as when an integration next runs), plus outbound and inbound lists (1.0.35).",
+    summary: "The record's bridges from both ends: `groups` (one per kind its type takes part in, with the bridge's own fields and a note such as when an integration next runs), plus outbound and inbound lists (1.0.35). 1.0.42: used_by, what follows this record so a change to it can be weighed first: total, parts (the bridged records that use it, counted per type) and settings (a setting that names it, such as Backups on a Schedule); null for a type nothing can use.",
   },
   {
     group: "Records",
@@ -596,7 +596,7 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/catalog/relation-kinds",
     auth: "session",
-    summary: "The kinds of bridge: the two types each joins, its heading from each end, the fields a bridge carries (1.0.35).",
+    summary: "The kinds of bridge: the two types each joins, its heading from each end, the fields a bridge carries (1.0.35). 1.0.42: user, the end (source or target) that uses the other.",
   },
   {
     group: "Catalog",
@@ -813,10 +813,18 @@ export const API_RESOURCES: ApiResource[] = [
   {
     group: "Settings",
     method: "GET",
+    path: "/api/alerts",
+    auth: "session",
+    summary:
+      "What is wrong now that an administrator should know (1.0.42): a list of { key, text, href, link }. backup-failed while the last backup VBA ran failed; backup-halted while a backup schedule is chosen that will run nothing (gone, not Active, no time to come). Empty when all is well, and for a user who is not an administrator. The app shows these lines at the top of every page.",
+  },
+  {
+    group: "Settings",
+    method: "GET",
     path: "/api/settings/retention",
     auth: "admin",
     summary:
-      "Data retention (1.0.40): data_retention (the six limits: backups_kept, unused_files_days, mail_log_days, request_log_days, server_log_mb, signin_links_days), limits (label, unit, min, max of each), and storage: the database's size by table and by record type, and each folder on disk with its path, files and bytes (uploads, backups with a list, the server log, removed values), plus the uploaded files no record uses. 1.0.41: backups (schedule_id, schedule, schedules that can be chosen, next, note, running, last: how the last backup VBA ran ended).",
+      "Data retention (1.0.40): data_retention (the seven limits: backup_minutes (1.0.42), backups_kept, unused_files_days, mail_log_days, request_log_days, server_log_mb, signin_links_days), limits (label, unit, min, max of each), and storage: the database's size by table and by record type, and each folder on disk with its path, files and bytes (uploads, backups with a list, the server log, removed values), plus the uploaded files no record uses. 1.0.41: backups (schedule_id, schedule, schedules that can be chosen, next, note, running, last: how the last backup VBA ran ended).",
   },
   {
     group: "Settings",
@@ -832,7 +840,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/backup",
     auth: "admin",
     summary:
-      "Backups (1.0.41): the Schedule they run on and its next time, running (a backup under way, or null), last (the last backup VBA ran: started_at, finished_at, ok, trigger schedule or button, name and bytes, or message when it failed) and list (the backups in the backup folder, newest first).",
+      "Backups (1.0.41): the Schedule they run on and its next time, running (a backup under way, or null), last (the last backup VBA ran: started_at, finished_at, ok, trigger schedule or button, name and bytes, or message when it failed) and list (the backups in the backup folder, newest first). 1.0.42: on a run by the schedule that failed, last.mailed (how many administrators were told by mail) or last.mail_off (true: no system mailbox is set).",
   },
   {
     group: "Settings",
@@ -840,7 +848,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/backup",
     auth: "admin",
     summary:
-      "Back up now. Answers 202 at once; the run goes on by itself: ask GET until running is null, then last is that run. 409 BACKUP_RUNNING when one is under way. A run that succeeds replaces the last backup (down to backups_kept); one that fails keeps nothing.",
+      "Back up now. Answers 202 at once; the run goes on by itself: ask GET until running is null, then last is that run. 409 BACKUP_RUNNING when one is under way. A run that succeeds replaces the last backup (down to backups_kept); one that fails keeps nothing. 1.0.42: a run that has not finished after backup_minutes is stopped and counts as failed.",
   },
   {
     group: "Settings",

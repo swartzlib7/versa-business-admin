@@ -4,6 +4,7 @@
  * Settings → Data retention → Configuration (1.0.40, state_data_retention.md): the limit on each
  * thing an install accumulates, what the install holds now, and where each thing lives on disk.
  * 1.0.41: Backups, the Schedule they run on, Back up now, and how the last run ended.
+ * 1.0.42: the Backup time limit, and whether the administrators were told of a run that failed.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { DataRetentionSettings, RetentionKey } from "@/lib/settings/data-retention";
 import type { StorageReport } from "@/lib/retention/storage";
 import type { BackupState } from "@/lib/retention/backup-run";
+import { ALERTS_CHANGED } from "@/components/shell/admin-alerts";
 
 type Limits = Record<RetentionKey, { label: string; unit: string; initial: number; min: number; max: number }>;
 type Answer = { data_retention: DataRetentionSettings; limits: Limits; backups: BackupState; storage: StorageReport };
@@ -20,6 +22,7 @@ const td = "px-4 py-2 align-top";
 
 /** What each limit does, in the words of the screen. */
 const WHAT: Record<RetentionKey, string> = {
+  backup_minutes: "A backup VBA runs (by the schedule or Back up now) that has not finished after this many minutes is stopped and counts as a run that failed, so a run that hangs cannot hold back the ones after it. A change reaches a run that is under way. A run by npm run backup has no limit.",
   backups_kept: "A backup run that succeeds (by the schedule, Back up now or npm run backup) deletes older backups, so this many stay. With 1, each run replaces the last backup. Copy a backup somewhere else to keep it.",
   unused_files_days: "An uploaded file or picture that no record names any more is deleted once it is this many days old. A file from before this install began to check is counted from that day.",
   mail_log_days: "A mail log row is deleted after this many days.",
@@ -77,6 +80,8 @@ export function DataRetentionPanel() {
 
   const take = useCallback((data: Answer) => {
     setAnswer(data);
+    // What this screen just read may have changed what the top of the page says (a backup that succeeded).
+    window.dispatchEvent(new Event(ALERTS_CHANGED));
     setDraft(Object.fromEntries(Object.entries(data.data_retention).map(([key, value]) => [key, String(value)])));
     setScheduleDraft(data.backups.schedule_id);
   }, []);
@@ -151,6 +156,17 @@ export function DataRetentionPanel() {
   const { limits, storage, backups } = answer;
   const last = backups.last;
   const lastBy = last ? (last.trigger === "button" ? "by Back up now" : `by the schedule "${last.schedule ?? ""}"`) : "";
+  // Only a run on the schedule that failed is mailed (the person who pressed Back up now sees how it ended).
+  const lastTold =
+    !last || last.ok || last.trigger !== "schedule"
+      ? ""
+      : last.mail_off
+        ? " No one was told by mail: no system mailbox is set (E-Mail Delivery)."
+        : last.mailed === undefined
+          ? " The administrators are being told by mail."
+          : last.mailed === 0
+            ? " No administrator could be told by mail (see the Mail log)."
+            : ` ${count(last.mailed)} administrator${last.mailed === 1 ? " was" : "s were"} told by mail.`;
   const chosenListed = backups.schedules.some((s) => s.id === backups.schedule_id);
   const keys = Object.keys(limits) as RetentionKey[];
   const changed = keys.some((key) => draft[key] !== String(answer.data_retention[key]));
@@ -212,7 +228,7 @@ export function DataRetentionPanel() {
       <Section
         id="backups"
         title="Backups"
-        lead="VBA makes a backup at the times of the schedule chosen here, and when Back up now is pressed. A backup holds the database, the settings files and the uploaded files. A run that succeeds replaces the last backup, down to Backups kept above; a run that fails keeps nothing and deletes nothing."
+        lead="VBA makes a backup at the times of the schedule chosen here, and when Back up now is pressed. A backup holds the database, the settings files and the uploaded files. A run that succeeds replaces the last backup, down to Backups kept above; a run that fails keeps nothing and deletes nothing. A run on the schedule that fails is mailed to every active administrator when a system mailbox is set, and while the last run failed every administrator sees a line at the top of each page."
       >
         <div className="flex flex-wrap items-center gap-2 px-4">
           <label className="text-sm font-medium" htmlFor="backup-schedule">Backup schedule</label>
@@ -251,7 +267,7 @@ export function DataRetentionPanel() {
             <p className={(last.ok ? "text-muted-foreground" : "text-destructive") + " [overflow-wrap:anywhere]"} role={last.ok ? undefined : "alert"} data-backup-last={last.ok ? "ok" : "failed"}>
               {last.ok
                 ? `The last backup VBA ran: ${when(last.started_at)}, ${lastBy}: ${last.name ?? "written"}${last.bytes ? ` (${formatBytes(last.bytes)})` : ""}.`
-                : `The last backup VBA ran failed: ${when(last.started_at)}, ${lastBy}. ${last.message ?? ""} It is not tried again before the schedule's next time; Back up now tries at once.`}
+                : `The last backup VBA ran failed: ${when(last.started_at)}, ${lastBy}. ${last.message ?? ""} It is not tried again before the schedule's next time; Back up now tries at once.${lastTold}`}
             </p>
           ) : (
             <p className="text-muted-foreground" data-backup-last="none">VBA has not run a backup on this install yet.</p>

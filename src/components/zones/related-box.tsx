@@ -9,6 +9,9 @@
  *
  * The box knows no kind by name: headings, fields and the note under a heading (when a Schedule's
  * next time is, which timer an Integration runs on) all come from GET /api/records/<id>/relations.
+ *
+ * 1.0.42: "Used by", first in the box: how many things follow this record (the bridged records
+ * that use it, per type, and the settings that name it), so a change to it can be weighed first.
  */
 import { useCallback, useEffect, useState } from "react";
 import { sortByLabel } from "@/lib/ui/sort-options";
@@ -26,6 +29,7 @@ type Group = {
   note?: string;
   rows: Row[];
 };
+type UsedBy = { total: number; parts: Array<{ type: string; label: string; count: number }>; settings: Array<{ label: string; detail: string; href?: string; link?: string }> };
 type OtherRow = { id: string; target_name?: string; source_name?: string; target_type_label?: string; source_type_label?: string; relation_kind: string };
 type Choice = { id: string; name: string };
 
@@ -189,6 +193,7 @@ function AddRow({ group, recordId, onDone }: { group: Group; recordId: string; o
 export function RelatedBox({ recordId, accent }: { recordId: string; accent: string }) {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [other, setOther] = useState<OtherRow[]>([]);
+  const [usedBy, setUsedBy] = useState<UsedBy | null>(null);
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -198,9 +203,10 @@ export function RelatedBox({ recordId, accent }: { recordId: string; accent: str
     const controller = new AbortController();
     void fetch(`/api/records/${encodeURIComponent(recordId)}/relations`, { credentials: "include", signal: controller.signal })
       .then((r) => (r.ok ? r.json() : { data: {} }))
-      .then((json: { data?: { groups?: Group[]; other?: OtherRow[] } }) => {
+      .then((json: { data?: { groups?: Group[]; other?: OtherRow[]; used_by?: UsedBy | null } }) => {
         setGroups(json.data?.groups ?? []);
         setOther(json.data?.other ?? []);
+        setUsedBy(json.data?.used_by ?? null);
       })
       .catch(() => undefined);
     return () => controller.abort();
@@ -223,6 +229,35 @@ export function RelatedBox({ recordId, accent }: { recordId: string; accent: str
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert" data-related-error>
           {error}
         </p>
+      ) : null}
+      {usedBy ? (
+        <div className="mb-4 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-sm" data-related-used-by={usedBy.total}>
+          <p>
+            <span className="font-medium">Used by {usedBy.total}</span>
+            {usedBy.total ? (
+              <span className="text-muted-foreground">
+                {" · "}
+                {[...usedBy.settings.map((s) => s.label), ...usedBy.parts.map((p) => `${p.label} ${p.count}`)].join(" · ")}
+              </span>
+            ) : null}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {usedBy.total ? "A change to this record reaches each of them." : "Nothing follows this record yet, so a change to it reaches nothing else."}
+          </p>
+          {usedBy.settings.map((s) => (
+            <p key={s.label} className="mt-1 text-xs" data-related-setting-use={s.label}>
+              <span className="font-medium">{s.label}:</span> {s.detail}
+              {s.href ? (
+                <>
+                  {" "}
+                  <a href={s.href} className="font-semibold underline-offset-2 hover:underline" style={{ color: accent }}>
+                    {s.link ?? "Open"}
+                  </a>
+                </>
+              ) : null}
+            </p>
+          ))}
+        </div>
       ) : null}
       <div className="space-y-5">
         {groups.map((group) => {

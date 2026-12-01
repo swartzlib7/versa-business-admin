@@ -19,6 +19,8 @@ export type RelationField = {
   help?: string;
 };
 
+export type KindSide = "source" | "target";
+
 export type RelationKind = {
   api_name: string;
   source_type: string;
@@ -29,6 +31,13 @@ export type RelationKind = {
   /** The same from the target's end. */
   target_label: string;
   target_add: string;
+  /**
+   * The end that uses the other (1.0.42): what it does or says follows the record at the other
+   * end, so a change there reaches it. An Integration runs at its Schedule's times, an Event
+   * happens at its Schedule's times and at its Location, Knowledge is about what it is joined to.
+   * The Related box counts these as "Used by" on the record that is used.
+   */
+  user: KindSide;
   fields: RelationField[];
 };
 
@@ -51,6 +60,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add an integration",
     target_label: "On these schedules",
     target_add: "Add to a schedule",
+    user: "target",
     fields: [TIMING],
   },
   {
@@ -61,6 +71,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add a schedule",
     target_label: "Events on this schedule",
     target_add: "Add an event",
+    user: "source",
     fields: [],
   },
   {
@@ -71,6 +82,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add a Location",
     target_label: "Schedules here",
     target_add: "Add a schedule",
+    user: "source",
     fields: [],
   },
   {
@@ -81,6 +93,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add a Location",
     target_label: "Events here",
     target_add: "Add an event",
+    user: "source",
     fields: [],
   },
   {
@@ -91,6 +104,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add a Location",
     target_label: "Knowledge",
     target_add: "Add knowledge",
+    user: "source",
     fields: [],
   },
   {
@@ -101,6 +115,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add an event",
     target_label: "Knowledge",
     target_add: "Add knowledge",
+    user: "source",
     fields: [],
   },
   {
@@ -111,6 +126,7 @@ export const RELATION_KINDS: RelationKind[] = [
     source_add: "Add a schedule",
     target_label: "Knowledge",
     target_add: "Add knowledge",
+    user: "source",
     fields: [],
   },
 ];
@@ -122,8 +138,6 @@ export function listRelationKinds(): RelationKind[] {
 export function getRelationKind(apiName: string): RelationKind | undefined {
   return RELATION_KINDS.find((kind) => kind.api_name === apiName);
 }
-
-export type KindSide = "source" | "target";
 
 /** The kinds a record of this type can take part in, with the end it stands at. */
 export function kindsForType(typeApiName: string): Array<{ kind: RelationKind; side: KindSide }> {

@@ -11,6 +11,8 @@ import { getSessionFromRequest, isAdmin, isAuthenticated } from '@/lib/auth';
 import { addBridge, relatedGroups } from '@/lib/relations/store';
 // Registers the words the Related box shows for an integration on a Schedule.
 import '@/lib/integrations/schedule-links';
+// Registers the setting that can name a Schedule: the one backups run on (1.0.42).
+import '@/lib/retention/backup-uses';
 
 // #249 Slice E2 (rev E section 3.2): both-way relation navigation. Returns
 // outbound relations (this record -> targets) and inbound relations
@@ -20,7 +22,9 @@ import '@/lib/integrations/schedule-links';
 // 1.0.35 (state_zone_erd.md "The model as confirmed"): also `groups`, one per kind of bridge this
 // record's type takes part in (src/lib/relations/kinds.ts), empty ones included, each with its
 // heading from this end, the bridge's own fields, and its rows. `other` lists bridges of a kind
-// that is not in the list of kinds. POST adds one bridge:
+// that is not in the list of kinds. 1.0.42: `used_by`, what uses this record (the bridged records
+// that follow it, per type, and the settings that name it; null for a type nothing can use), so a
+// change to it can be weighed first. POST adds one bridge:
 //   { "kind": "schedule_integration", "record_id": "<the other end>", "data": { "offset_minutes": 15 } }
 // from either end (or "organization_id" for a kind that joins an organization). A bridge's own
 // fields are changed, and a bridge removed, at /api/relations/<bridge id>.
@@ -153,6 +157,7 @@ export async function GET(
       outbound,
       inbound,
       groups: related?.groups ?? [],
+      used_by: related?.used_by ?? null,
       other: [...outbound, ...inbound].filter((row) => otherIds.has(row.id)),
     },
   });

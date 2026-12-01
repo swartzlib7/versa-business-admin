@@ -685,6 +685,7 @@ If a count is not zero and you want what is in those records, copy it into the f
 
 | Limit | Starts at | What it does |
 |---|---|---|
+| **Backup time limit** | 120 minutes | A backup VBA runs that has not finished after this many minutes is stopped and counts as one that failed, so a backup that hangs cannot hold back the ones after it (1.0.42) |
 | **Backups kept** | 1 | A backup run that succeeds deletes older backups, so this many stay. With 1, each run replaces the last backup. To keep one, copy it somewhere else |
 | **Files no record uses** | 30 days | An uploaded file or picture that no record names any more is deleted once it is this many days old. A file from before the install began to check (the upgrade to 1.0.40) is counted from that day |
 | **Mail log** | 90 days | A mail log row is deleted after this many days |
@@ -706,6 +707,14 @@ VBA makes a backup by itself: the database, the settings files and the uploaded 
 - **The last backup VBA ran** is shown with its time, what started it (the schedule or the button), its name and its size. A backup that failed is shown in red with the reason; nothing of it is kept, and the backup before it is still there. It is tried again at the schedule's next time, or at once with Back up now.
 - The list under it holds the backups there are. With **Backups kept** at 1 there is one: each backup replaces the last. **To keep a backup, have its folder copied somewhere else.**
 - The Schedule backups run on cannot be deleted. Choose another, or None, first.
+
+**When a backup fails (1.0.42).** You do not have to look: VBA tells the administrators.
+
+- **A line at the top of every page** says "The last backup failed", when, and what started it, with a link to this screen. It stays until a backup succeeds: put right what the reason names, then press **Back up now**. Another line shows when a backup schedule is chosen that will make no backup (it was deleted, is not Active, or has no time to come). Only administrators see these lines.
+- **A mail** goes to every active administrator when a backup on the schedule fails, if a system mailbox is set (Settings → E-Mail Delivery). It says which schedule, when, why, and when it is tried again. Under the failed backup the screen says how many administrators were told, or that no one was because no mailbox is set. A backup you started with Back up now is not mailed: you see how it ended.
+- **A backup that takes too long is stopped** at the Backup time limit and shown as failed, with that as the reason.
+
+**On the Schedule itself.** Open the Schedule (Environment → Schedule → Schedules): its Related box starts with **Used by**, the number of things that follow this Schedule: Backups (with when the next one is), and how many Integrations, Events and Knowledge. Look there before you change its times or its Status. Other records show the same line when something can follow them (a Location: its Schedules, Events and Knowledge).
 
 ### What the install holds
 
