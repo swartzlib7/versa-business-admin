@@ -9,6 +9,8 @@ import { isRecordTypeLookup } from "@/lib/catalog/lookup-targets";
 import { helpForField } from "@/lib/catalog/layout-to-fields";
 import { displayDateValue } from "@/lib/datetime-display";
 import { LineFieldSelect } from "@/components/statistics/line-field-select";
+import { useSortNames } from "@/components/listing/listing-sort";
+import { compareSortKeys, sortKeyOf, type SortKey } from "@/lib/listing/sort-key";
 
 import { useEffect, useMemo, useRef, useState, Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { cn } from "@/lib/utils";
@@ -1279,23 +1281,28 @@ export function EntityListing<T extends Record<string, unknown>>({
     }
     return out;
   }, [rows, criteria, getCell, formatCell, search, nameKey]);
+  // 1.0.43: a column sorts by what it shows (a pick list by its labels, a number by its size,
+  // a linked record by its name), not by the stored value behind it.
+  const sortField = useMemo(() => fields.find((f) => f.key === activeSort.key), [fields, activeSort.key]);
+  const tieField = useMemo(() => fields.find((f) => f.key === tieBreakKey), [fields, tieBreakKey]);
+  const sortNames = useSortNames(sortField);
+  const tieNames = useSortNames(tieField);
   const sortedRows = useMemo(() => {
     if (!activeSort.key) return filteredRows;
     const sign = activeSort.dir === "asc" ? 1 : -1;
-    const text = (row: T, key: string) => {
+    const keyOf = (row: T, key: string, field: ListingField | undefined, names: Map<string, string> | null): SortKey => {
       const raw = getCell(row, key);
-      if (sortCell) return sortCell(row, key, raw);
-      return formatCell ? formatCell(row, key, raw) : raw;
+      if (sortCell) return { num: null, text: sortCell(row, key, raw) };
+      if (formatCell) return { num: null, text: formatCell(row, key, raw) };
+      return sortKeyOf(field, raw, names);
     };
     return [...filteredRows].sort((a, b) => {
-      const primary = text(a, activeSort.key).localeCompare(text(b, activeSort.key), undefined, {
-        sensitivity: "base",
-      });
+      const primary = compareSortKeys(keyOf(a, activeSort.key, sortField, sortNames), keyOf(b, activeSort.key, sortField, sortNames));
       if (primary !== 0) return sign * primary;
       if (!tieBreakKey || tieBreakKey === activeSort.key) return 0;
-      return text(a, tieBreakKey).localeCompare(text(b, tieBreakKey), undefined, { sensitivity: "base" });
+      return compareSortKeys(keyOf(a, tieBreakKey, tieField, tieNames), keyOf(b, tieBreakKey, tieField, tieNames));
     });
-  }, [filteredRows, activeSort, getCell, formatCell, sortCell, tieBreakKey]);
+  }, [filteredRows, activeSort, getCell, formatCell, sortCell, tieBreakKey, sortField, tieField, sortNames, tieNames]);
 
   const [editor, setEditor] = useState<null | "new" | string>(null);
   // Expanded rows and the row editor match the visible width of the table

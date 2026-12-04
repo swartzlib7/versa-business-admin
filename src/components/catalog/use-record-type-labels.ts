@@ -9,7 +9,7 @@ const TTL_MS = 30_000;
 let cached: { at: number; labels: Promise<Map<string, string>> } | null = null;
 
 /** One request serves every cell of a listing; a renamed type shows after half a minute. */
-function loadRecordTypeLabels(): Promise<Map<string, string>> {
+export function loadRecordTypeLabels(): Promise<Map<string, string>> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.labels;
   const labels = fetch("/api/catalog/record-types?include_inactive=1", { credentials: "include" })
     .then((res) => (res.ok ? res.json() : { data: [] }))

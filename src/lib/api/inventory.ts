@@ -800,7 +800,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/system",
     auth: "session",
     summary:
-      "Modes, time_zone (the install zone, 1.0.21), sky_enabled, operator menu, public menu, and page_builder (content_mode, html_page_id, in_menu, menu_enabled, seo, sky, header_enabled, footer_enabled, width_unit, width_px). The first custom canvas cannot be removed.",
+      "Modes, time_zone (the install zone, 1.0.21), install_address (where people open this install, 1.0.43; \"\" until set), sky_enabled, operator menu, public menu, and page_builder (content_mode, html_page_id, in_menu, menu_enabled, seo, sky, header_enabled, footer_enabled, width_unit, width_px). The first custom canvas cannot be removed.",
   },
   {
     group: "Settings",
@@ -808,7 +808,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/system",
     auth: "admin",
     summary:
-      "Update modes, time_zone (an IANA zone name; new statistics take it, existing ones keep their own), sky_enabled, menus, and page_builder. Margins are pixels. Width unit is pct or px. The first custom canvas is kept if a payload omits it.",
+      "Update modes, time_zone (an IANA zone name; new statistics take it, existing ones keep their own), install_address (1.0.43: scheme and host only, such as https://admin.example.com, or \"\" for none; mail VBA sends by itself links there; 400 INVALID_INSTALL_ADDRESS says what is wrong), sky_enabled, menus, and page_builder. Margins are pixels. Width unit is pct or px. The first custom canvas is kept if a payload omits it.",
   },
   {
     group: "Settings",
@@ -832,7 +832,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/retention",
     auth: "admin",
     summary:
-      "Change limits: { data_retention: { mail_log_days: 30 } }. Only the keys given change; each is a whole number in its range (400 says which is not). A limit takes effect at the next sweep, write or backup run. 1.0.41: { backup_schedule_id: \"<a Schedule's id>\" } chooses the Schedule backups run on, \"\" none (by hand only); 400 INVALID_BACKUP_SCHEDULE when there is no such Schedule.",
+      "Change limits: { data_retention: { mail_log_days: 30 } }. Only the keys given change; each is a whole number in its range (400 says which is not). A limit takes effect at the next sweep, write or backup run. 1.0.41: { backup_schedule_id: \"<a Schedule's id>\" } chooses the Schedule backups run on, \"\" none (by hand only); 400 INVALID_BACKUP_SCHEDULE when there is no such Schedule. 1.0.43: { backup_tell: { admins: true, addresses: [\"ops@example.com\"] } } sets who a failed backup on the schedule is mailed to (either key or both; addresses is a list or text with commas, at most 20); 400 INVALID_BACKUP_TELL says what is wrong. When one part of a request is refused, no part is stored.",
   },
   {
     group: "Settings",
@@ -840,7 +840,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/backup",
     auth: "admin",
     summary:
-      "Backups (1.0.41): the Schedule they run on and its next time, running (a backup under way, or null), last (the last backup VBA ran: started_at, finished_at, ok, trigger schedule or button, name and bytes, or message when it failed) and list (the backups in the backup folder, newest first). 1.0.42: on a run by the schedule that failed, last.mailed (how many administrators were told by mail) or last.mail_off (true: no system mailbox is set).",
+      "Backups (1.0.41): the Schedule they run on and its next time, running (a backup under way, or null), last (the last backup VBA ran: started_at, finished_at, ok, trigger schedule or button, name and bytes, or message when it failed) and list (the backups in the backup folder, newest first). 1.0.42: on a run by the schedule that failed, last.mailed (how many administrators were told by mail) or last.mail_off (true: no system mailbox is set). 1.0.43: last.mail_to (how many addresses were to be told; 0 = nobody is set to be told) and tell: { admins, addresses, admin_addresses (active administrators with an address now), mail_active, install_address }.",
   },
   {
     group: "Settings",

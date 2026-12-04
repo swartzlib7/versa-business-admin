@@ -51,6 +51,8 @@ function SystemPanel() {
   const [publicLogin, setPublicLogin] = useState(true);
   const [timeZone, setTimeZone] = useState("");
   const [zoneDraft, setZoneDraft] = useState("");
+  const [installAddress, setInstallAddress] = useState("");
+  const [addressDraft, setAddressDraft] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,6 +67,8 @@ function SystemPanel() {
           setPublicLogin(json.data.public_login_enabled !== false);
           setTimeZone(String(json.data.time_zone ?? ""));
           setZoneDraft(String(json.data.time_zone ?? ""));
+          setInstallAddress(String(json.data.install_address ?? ""));
+          setAddressDraft(String(json.data.install_address ?? ""));
         }
       })
       .catch(() => setError("Could not load system modes."))
@@ -76,6 +80,7 @@ function SystemPanel() {
     maintenance_mode?: boolean;
     public_login_enabled?: boolean;
     time_zone?: string;
+    install_address?: string;
   }) => {
     setSaving(true);
     setError(null);
@@ -96,6 +101,8 @@ function SystemPanel() {
       setPublicLogin(json.data.public_login_enabled !== false);
       setTimeZone(String(json.data.time_zone ?? ""));
       setZoneDraft(String(json.data.time_zone ?? ""));
+      setInstallAddress(String(json.data.install_address ?? ""));
+      setAddressDraft(String(json.data.install_address ?? ""));
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -179,6 +186,43 @@ function SystemPanel() {
               onChange={setZoneDraft}
             />
             <Button type="submit" size="sm" disabled={saving || zoneDraft.trim() === timeZone}>
+              Save
+            </Button>
+          </form>
+        </div>
+        <Separator />
+        <div className="flex flex-wrap items-start justify-between gap-4" data-install-address-block>
+          <div className="max-w-lg space-y-1">
+            <p className="text-sm font-medium">Address of this install</p>
+            <p className="text-sm text-muted-foreground">
+              Where people open this install, for example https://admin.example.com. Mail that VBA
+              sends by itself (a backup that failed) links here. VBA cannot know the address, so
+              it is empty until it is set; such mail then names the screen in words, with no link.
+            </p>
+          </div>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void persist({ install_address: addressDraft.trim() });
+            }}
+          >
+            <input
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Address of this install"
+              data-install-address
+              placeholder="https://"
+              className="h-8 w-72 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              value={addressDraft}
+              onChange={(e) => setAddressDraft(e.target.value)}
+            />
+            <Button type="button" size="sm" variant="outline" onClick={() => setAddressDraft(window.location.origin)} data-install-address-here>
+              Use this address
+            </Button>
+            <Button type="submit" size="sm" disabled={saving || addressDraft.trim() === installAddress} data-install-address-save>
               Save
             </Button>
           </form>

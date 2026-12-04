@@ -575,6 +575,17 @@ VBA values stock at **average cost**. A receipt at a new price blends into the a
 
 Flags: **Low** (under the reorder level), **Below zero** (more went out than VBA saw come in: enter the missing receipt, or count), **No cost yet** (stock with no cost entered), **Check cost** (a reversal left the average unclear: count the product with a cost).
 
+### Sorting a list (1.0.43)
+
+Click a column heading to sort the list by that column; click it again to turn the order round. The list sorts by what you see in the column:
+
+- a pick list by the names of its values ("1 - Essential" before "2 - Important");
+- a number or an amount by its size (45 before 1200), empty cells first;
+- a linked record (an organization, a product, an account) by its name;
+- text by its letters, capitals aside, with a number inside it read as a number ("Bill 2" before "Bill 10").
+
+**Columns** adds or removes columns; your choice is kept in your browser. If a list offers two columns of the same name, the record type has two fields with that label: every record has a **Status** (Active, Archived), and the type may have a Status field of its own. Give that field another label (Settings → Records Editor → the type → the field → Label), for example "Plan status".
+
 ### Pick lists are alphabetical (1.0.31)
 
 Every list you pick from is in order of its names: organizations, Locations, products, contacts, users, record types, fields, and the values of a picklist ("Other" last). A picklist whose values follow a process or a sequence keeps its own order instead: a Status (Draft, Packed, Shipped, Delivered), a Priority, units of time. For a picklist you made, Records Editor → Picklist → the picklist → **Keep this order** says which it is.
@@ -711,7 +722,9 @@ VBA makes a backup by itself: the database, the settings files and the uploaded 
 **When a backup fails (1.0.42).** You do not have to look: VBA tells the administrators.
 
 - **A line at the top of every page** says "The last backup failed", when, and what started it, with a link to this screen. It stays until a backup succeeds: put right what the reason names, then press **Back up now**. Another line shows when a backup schedule is chosen that will make no backup (it was deleted, is not Active, or has no time to come). Only administrators see these lines.
-- **A mail** goes to every active administrator when a backup on the schedule fails, if a system mailbox is set (Settings → E-Mail Delivery). It says which schedule, when, why, and when it is tried again. Under the failed backup the screen says how many administrators were told, or that no one was because no mailbox is set. A backup you started with Back up now is not mailed: you see how it ended.
+- **A mail** goes to every active administrator when a backup on the schedule fails, if a system mailbox is set (Settings → E-Mail Delivery). It says which schedule, when, why, and when it is tried again. Under the failed backup the screen says how many addresses it was mailed to, or that no one was told and why. A backup you started with Back up now is not mailed: you see how it ended.
+- **Choose who gets that mail (1.0.43).** Under the backup schedule, "Who is told by mail when a backup on the schedule fails": leave **Every active administrator** ticked, or untick it; under **Also tell**, type other addresses with commas between them (a shared mailbox, someone with no account), then **Save**. The screen says in red when that leaves nobody to tell.
+- **A link in the mail (1.0.43).** In Settings → Modes, set **Address of this install** to the address you open VBA at (press **Use this address**, then **Save**). The mail then has a button that opens this screen.
 - **A backup that takes too long is stopped** at the Backup time limit and shown as failed, with that as the reason.
 
 **On the Schedule itself.** Open the Schedule (Environment → Schedule → Schedules): its Related box starts with **Used by**, the number of things that follow this Schedule: Backups (with when the next one is), and how many Integrations, Events and Knowledge. Look there before you change its times or its Status. Other records show the same line when something can follow them (a Location: its Schedules, Events and Knowledge).

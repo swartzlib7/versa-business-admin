@@ -17,7 +17,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { flushSiteSettings, getSiteSettingsFixture, upsertSiteSettingsFixture } from "@/lib/fixtures/site-settings";
 import { backupsDir } from "@/lib/retention/paths";
-import { backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, type BackupLast, type BackupSchedule, type BackupTrigger } from "@/lib/retention/backup-schedule";
+import { backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, type BackupLast, type BackupSchedule, type BackupTell, type BackupTrigger } from "@/lib/retention/backup-schedule";
 import { scheduleRuns } from "@/lib/integrations/schedule-run";
 import { whenPhrase } from "@/lib/schedules/occurrences";
 import { normalizeDataRetention } from "@/lib/settings/data-retention";
@@ -83,10 +83,10 @@ async function finish(running: BackupRunning, ok: boolean, output: string, reaso
   if (mail) {
     void import("@/lib/retention/backup-alert")
       .then((mod) => mod.mailBackupFailure(last))
-      .then((mailed) => {
-        if (normalizeBackupSettings(getSiteSettingsFixture().backups).last?.started_at === last.started_at) return store({ ...last, mailed });
+      .then(({ to, mailed }) => {
+        if (normalizeBackupSettings(getSiteSettingsFixture().backups).last?.started_at === last.started_at) return store({ ...last, mailed, mail_to: to });
       })
-      .catch((err) => console.warn("Backup: the administrators could not be told by mail:", (err as Error)?.message ?? err));
+      .catch((err) => console.warn("Backup: the failure could not be mailed:", (err as Error)?.message ?? err));
   }
 }
 
@@ -251,6 +251,12 @@ export type BackupState = {
   time_zone: string;
   running: BackupRunning | null;
   last: BackupLast | null;
+  /**
+   * Who a failed run on the schedule is mailed to (1.0.43), and what the mail needs: how many
+   * active administrators have an address now, whether a system mailbox is set, and the install's
+   * own address ("" = the mail has no link).
+   */
+  tell: { admins: boolean; addresses: string[]; admin_addresses: number; mail_active: boolean; install_address: string };
 };
 
 export async function backupState(): Promise<BackupState> {
@@ -270,6 +276,16 @@ export async function backupState(): Promise<BackupState> {
   const schedule = await chosenBackupSchedule(settings.schedule_id);
   const next = nextBackup(schedule, new Date(), zone);
   const { note } = backupNote(settings.schedule_id, schedule, next, zone);
+  const { adminAddresses } = await import("@/lib/retention/backup-alert");
+  const { mailIsActive } = await import("@/lib/mail/system-mail");
+  const { installAddress } = await import("@/lib/settings/install-address");
+  const tell = {
+    admins: settings.tell_admins,
+    addresses: settings.tell_addresses,
+    admin_addresses: (await adminAddresses()).length,
+    mail_active: await mailIsActive().catch(() => false),
+    install_address: installAddress(),
+  };
   return {
     schedule_id: settings.schedule_id,
     schedule: schedule ? { id: schedule.id, name: schedule.name, status: schedule.status } : null,
@@ -279,7 +295,14 @@ export async function backupState(): Promise<BackupState> {
     time_zone: zone,
     running,
     last: normalizeBackupSettings(getSiteSettingsFixture().backups).last ?? null,
+    tell,
   };
+}
+
+/** Store who a failed run on the schedule is mailed to (1.0.43), as `readBackupTell` read it. */
+export async function chooseBackupTell(patch: BackupTell): Promise<void> {
+  upsertSiteSettingsFixture({ backups: { ...normalizeBackupSettings(getSiteSettingsFixture().backups), ...patch } });
+  await flushSiteSettings();
 }
 
 /**

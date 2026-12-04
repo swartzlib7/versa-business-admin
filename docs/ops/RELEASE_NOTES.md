@@ -1,9 +1,27 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.42 (2026-12-01)
+**Current:** 1.0.43 (2026-12-03)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.43 — you choose who is told of a failed backup, and the mail links to the screen
+
+**No migration** when coming from 1.0.42, no upgrade step, no new libraries. Catalog seed pack `1.0.43-r1`. Upgrade steps are in the Ops Manual, §5.2.41.
+
+1.0.42 mailed a failed backup to every active administrator, and the mail named the screen in words. Both are now settings.
+
+- **Who is told.** Settings → Data retention → Backups has a new part, "Who is told by mail when a backup on the schedule fails": a tick for every active administrator (on, as before, until you turn it off) and **Also tell**, for other addresses with commas between them: an operations mailbox, or a person who has no account. At most 20. An address that is in both gets one mail. With the tick off and no address, nobody is mailed; the screen says so in red, and the line at the top of every page still shows.
+- **A link in the mail.** New setting **Address of this install** in Settings → Modes: where people open this install, for example `https://admin.example.com`. **Use this address** fills in the address your browser is at. When it is set, the mail carries a button and a line that open Settings → Data retention. VBA cannot know the address by itself (a backup fails with nobody signed in), so until it is set the mail names the screen in words, as before.
+- **The screen says what will happen:** how many administrators have an address now, in red when no system mailbox is set, and whether the mail will carry a link. Under a failed backup it says how many addresses it was mailed to, of how many.
+- **Scripts and agents:** `PUT /api/settings/retention { "backup_tell": { "admins": true, "addresses": ["ops@example.com"] } }`; `PUT /api/settings/system { "install_address": "https://admin.example.com" }`. A `PUT /api/settings/retention` that is refused for one of its parts now stores none of them.
+- **Left for later:** the address is not tried, so a wrong one gives a dead link; welcome and password-reset mail still take the address from the request (OI-58).
+
+Also in this release, two faults in lists:
+
+- **A column sorts by what it shows.** A click on a column heading sorted by the stored value behind the cell: a pick list by its developer values, so "2 - Important" could list above "1 - Essential"; a number as text, so 1200 came before 45; a linked record by its id. Now a pick list sorts by its labels, a number by its size, a linked record by its name, and text reads "Bill 2" before "Bill 10". Every list, no setting.
+- **No second column because of a label.** A record type with a field of its own labelled like one of the list's columns (a Custom type with its own "Status" beside the record's Status) opened its list with both. The list now opens with the record's own. The field is still there and can be added with **Columns**; give it a label of its own (Records Editor → the type → the field → Label), or the two cannot be told apart.
+- **Left for later:** whether a label the type already uses is refused (OI-60); a setting for the columns of a plain list type (OI-61); a record type is accepted under a division that does not exist (OI-62); the Filter does not find a linked record by its name (OI-63).
 
 ## 1.0.42 — a failed backup is told, a hung one is stopped, and a record says what uses it
 

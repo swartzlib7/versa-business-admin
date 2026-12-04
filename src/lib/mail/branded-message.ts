@@ -102,21 +102,27 @@ export function emailChangedNotice(input: { nextEmail: string }): MailMessage {
   return message;
 }
 
-/** A backup on the schedule failed (1.0.42): sent to every active administrator. */
-export function backupFailedMessage(input: { schedule: string; started: string; reason: string; next: string }): MailMessage {
+/**
+ * A backup on the schedule failed (1.0.42). Sent to whoever is set to be told (1.0.43): the
+ * active administrators, other addresses, or both; `link` is the screen's address when the
+ * install's own address is set, "" when it is not (the screen is then named in words only).
+ */
+export function backupFailedMessage(input: { schedule: string; started: string; reason: string; next: string; link: string; admins: boolean; others: number }): MailMessage {
   const { name } = brandBits();
   const what = `The backup on the schedule "${input.schedule}" that started ${input.started} failed.`;
   const kept = "Nothing from this run was kept, and no older backup was deleted.";
   const again = `${input.next ? `It is not tried again before the schedule's next time, ${input.next}.` : "The schedule has no time to come, so it is not tried again."} To try at once, sign in as an administrator and press Back up now in Settings → Data retention.`;
-  const who = "This message went to every active administrator.";
+  const list = `${input.others} other address${input.others === 1 ? "" : "es"}`;
+  const who = `This message went to ${input.admins ? "every active administrator" : ""}${input.admins && input.others ? " and to " : ""}${input.others ? list : ""}, as set in Settings → Data retention → Backups.`;
   const message = shell(
     "The backup failed",
     `<p>${escapeHtml(what)}</p>
      <p>Why: ${escapeHtml(input.reason)}</p>
      <p>${escapeHtml(kept)}</p>
      <p>${escapeHtml(again)}</p>
+     ${input.link ? button(escapeHtml(input.link), "Open Settings → Data retention") : ""}
      <p style="font-size:13px;color:#52525b;">${who}</p>`,
-    `${what}\nWhy: ${input.reason}\n${kept}\n${again}\n${who}`,
+    `${what}\nWhy: ${input.reason}\n${kept}\n${again}\n${input.link ? `${input.link}\n` : ""}${who}`,
   );
   message.subject = `${name}: the backup failed`;
   return message;

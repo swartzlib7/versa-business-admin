@@ -578,6 +578,8 @@ function ListingPanel({
     return () => controller.abort();
   }, [isDynamic, panel.recordTypeApiName, objectApiName, lineGroup]);
 
+  // 1.0.43: a catalog type's columns are named by the field's api_name, not by its label, so a
+  // second field that carries the label of a column ("Status") is not made a column with it.
   const columns = useMemo(() => {
     if (isDynamic && catalogFields.length > 0) {
       // O1: explicit per-field column control. A list-zone field is a column
@@ -592,30 +594,30 @@ function ListingPanel({
           if (objectApiName === "statistics") {
             return catalogFields
               .filter((f) => f.api_name === "name")
-              .map((f) => f.label);
+              .map((f) => f.api_name);
           }
           // 1.0.26: header fields with Show as column on are the list's columns (Shipments);
           // with none on, every header field is (the Columns picker adds the rest).
           const header = catalogFields.filter((f) => f.zone_role === "header");
           const chosen = header.filter((f) => f.show_in_column === true);
-          return (chosen.length ? chosen : header).map((f) => f.label);
+          return (chosen.length ? chosen : header).map((f) => f.api_name);
         }
         if (objectApiName === "statistics") {
           return [frequencyTypeLabel(statHeader?.frequencyType), "Stamp", "Value"];
         }
         return catalogFields
           .filter((f) => f.zone_role === "list" && f.show_in_column === true && f.active !== false)
-          .map((f) => f.label);
+          .map((f) => f.api_name);
       }
       if (objectApiName === "driver_pairing" || objectApiName === "executive_hat") {
-        const byApi = new Map(catalogFields.map((f) => [f.api_name, f.label]));
+        const known = new Set(catalogFields.map((f) => f.api_name));
         const preferred =
           objectApiName === "executive_hat"
             ? ["name", "status", "holder_ids"]
             : ["name", "target_record_type", "driver_id", "target_record_id"];
-        return preferred.map((key) => byApi.get(key)).filter((label): label is string => Boolean(label));
+        return preferred.filter((key) => known.has(key));
       }
-      return catalogFields.slice(0, 4).map((f) => f.label);
+      return catalogFields.slice(0, 4).map((f) => f.api_name);
     }
     if (panel.listColumns && panel.listColumns.length > 0) {
       return panel.listColumns;
@@ -664,7 +666,7 @@ function ListingPanel({
           lookupFilter: (f as { lookup_filter?: LookupFilter | null }).lookup_filter ?? null,
           unitOf: (f as { unit_of?: { product_field: string } | null }).unit_of ?? null,
           column:
-            (colSet.has(f.label) || colSet.has(f.api_name)) &&
+            colSet.has(f.api_name) &&
             !isAuditField(f.api_name) &&
             !f.is_secret &&
             f.api_name !== "configuration",

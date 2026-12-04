@@ -97,7 +97,7 @@ export function OrganizationLookupField({
 
 /** Organization names for listings (1.0.15): one fetch per page, shared by every cell. */
 let orgNamesPromise: Promise<Map<string, string>> | null = null;
-function loadOrgNames(): Promise<Map<string, string>> {
+export function loadOrgNames(): Promise<Map<string, string>> {
   orgNamesPromise ??= fetch("/api/organizations", { credentials: "include" })
     .then((r) => (r.ok ? r.json() : { data: [] }))
     .then((json: { data?: OrgRow[] }) => new Map((json.data ?? []).map((o) => [o.id, o.name ?? o.id])))

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, type BackupSchedule } from "./backup-schedule";
+import { TELL_ADDRESSES_MAX, backupDue, failureReason, nextBackup, normalizeBackupSettings, pastTimeLimit, readBackupTell, tellRecipients, type BackupSchedule } from "./backup-schedule";
 
 const ZONE = "America/New_York";
 /** Every day at 02:00 New York, from 1 Dec 2026 (07:00 UTC in winter). */
@@ -80,8 +80,8 @@ describe("backup schedule", () => {
 
 describe("backup settings", () => {
   it("start empty: by hand only", () => {
-    assert.deepEqual(normalizeBackupSettings(undefined), { schedule_id: "", schedule_since: "" });
-    assert.deepEqual(normalizeBackupSettings({ schedule_id: 7, schedule_since: "soon" }), { schedule_id: "", schedule_since: "" });
+    assert.deepEqual(normalizeBackupSettings(undefined), { schedule_id: "", schedule_since: "", tell_admins: true, tell_addresses: [] });
+    assert.deepEqual(normalizeBackupSettings({ schedule_id: 7, schedule_since: "soon" }), { schedule_id: "", schedule_since: "", tell_admins: true, tell_addresses: [] });
   });
 
   it("keep the last run, and drop one with no start", () => {
@@ -94,7 +94,7 @@ describe("backup settings", () => {
 describe("who was told of a failed run", () => {
   const failed = { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:40.000Z", ok: false, trigger: "schedule", message: "pg_dump exited 1" };
 
-  it("keeps how many administrators were mailed, none included", () => {
+  it("keeps how many addresses were mailed, none included", () => {
     assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 2 } }).last?.mailed, 2);
     assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 0 } }).last?.mailed, 0);
     assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: "2" } }).last?.mailed, undefined);
@@ -104,6 +104,57 @@ describe("who was told of a failed run", () => {
   it("keeps that no mailbox was set", () => {
     assert.equal(normalizeBackupSettings({ last: { ...failed, mail_off: true } }).last?.mail_off, true);
     assert.equal(normalizeBackupSettings({ last: failed }).last?.mail_off, undefined);
+  });
+});
+
+describe("who is told of a failed run (1.0.43)", () => {
+  it("tells the administrators until that is turned off, and nobody else until an address is set", () => {
+    const fresh = normalizeBackupSettings({});
+    assert.equal(fresh.tell_admins, true);
+    assert.deepEqual(fresh.tell_addresses, []);
+    const set = normalizeBackupSettings({ tell_admins: false, tell_addresses: ["ops@example.com", 7, "not an address"] });
+    assert.equal(set.tell_admins, false);
+    assert.deepEqual(set.tell_addresses, ["ops@example.com"]);
+  });
+
+  it("reads a change from a list or from text, lower case and without repeats", () => {
+    assert.deepEqual(readBackupTell({ admins: false, addresses: " Ops@Example.com, second@example.com;ops@example.com\n" }), {
+      value: { tell_admins: false, tell_addresses: ["ops@example.com", "second@example.com"] },
+    });
+    assert.deepEqual(readBackupTell({ addresses: ["a@example.com"] }), { value: { tell_addresses: ["a@example.com"] } });
+    assert.deepEqual(readBackupTell({ admins: true }), { value: { tell_admins: true } });
+    assert.deepEqual(readBackupTell({ addresses: "" }), { value: { tell_addresses: [] } });
+  });
+
+  it("refuses what it cannot store, and says why", () => {
+    const problem = (raw: unknown) => {
+      const read = readBackupTell(raw);
+      return "problem" in read ? read.problem : "";
+    };
+    assert.match(problem({}), /admins .* addresses/);
+    assert.match(problem(null), /admins .* addresses/);
+    assert.match(problem({ admins: "yes" }), /true or false/);
+    assert.equal(problem({ addresses: "ops@example.com, nobody" }), '"nobody" is not an e-mail address.');
+    assert.equal(problem({ addresses: ["a b@example.com"] }), '"a b@example.com" is not an e-mail address.');
+    assert.match(problem({ addresses: 7 }), /list of e-mail addresses/);
+    const many = Array.from({ length: TELL_ADDRESSES_MAX + 1 }, (_, i) => `p${i}@example.com`);
+    assert.match(problem({ addresses: many }), /At most 20 addresses can be told; 21 were given/);
+    assert.equal("value" in readBackupTell({ addresses: many.slice(1) }), true);
+  });
+
+  it("mails the administrators and the list once each, or only the list, or nobody", () => {
+    const admins = ["boss@example.com", "Ops@example.com"];
+    assert.deepEqual(tellRecipients({ tell_admins: true, tell_addresses: ["ops@example.com", "zed@example.com"] }, admins), ["boss@example.com", "ops@example.com", "zed@example.com"]);
+    assert.deepEqual(tellRecipients({ tell_admins: false, tell_addresses: ["zed@example.com"] }, admins), ["zed@example.com"]);
+    assert.deepEqual(tellRecipients({ tell_admins: false, tell_addresses: [] }, admins), []);
+    assert.deepEqual(tellRecipients({ tell_admins: true, tell_addresses: [] }, []), []);
+  });
+
+  it("keeps how many addresses were to be told", () => {
+    const failed = { started_at: "2026-12-01T07:00:20.000Z", finished_at: "2026-12-01T07:00:40.000Z", ok: false, trigger: "schedule", message: "pg_dump exited 1" };
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 0, mail_to: 0 } }).last?.mail_to, 0);
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 2, mail_to: 3 } }).last?.mail_to, 3);
+    assert.equal(normalizeBackupSettings({ last: { ...failed, mailed: 2 } }).last?.mail_to, undefined);
   });
 });
 

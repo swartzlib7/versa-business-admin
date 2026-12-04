@@ -29,11 +29,13 @@ export type BackupLast = {
   /** Why it failed, when it did. */
   message?: string;
   /**
-   * How many administrators were told of the failure by mail (1.0.42): a run on the schedule that
-   * failed is mailed to every active administrator. Not there until the mails have gone, and for
-   * a run that succeeded or that Back up now started.
+   * How many addresses were told of the failure by mail (1.0.42): a run on the schedule that
+   * failed is mailed to the addresses set to be told (1.0.43: `tell_admins`, `tell_addresses`).
+   * Not there until the mails have gone, and for a run that succeeded or that Back up now started.
    */
   mailed?: number;
+  /** How many addresses were to be told (1.0.43); 0 when nobody is set to be told. */
+  mail_to?: number;
   /** True when that mail could not go because no system mailbox is set (1.0.42). */
   mail_off?: boolean;
 };
@@ -43,8 +45,63 @@ export type BackupSettings = {
   schedule_id: string;
   /** When that Schedule was chosen (ISO); "" until a choice has been made on this install. */
   schedule_since: string;
+  /** 1.0.43: a failed run on the schedule is mailed to every active administrator. On until turned off. */
+  tell_admins: boolean;
+  /** 1.0.43: and to these addresses (an operations mailbox, a person with no account). Lower case, no repeats. */
+  tell_addresses: string[];
   last?: BackupLast;
 };
+
+/** The most addresses the "also tell" list holds. */
+export const TELL_ADDRESSES_MAX = 20;
+
+const ADDRESS = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+
+/**
+ * The "also tell" list as it is stored, from a list or from text with commas, semicolons or
+ * line ends between the addresses. Returns why it cannot be stored, when it cannot.
+ */
+function readTellAddresses(raw: unknown): { value: string[] } | { problem: string } {
+  const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,;\n]/) : null;
+  if (!parts) return { problem: "addresses is a list of e-mail addresses (or text with commas between them)." };
+  const out: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== "string") return { problem: "addresses is a list of e-mail addresses (or text with commas between them)." };
+    const address = part.trim().toLowerCase();
+    if (!address) continue;
+    if (address.length > 254 || !ADDRESS.test(address)) return { problem: `"${part.trim()}" is not an e-mail address.` };
+    if (!out.includes(address)) out.push(address);
+  }
+  if (out.length > TELL_ADDRESSES_MAX) return { problem: `At most ${TELL_ADDRESSES_MAX} addresses can be told; ${out.length} were given. Use one address that passes the mail on (a group or a shared mailbox).` };
+  return { value: out };
+}
+
+/** What a change to who is told holds: either key, or both. */
+export type BackupTell = { tell_admins?: boolean; tell_addresses?: string[] };
+
+/**
+ * A change to who is told, as the API takes it: `{ admins?: boolean, addresses?: list or text }`.
+ * Returns what to store, or why it cannot be stored.
+ */
+export function readBackupTell(raw: unknown): { value: BackupTell } | { problem: string } {
+  const row = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (!row || (row.admins === undefined && row.addresses === undefined)) return { problem: "backup_tell holds admins (true or false), addresses (a list of e-mail addresses), or both." };
+  if (row.admins !== undefined && typeof row.admins !== "boolean") return { problem: "backup_tell.admins is true or false." };
+  const value: BackupTell = {};
+  if (typeof row.admins === "boolean") value.tell_admins = row.admins;
+  if (row.addresses !== undefined) {
+    const read = readTellAddresses(row.addresses);
+    if ("problem" in read) return read;
+    value.tell_addresses = read.value;
+  }
+  return { value };
+}
+
+/** Everyone a failed run is mailed to: the administrators' addresses when they are told, then the list; no repeats, A to Z. */
+export function tellRecipients(settings: Pick<BackupSettings, "tell_admins" | "tell_addresses">, adminAddresses: string[]): string[] {
+  const all = [...(settings.tell_admins ? adminAddresses : []), ...settings.tell_addresses].map((a) => a.trim().toLowerCase()).filter(Boolean);
+  return [...new Set(all)].sort();
+}
 
 /** The Schedule a release makes on every install, and chooses, once (retention/backup-setup.ts). */
 export const BACKUP_SCHEDULE_EXTERNAL_ID = "ba_site:backup-schedule";
@@ -58,6 +115,8 @@ export function normalizeBackupSettings(raw: unknown): BackupSettings {
   const out: BackupSettings = {
     schedule_id: typeof row.schedule_id === "string" ? row.schedule_id.trim() : "",
     schedule_since: iso(row.schedule_since),
+    tell_admins: row.tell_admins !== false,
+    tell_addresses: Array.isArray(row.tell_addresses) ? row.tell_addresses.filter((a): a is string => typeof a === "string" && ADDRESS.test(a)).slice(0, TELL_ADDRESSES_MAX) : [],
   };
   const last = row.last && typeof row.last === "object" ? (row.last as Record<string, unknown>) : null;
   if (last && iso(last.started_at)) {
@@ -71,6 +130,7 @@ export function normalizeBackupSettings(raw: unknown): BackupSettings {
       ...(typeof last.bytes === "number" && Number.isFinite(last.bytes) ? { bytes: last.bytes } : {}),
       ...(typeof last.message === "string" && last.message ? { message: last.message } : {}),
       ...(typeof last.mailed === "number" && Number.isInteger(last.mailed) && last.mailed >= 0 ? { mailed: last.mailed } : {}),
+      ...(typeof last.mail_to === "number" && Number.isInteger(last.mail_to) && last.mail_to >= 0 ? { mail_to: last.mail_to } : {}),
       ...(last.mail_off === true ? { mail_off: true } : {}),
     };
   }

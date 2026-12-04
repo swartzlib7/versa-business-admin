@@ -101,6 +101,11 @@ export interface FixtureSiteSettings {
    * zone, so it no longer follows the process; new statistics take it as their Time zone.
    */
   time_zone?: string;
+  /**
+   * 1.0.43: the address people open this install at (settings/install-address.ts). Mail VBA
+   * sends by itself links here; empty until an administrator sets it.
+   */
+  install_address?: string;
 }
 
 const GLOBAL_KEY = "__versaSiteSettingsFixture__";
@@ -237,6 +242,7 @@ function parseSettings(raw: unknown): FixtureSiteSettings | null {
         ? parsed.site_pack_added.filter((key): key is string => typeof key === "string")
         : undefined,
       time_zone: isTimeZone(parsed.time_zone) ? parsed.time_zone.trim() : undefined,
+      install_address: typeof parsed.install_address === "string" && parsed.install_address ? parsed.install_address : undefined,
       data_retention: parsed.data_retention ? normalizeDataRetention(parsed.data_retention) : undefined,
       retention_since: typeof parsed.retention_since === "string" && !Number.isNaN(Date.parse(parsed.retention_since)) ? parsed.retention_since : undefined,
       backups: parsed.backups ? normalizeBackupSettings(parsed.backups) : undefined,
@@ -550,6 +556,7 @@ export function upsertSiteSettingsFixture(
         : normalizeEmailDelivery(current.email_delivery),
     site_pack_added: input.site_pack_added !== undefined ? input.site_pack_added : current.site_pack_added,
     time_zone: input.time_zone !== undefined ? input.time_zone : current.time_zone,
+    install_address: input.install_address !== undefined ? input.install_address : current.install_address,
     data_retention:
       input.data_retention !== undefined
         ? normalizeDataRetention({ ...normalizeDataRetention(current.data_retention), ...input.data_retention })

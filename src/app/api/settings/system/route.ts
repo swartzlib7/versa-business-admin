@@ -24,6 +24,7 @@ import {
   type EmailDeliverySettings,
 } from "@/lib/settings/email-delivery";
 import { isUiTheme, normalizeUiTheme } from "@/lib/ui-themes";
+import { installAddress, readInstallAddress } from "@/lib/settings/install-address";
 import { installTimeZone } from "@/lib/settings/install-time-zone";
 import { isTimeZone } from "@/lib/statistics/time-zone";
 
@@ -54,6 +55,7 @@ function modesFromStore() {
     email_delivery: publicEmailDelivery(normalizeEmailDelivery(settings.email_delivery)),
     public_default_theme: normalizeUiTheme(settings.public_default_theme),
     time_zone: installTimeZone(),
+    install_address: installAddress(),
   };
 }
 
@@ -108,6 +110,7 @@ export async function PUT(request: Request) {
     email_delivery?: EmailDeliverySettings;
     public_default_theme?: ReturnType<typeof normalizeUiTheme>;
     time_zone?: string;
+    install_address?: string;
   } = {};
   // 1.0.21: the install time zone. New statistics take it; existing ones keep their own.
   if (body.time_zone !== undefined) {
@@ -119,6 +122,14 @@ export async function PUT(request: Request) {
       );
     }
     patch.time_zone = zone;
+  }
+  // 1.0.43: the address people open this install at; mail VBA sends by itself links there.
+  if (body.install_address !== undefined) {
+    const read = readInstallAddress(body.install_address);
+    if ("problem" in read) {
+      return NextResponse.json({ error: { code: "INVALID_INSTALL_ADDRESS", message: read.problem } }, { status: 400 });
+    }
+    patch.install_address = read.value;
   }
   if (typeof body.demo_mode === "boolean") patch.demo_mode = body.demo_mode;
   if (typeof body.maintenance_mode === "boolean") {

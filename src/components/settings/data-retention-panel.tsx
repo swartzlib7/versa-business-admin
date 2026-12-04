@@ -75,7 +75,10 @@ export function DataRetentionPanel() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "sweep">("");
   const [scheduleDraft, setScheduleDraft] = useState("");
-  const [backupBusy, setBackupBusy] = useState<"" | "save" | "start">("");
+  const [backupBusy, setBackupBusy] = useState<"" | "save" | "start" | "tell">("");
+  const [tellAdmins, setTellAdmins] = useState(true);
+  const [tellDraft, setTellDraft] = useState("");
+  const [tellError, setTellError] = useState("");
   const [backupError, setBackupError] = useState("");
 
   const take = useCallback((data: Answer) => {
@@ -84,6 +87,8 @@ export function DataRetentionPanel() {
     window.dispatchEvent(new Event(ALERTS_CHANGED));
     setDraft(Object.fromEntries(Object.entries(data.data_retention).map(([key, value]) => [key, String(value)])));
     setScheduleDraft(data.backups.schedule_id);
+    setTellAdmins(data.backups.tell.admins);
+    setTellDraft(data.backups.tell.addresses.join(", "));
   }, []);
   const show = useCallback((got: { data?: Answer; error?: string }) => (got.data ? take(got.data) : setError(got.error ?? "")), [take]);
 
@@ -107,20 +112,26 @@ export function DataRetentionPanel() {
     return () => clearInterval(timer);
   }, [running, show]);
 
-  const backup = async (what: "save" | "start") => {
+  const backup = async (what: "save" | "start" | "tell") => {
     setBackupBusy(what);
     setBackupError("");
+    setTellError("");
+    const refused = what === "tell" ? setTellError : setBackupError;
     try {
+      const put = (body: unknown) => fetch("/api/settings/retention", { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
       const res =
         what === "save"
-          ? await fetch("/api/settings/retention", { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ backup_schedule_id: scheduleDraft }) })
-          : await fetch("/api/settings/backup", { method: "POST", credentials: "include" });
+          ? await put({ backup_schedule_id: scheduleDraft })
+          : what === "tell"
+            ? await put({ backup_tell: { admins: tellAdmins, addresses: tellDraft } })
+            : await fetch("/api/settings/backup", { method: "POST", credentials: "include" });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) setBackupError(json?.error?.message || "That did not work.");
-      if (what === "save" && res.ok) take(json.data as Answer);
-      else show(await fetchAnswer());
+      if (!res.ok) refused(json?.error?.message || "That did not work.");
+      if (what !== "start" && res.ok) take(json.data as Answer);
+      // A refused change keeps what was typed, so it can be corrected.
+      else if (what === "start") show(await fetchAnswer());
     } catch {
-      setBackupError("Network error. Please try again.");
+      refused("Network error. Please try again.");
     } finally {
       setBackupBusy("");
     }
@@ -163,10 +174,17 @@ export function DataRetentionPanel() {
       : last.mail_off
         ? " No one was told by mail: no system mailbox is set (E-Mail Delivery)."
         : last.mailed === undefined
-          ? " The administrators are being told by mail."
-          : last.mailed === 0
-            ? " No administrator could be told by mail (see the Mail log)."
-            : ` ${count(last.mailed)} administrator${last.mailed === 1 ? " was" : "s were"} told by mail.`;
+          ? " It is being mailed."
+          : last.mail_to === 0
+            ? " No one was told by mail: nobody was set to be told (below)."
+            : last.mailed === 0
+              ? " It could not be mailed to anyone (see the Mail log)."
+              : last.mail_to !== undefined && last.mailed < last.mail_to
+                ? ` It was mailed to ${count(last.mailed)} of ${count(last.mail_to)} addresses (see the Mail log for the rest).`
+                : ` It was mailed to ${count(last.mailed)} address${last.mailed === 1 ? "" : "es"}.`;
+  const tell = backups.tell;
+  const tellChanged = tellAdmins !== tell.admins || tellDraft.split(/[,;\n]/).map((a) => a.trim().toLowerCase()).filter(Boolean).join(", ") !== tell.addresses.join(", ");
+  const tellNobody = !tell.addresses.length && (!tell.admins || tell.admin_addresses === 0);
   const chosenListed = backups.schedules.some((s) => s.id === backups.schedule_id);
   const keys = Object.keys(limits) as RetentionKey[];
   const changed = keys.some((key) => draft[key] !== String(answer.data_retention[key]));
@@ -228,7 +246,7 @@ export function DataRetentionPanel() {
       <Section
         id="backups"
         title="Backups"
-        lead="VBA makes a backup at the times of the schedule chosen here, and when Back up now is pressed. A backup holds the database, the settings files and the uploaded files. A run that succeeds replaces the last backup, down to Backups kept above; a run that fails keeps nothing and deletes nothing. A run on the schedule that fails is mailed to every active administrator when a system mailbox is set, and while the last run failed every administrator sees a line at the top of each page."
+        lead="VBA makes a backup at the times of the schedule chosen here, and when Back up now is pressed. A backup holds the database, the settings files and the uploaded files. A run that succeeds replaces the last backup, down to Backups kept above; a run that fails keeps nothing and deletes nothing. A run on the schedule that fails is mailed to whoever is set to be told below, when a system mailbox is set, and while the last run failed every administrator sees a line at the top of each page."
       >
         <div className="flex flex-wrap items-center gap-2 px-4">
           <label className="text-sm font-medium" htmlFor="backup-schedule">Backup schedule</label>
@@ -272,6 +290,49 @@ export function DataRetentionPanel() {
           ) : (
             <p className="text-muted-foreground" data-backup-last="none">VBA has not run a backup on this install yet.</p>
           )}
+        </div>
+        <div className="space-y-2 border-t border-border/60 px-4 pt-3 text-sm" data-backup-tell>
+          <p className="font-medium">Who is told by mail when a backup on the schedule fails</p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={tellAdmins} onChange={(e) => setTellAdmins(e.target.checked)} data-backup-tell-admins />
+            <span>
+              Every active administrator ({count(tell.admin_addresses)} with an address now)
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="font-medium" htmlFor="backup-tell-addresses">Also tell</label>
+            <input
+              id="backup-tell-addresses"
+              data-backup-tell-addresses
+              className="min-w-72 flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm"
+              placeholder="ops@example.com, another@example.com"
+              value={tellDraft}
+              onChange={(e) => setTellDraft(e.target.value)}
+            />
+            <Button type="button" size="sm" onClick={() => void backup("tell")} disabled={backupBusy !== "" || !tellChanged} data-backup-tell-save>
+              {backupBusy === "tell" ? "Saving…" : "Save"}
+            </Button>
+          </div>
+          {tellError ? <p className="text-destructive" role="alert" data-backup-tell-error>{tellError}</p> : null}
+          <p className="text-muted-foreground">
+            Addresses with commas between them: an operations mailbox, or a person with no account here. Back up now is not mailed: whoever pressed it sees how it ended.
+          </p>
+          {tellNobody ? (
+            <p className="text-destructive" role="alert" data-backup-tell-nobody>
+              {tell.admins ? "No active administrator has an address, and no other address is set" : "The administrators are not told, and no other address is set"}: a failed backup is mailed to no one.
+            </p>
+          ) : null}
+          {tell.mail_active ? null : (
+            <p className="text-destructive" role="alert" data-backup-tell-no-mailbox>
+              No system mailbox is set, so no mail can go. <a className="underline" href="/settings?tab=email">Open Settings → E-Mail Delivery</a>
+            </p>
+          )}
+          <p className="text-muted-foreground [overflow-wrap:anywhere]" data-backup-tell-link={tell.install_address ? "set" : "none"}>
+            {tell.install_address
+              ? `The mail links to ${tell.install_address}/settings?tab=retention. `
+              : "The mail has no link, because this install's address is not set. "}
+            <a className="underline" href="/settings?tab=modes">{tell.install_address ? "Change the address in Settings → Modes" : "Set Address of this install in Settings → Modes"}</a>
+          </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[500px] border-collapse text-sm" data-backup-list>
