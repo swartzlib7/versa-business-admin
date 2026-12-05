@@ -13,7 +13,7 @@ export function serverLogDir(): string {
   return path.join(dataDir(), "logs");
 }
 
-/** What `removeRetired` (an upgrade's clean-up step) wrote before taking values out of records. */
+/** What a release's clean-up step wrote before taking removed values out of records (state_upgradability.md §11.3). */
 export function removedDir(): string {
   return path.join(dataDir(), "removed");
 }

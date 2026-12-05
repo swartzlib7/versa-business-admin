@@ -93,7 +93,7 @@ function toInt(raw: unknown): number | null {
  * Parse + validate a header configuration. Returns every violation, not just
  * the first - the UI form shows all errors, the API returns them in one body.
  * `installZone` is used when the statistic has no Time zone of its own yet
- * (a new form; a statistic stored before 1.0.21 until the start-up step fills it).
+ * (a new form).
  */
 export function parseStatHeaderConfig(data: Record<string, unknown>, installZone: string): StatHeaderParse {
   const errors: string[] = [];

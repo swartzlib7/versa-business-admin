@@ -1,7 +1,6 @@
 /**
  * The install's time zone (1.0.21, state_statistics_environment.md "Time zones").
- * Server only. A statistic's own Time zone wins; this is the default for new statistics
- * and for any statistic stored before 1.0.21.
+ * Server only. A statistic's own Time zone wins; this is the default for new statistics.
  */
 import { getSiteSettingsFixture, upsertSiteSettingsFixture } from "@/lib/fixtures/site-settings";
 import { hostTimeZone, isTimeZone } from "@/lib/statistics/time-zone";

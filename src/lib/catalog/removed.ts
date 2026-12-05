@@ -7,12 +7,17 @@
  *      that sets a new value is refused. Records keep the values they hold.
  *   2. Removed, in a later release, once no code reads or writes it. Its definition is deleted
  *      from the seed, the code that only served it is deleted with it, and it is listed here.
- *      On the first start of that release the clean-up step (upgrade/remove-retired.ts) writes
- *      the values records still hold to a file and takes them out of the records.
+ *      On the first start of that release its clean-up step writes the values records still
+ *      hold to a file and takes them out of the records (state_upgradability.md §11.3).
  *
  * This list is what the clean-up step works from, what keeps a removed definition from coming
  * back out of an install's stored catalog, and what stops a later release giving an old name a
  * second meaning (lifecycle.test.ts). Entries are never edited; a list this short may stay.
+ *
+ * 1.0.45: every clean-up step so far (1.0.36 to 1.0.40) is older than the oldest version an
+ * install upgrades from (1.0.43) and is deleted with its routine, `removeRetired`
+ * (src/lib/upgrade/remove-retired.ts as of 1.0.44). The entries stay for the other two uses.
+ * The next release that removes something brings the routine back with its step.
  */
 
 export type RemovedField = {

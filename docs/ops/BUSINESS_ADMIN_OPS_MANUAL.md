@@ -453,9 +453,9 @@ Public GitHub is **`main`**. This checkout is pull-only. Do not commit product c
 
 **Every upgrade runs `npm run db:migrate`**, even when the version notes below say "No new migration". It only applies migrations the database does not have yet, so on a current database it changes nothing. Run it before the new process serves traffic.
 
-**The oldest version to upgrade from is 1.0.17** (since 1.0.37). An install on 1.0.17 or newer goes to the newest version in one upgrade. An older install first upgrades to 1.0.17 and is started once (install release 1.0.17 with the usual steps), and then upgrades to the newest. `npm run db:migrate` refuses an older install and changes nothing (§5.2.35).
+**The oldest version to upgrade from is 1.0.43** (since 1.0.45; from 1.0.37 to 1.0.44 it was 1.0.17). An install on 1.0.43 or newer goes to the newest version in one upgrade. An older install first upgrades to 1.0.43 and is started once (install release 1.0.43 with the usual steps; §5.2.1 to §5.2.41 below are the notes for that upgrade), and then upgrades to the newest. `npm run db:migrate` refuses an older install, and one whose 1.0.43 upgrade steps did not finish, and changes nothing (§5.2.43).
 
-**Skipping versions:** go straight to the newest version in **one** upgrade (back up, pull, `npm ci`, `npm run db:migrate`, build, restart). Do not deploy the versions in between one by one. **Before the first start, do the "Before the first start" step of every skipped version** (today only §5.2.15, the data key, when coming from 1.0.17 or older): some settings only take effect if they are in place on that start. The one `npm run db:migrate` applies every missing migration (1.0.9 brings `0020`), and the first start rebases the catalog onto the newest seed pack, so all new fields and types arrive together. Then read the §5.2.x section of every skipped version, oldest first, for its notes on existing data. Check the installed version first: `curl -sS localhost:<port>/api/health`.
+**Skipping versions:** go straight to the newest version in **one** upgrade (back up, pull, `npm ci`, `npm run db:migrate`, build, restart). Do not deploy the versions in between one by one. **Before the first start, do the "Before the first start" step of every skipped version** (none from 1.0.43 on; on the way to 1.0.43 only §5.2.15, the data key, when coming from 1.0.17 or older): some settings only take effect if they are in place on that start. The one `npm run db:migrate` applies every missing migration (1.0.9 brings `0020`), and the first start rebases the catalog onto the newest seed pack, so all new fields and types arrive together. Then read the §5.2.x section of every skipped version, oldest first, for its notes on existing data. Check the installed version first: `curl -sS localhost:<port>/api/health`.
 
 ### 5.2.1 Existing install to 1.0.4
 
@@ -952,6 +952,21 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.43, no upgrade step
 
 Health reports `"version":"1.0.44"`.
 
+### 5.2.43 Existing install to 1.0.45 (the oldest version to upgrade from is 1.0.43)
+
+Same steps as §5.2.1. **One migration** (`0034`: it deletes one row that only marked an upgrade step as run). No upgrade step, no new libraries. Catalog seed pack `1.0.45-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or 1.0.44**.
+- **An older install:** install release 1.0.43 with the usual steps (back up, `npm ci`, `npm run db:migrate`, build, restart), start it once and check Records Editor → Retired → "Upgrade steps" says **Done** on all fifteen rows. Then upgrade to this release. `npm run db:migrate` of this release refuses an older install: "This install was last run on a release older than 1.0.43 ... Upgrade to 1.0.43 first and start it once, then upgrade to this release. Nothing was changed."
+- **An install on 1.0.43 or 1.0.44 with an unfinished upgrade step:** `npm run db:migrate` prints "This install did not finish N upgrade step(s) of 1.0.43: <names> ... Nothing was changed" and stops. This release no longer has those steps, so it cannot finish them. Go back to 1.0.43 (or 1.0.44), start it, and read `.data/logs/server.log` for "Upgrade step <name> failed": the line says why. When a start prints no such line and the Retired tab shows every step Done, upgrade again.
+- **Starting 1.0.45 without `npm run db:migrate`** logs the same two messages on such an install, and carries on. Stop it, restore the backup, and do the upgrade in order.
+- **On the first start:** no line beginning "Upgrade step". The fifteen step names stay in the site settings (`upgrade_steps_done`) through this start and are taken out on the next one.
+- **Backups:** the schedule "Daily backup" is no longer made by an upgrade step but by the set-up of a new install. Your install's backup schedule, or your choice of none, is untouched.
+- **`.data/removed/`:** nothing writes there any more. The files from 1.0.36 to 1.0.40 can be deleted once you have checked them.
+- Check after the restart: health shows `"version":"1.0.45"`; Records Editor → Retired → "Upgrade steps" says **None.** and that installs older than 1.0.43 must upgrade to it first; Settings → Data retention → Backups names the schedule it named before.
+
+Health reports `"version":"1.0.45"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1060,6 +1075,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-12-04 | §5.2.43: upgrade to 1.0.45 (the oldest version to upgrade from is 1.0.43; `npm run db:migrate` refuses an older install and one with an unfinished upgrade step; migration 0034; no upgrade step is left; the Daily backup schedule is set-up of a new install). §5.2 opening: the rule restated for 1.0.43 |
 | 2026-12-04 | §5.2.42: upgrade to 1.0.44 (no migration, no step; a label another field of the same list has is refused; pairs from before are marked in Records Editor) |
 | 2026-12-04 | §5.2.41: lists sort by what they show; no second column because of a label (1.0.43) |
 | 2026-12-03 | §3.7 "When a backup fails" (who is told, the link) and §5.2.41: upgrade to 1.0.43 (no migration, no step) |

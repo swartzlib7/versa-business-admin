@@ -12,8 +12,6 @@ import type { LogoSurfaces, SkyEffects } from "@/lib/brand-display";
 import { clampSkyZoom, resolveLogoSurfaces, resolveSkyEffects, SKY_DENSITY_DEFAULT, SKY_STARS_ZOOM_DEFAULT, SKY_VARIANT_DEFAULT } from "@/lib/brand-display";
 import { applyMenuDefaults, normalizePageBuilder, type PageBuilderState } from "@/lib/public/page-builder";
 import { sanitizeMenuOrder } from "@/lib/nav";
-import { OLD_NAMES_STEP, renameSettingsOnRead } from "@/lib/upgrade/old-names";
-import { CELL_SHAPE_STEP, noteCopiedKeys } from "@/lib/upgrade/page-builder-layers";
 import { resolveBrandLogoUrl } from "@/lib/public/brand-seed";
 import { normalizeUiTheme, type UiTheme } from "@/lib/ui-themes";
 import { isPostgresDataSource } from "@/lib/db/data-source";
@@ -92,8 +90,9 @@ export interface FixtureSiteSettings {
    */
   site_pack_added?: string[];
   /**
-   * 1.0.33: one-time upgrade steps this install has run (e.g. statistics/feed-upgrade.ts). A step
-   * named here never runs again, so what it changed can be changed back.
+   * 1.0.33: one-time upgrade steps this install has run (upgrade/steps.ts). A step named here
+   * never runs again, so what it changed can be changed back. The key of a step a release has
+   * deleted is taken out again (1.0.45).
    */
   upgrade_steps_done?: string[];
   /**
@@ -328,13 +327,7 @@ export async function hydrateSiteSettings(): Promise<{ fresh: boolean }> {
     return { fresh: false };
   }
   g[HYDRATED_KEY] = true;
-  // 1.0.37: names from before 1.0.0 are rewritten once (upgrade/old-names.ts). Until that step is
-  // recorded they are renamed here, as they are read, so nothing sees an old name in memory.
-  const done = (key: string) => Array.isArray(body?.upgrade_steps_done) && body.upgrade_steps_done.includes(key);
-  const renamed = body && !done(OLD_NAMES_STEP);
-  // 1.0.38: the step `cell-shape` reports how many stored Rows and Cells held keys from before Elements.
-  if (body && !done(CELL_SHAPE_STEP)) noteCopiedKeys(body);
-  const fromDb = body ? parseSettings(renamed ? renameSettingsOnRead(body) : body) : null;
+  const fromDb = body ? parseSettings(body) : null;
   if (fromDb) {
     writeStore(fromDb);
     writeFile(fromDb);

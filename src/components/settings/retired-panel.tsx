@@ -196,9 +196,7 @@ export function RetiredPanel() {
         count={report.steps.length}
         lead={
           "Work a release does once on an install, on its first start. " +
-          (report.oldest_upgrade_from
-            ? `Installs older than ${report.oldest_upgrade_from} must upgrade to it first; steps from before it are deleted from VBA.`
-            : "The oldest version an install may upgrade from is not set yet, so no step has been deleted from VBA.")
+          `Installs older than ${report.oldest_upgrade_from} must upgrade to it first; steps from before it are deleted from VBA.`
         }
       >
         <table className="w-full min-w-[700px] border-collapse text-sm">

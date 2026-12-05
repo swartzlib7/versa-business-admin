@@ -16,7 +16,7 @@ import {
 } from "@/lib/fixtures/catalog";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { REMOVED_FIELDS, REMOVED_RECORD_TYPES, REMOVED_VALUES, REMOVED_VALUE_SETS, USER_OBJECT } from "@/lib/catalog/removed";
-import { OLDEST_UPGRADE_FROM, UPGRADE_STEPS, stepsPastTheFloor } from "@/lib/upgrade/steps";
+import { OLDEST_UPGRADE_FROM, UPGRADE_STEPS } from "@/lib/upgrade/steps";
 
 export type RetiredRow = {
   kind: "field" | "value";
@@ -40,8 +40,9 @@ export type LifecycleReport = {
   internal: Array<{ object: string; object_label: string; api_name: string; label: string; why: string }>;
   hidden_here: Array<{ object: string; object_label: string; api_name: string; label: string; shipped: boolean }>;
   removed: Array<{ kind: "field" | "record_type" | "value" | "value_set"; object: string; object_label: string; api_name: string; label: string; removed_in: string; note: string }>;
-  steps: Array<{ key: string; since: string; what: string; done: boolean; past_the_floor: boolean }>;
-  oldest_upgrade_from: string | null;
+  steps: Array<{ key: string; since: string; what: string; done: boolean }>;
+  /** An older install upgrades to this release first; steps from before it are deleted. */
+  oldest_upgrade_from: string;
 };
 
 function objectLabel(object: string): string {
@@ -104,13 +105,12 @@ export function lifecycleReport(stepsDone: string[] = []): LifecycleReport {
     ...REMOVED_VALUE_SETS.map((v) => ({ kind: "value_set" as const, object: v.api_name, object_label: `${v.label} (picklist)`, api_name: v.api_name, label: v.label, removed_in: v.removed_in, note: v.note })),
     ...REMOVED_VALUES.map((v) => ({ kind: "value" as const, object: v.value_set, object_label: `${listAllValueSets().find((s) => s.api_name === v.value_set)?.label ?? v.value_set} (picklist)`, api_name: v.api_value, label: v.label, removed_in: v.removed_in, note: v.note })),
   ];
-  const past = new Set(stepsPastTheFloor().map((s) => s.key));
   return {
     retired: byPlace(retired),
     internal: byPlace(internal),
     hidden_here: byPlace(hiddenHere),
     removed: byPlace(removed),
-    steps: UPGRADE_STEPS.map((s) => ({ key: s.key, since: s.since, what: s.what, done: stepsDone.includes(s.key), past_the_floor: past.has(s.key) })),
+    steps: UPGRADE_STEPS.map((s) => ({ key: s.key, since: s.since, what: s.what, done: stepsDone.includes(s.key) })),
     oldest_upgrade_from: OLDEST_UPGRADE_FROM,
   };
 }

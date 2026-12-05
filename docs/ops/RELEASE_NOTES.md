@@ -1,9 +1,24 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.44 (2026-12-04)
+**Current:** 1.0.45 (2026-12-04)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.45 — the oldest version to upgrade from is 1.0.43
+
+**Your install must be on 1.0.43 or 1.0.44 to take this release.** One migration (`0034`, it deletes one marker row). No upgrade step, no new libraries. Catalog seed pack `1.0.45-r1`. Upgrade steps are in the Ops Manual, §5.2.43.
+
+Since 1.0.37 an install as old as 1.0.17 could go to the newest version in one upgrade. Every release paid for that: the one-time repairs for those old installs (fifteen upgrade steps and the code behind them) stayed in VBA, and each release was tested on installs from five old versions. The oldest version is now 1.0.43, and what only older installs needed is gone.
+
+- **On 1.0.43 or 1.0.44: nothing to do but the usual upgrade.** Nothing stored changes, and the first start runs no upgrade step.
+- **On anything older: upgrade to 1.0.43 first.** Install release 1.0.43 with the usual steps, start it once, then upgrade to this release. `npm run db:migrate` checks this before it changes anything: on an older install it prints "This install was last run on a release older than 1.0.43 ... Nothing was changed" and stops.
+- **An install whose 1.0.43 upgrade did not finish is refused too.** If one of the upgrade steps failed on 1.0.43 or 1.0.44, it was tried again at every start. This release no longer has it, so `npm run db:migrate` names the unfinished step and stops, with nothing changed. Start 1.0.43 again and read `.data/logs/server.log`: the line "Upgrade step ... failed" says why.
+- **A new install still gets its daily backup.** The schedule "Daily backup" (every day at 02:00) was made by an upgrade step; it is now part of setting up a new install. On an install that has a backup schedule, or chose none, nothing changes.
+- **Settings → Records Editor → Retired → Upgrade steps** says "None." and names 1.0.43 as the oldest version. "Removed by a release" is unchanged.
+- **Files in `.data/removed/`** (values saved when 1.0.36 to 1.0.40 removed fields) are yours to delete once you have checked them. Nothing writes there now.
+- **Scripts and agents:** `GET /api/catalog/retired` answers `steps: []` and `oldest_upgrade_from: "1.0.43"`; a step no longer carries `past_the_floor`.
+- **Left for later:** two places still allow for installs older than 1.0.43 (OI-68).
 
 ## 1.0.44 — in one list, a label names one field
 

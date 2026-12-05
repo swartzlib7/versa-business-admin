@@ -35,9 +35,7 @@ async function listByType(type: string) {
 
 /**
  * One Rendering Driver record per released driver: a missing one is made (a new install, or a
- * release that adds a driver), and its Record type is kept as the code has it. Until 1.0.36 this also moved Elements and Cells off driver names
- * from before 1.0.3 and deleted the old driver records, at every start; every install on 1.0.17
- * or newer has had that done, so it is gone (1.0.37, state_upgradability.md §11.8).
+ * release that adds a driver), and its Record type is kept as the code has it.
  */
 export async function ensureRenderDriverRecords(): Promise<void> {
   const existing = await listByType(RENDER_DRIVER_TYPE);

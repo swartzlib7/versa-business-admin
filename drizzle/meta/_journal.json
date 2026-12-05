@@ -239,6 +239,13 @@
       "when": 1790600100000,
       "tag": "0033_mail_and_request_log",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1790700000000,
+      "tag": "0034_stock_marker_row",
+      "breakpoints": true
     }
   ]
 }

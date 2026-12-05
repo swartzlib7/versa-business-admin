@@ -1,4 +1,22 @@
 {
-  "version": "1.0.17",
-  "catalog_stamp": "1.0.16-r1"
+  "version": "1.0.43",
+  "catalog_stamp": "1.0.43-r1",
+  "steps": [
+    "statistic-time-zones",
+    "shipments-before-stock",
+    "units-shipped-stock-unit",
+    "schedule-fields-to-bridges",
+    "remove-retired-1.0.36",
+    "old-names",
+    "saved-layout-additions",
+    "old-catalog-row",
+    "remove-retired-1.0.38",
+    "cell-shape",
+    "element-record-types",
+    "remove-retired-1.0.39",
+    "exchange-one-row-per-operation",
+    "remove-retired-1.0.40",
+    "backup-schedule"
+  ],
+  "steps_gone_in_stamp": "1.0.45-r1"
 }

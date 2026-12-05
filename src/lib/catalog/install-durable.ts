@@ -30,7 +30,6 @@ import {
 } from "@/lib/catalog/durable";
 import { isPostgresDataSource } from "@/lib/db/data-source";
 import { OLDEST_UPGRADE_FROM, olderThanTheFloor } from "@/lib/upgrade/steps";
-import { renameInOverlay } from "@/lib/upgrade/old-names";
 
 const FLAG = "__versaCatalogDurableInstalled__";
 
@@ -59,10 +58,7 @@ async function stampOverlay(overlay: CatalogOverlay): Promise<CatalogOverlay> {
   return { ...overlay, organization_id };
 }
 
-function applyAll(stored: CatalogOverlay, opts?: { systemSeedWins?: boolean }): void {
-  // 1.0.37: a stored catalog from before 1.0.37 may hold type names from before 1.0.0. They are
-  // renamed here once; this start writes the catalog back (upgrade/old-names.ts).
-  const overlay = renameInOverlay(stored);
+function applyAll(overlay: CatalogOverlay, opts?: { systemSeedWins?: boolean }): void {
   hydrating = true;
   try {
     resetCatalog();
@@ -95,11 +91,6 @@ function persistNow(): void {
     .catch((err) => console.error("Catalog write failed:", err));
 }
 
-/** Resolves once every catalog change made so far is stored. */
-export async function flushDurableCatalog(): Promise<void> {
-  await (flags[WRITE_QUEUE_KEY] as Promise<void> | undefined);
-}
-
 export function ensureDurableCatalog(): void {
   if (flags[HYDRATED_KEY]) return;
   flags[HYDRATED_KEY] = true;
@@ -115,9 +106,10 @@ export function ensureDurableCatalog(): void {
     if (building) return;
     if ((overlay?.seed_pack ?? "") !== CATALOG_SEED_PACK) persistNow();
   };
-  // 1.0.37: kept, so the upgrade steps wait for the stored catalog (a step that adds to the saved
+  // 1.0.37: kept, so the upgrade steps wait for the stored catalog (a step that works on the saved
   // layouts must see them; on an install with no catalog file they come from the database only).
-  let catalogRead: Promise<void> = Promise.resolve();
+  // 1.0.45: it gives the stamp the install had before this start (null: no catalog stored yet).
+  let catalogRead: Promise<string | null> = Promise.resolve(null);
   if (isPostgresDataSource()) {
     flags[CHANGED_KEY] = false;
     catalogRead = readOverlayPostgres().then((fromDb) => {
@@ -133,6 +125,7 @@ export function ensureDurableCatalog(): void {
       // that change has been written to the file and is on its way to the database).
       if (fromDb && !flags[CHANGED_KEY]) applyAll(fromDb, { systemSeedWins: rebaseDb });
       stampIfNeeded(fromDb ?? fromFile);
+      return fromDb?.seed_pack ?? null;
     });
   } else {
     stampIfNeeded(fromFile);
@@ -155,14 +148,17 @@ export function ensureDurableCatalog(): void {
     // finish before anything is sent: statistics have their zone, and a Schedule's integrations
     // are bridges, before the integration engine (1.0.20) starts.
     void catalogRead
-      .then(() => import("@/lib/upgrade/steps"))
-      .then((mod) => mod.runUpgradeSteps())
+      .then(async (storedStamp) => (await import("@/lib/upgrade/steps")).runUpgradeSteps(storedStamp))
       .catch((err) => console.error("Upgrade steps failed:", err?.message ?? err))
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err))
-      // 1.0.41: backups run at the times of the Schedule chosen in Settings → Data retention
-      // (after the steps: one of them chooses the Schedule a release ships).
+      // 1.0.41: backups run at the times of the Schedule chosen in Settings → Data retention.
+      // 1.0.45: an install that has never had a backup schedule chosen gets the shipped one
+      // first (set-up of a new install; it was an upgrade step until 1.0.44).
+      .then(() => import("@/lib/retention/backup-setup"))
+      .then((mod) => mod.ensureShippedBackupSchedule())
+      .catch((err) => console.error("The shipped backup schedule was not made; the next start tries again:", err?.message ?? err))
       .then(() => import("@/lib/retention/backup-run"))
       .then((mod) => mod.startBackupSchedule())
       .catch((err) => console.error("The backup schedule did not start:", err));

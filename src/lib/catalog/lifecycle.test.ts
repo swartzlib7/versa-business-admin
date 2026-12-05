@@ -80,7 +80,7 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   const { resetCatalog, retireFieldDefinition } = await catalog();
   const { lifecycleReport } = await import("./lifecycle");
   resetCatalog();
-  let report = lifecycleReport(["schedule-fields-to-bridges"]);
+  let report = lifecycleReport();
   const retired = (object: string, api: string) => report.retired.find((r) => r.object === object && r.api_name === api);
   assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "driver_pairing" && r.api_name === "record_mode"));
   // 1.0.39: what two open addresses nothing called had kept is removed, with what was retired and unused.
@@ -98,8 +98,9 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   assert.deepEqual(report.hidden_here, []);
   assert.ok(report.removed.some((r) => r.kind === "record_type" && r.api_name === "cycle_strip"));
   assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "render_driver" && r.api_name === "recipe_key"));
-  assert.equal(report.steps.find((s) => s.key === "schedule-fields-to-bridges")?.done, true);
-  assert.equal(report.steps.find((s) => s.key === "remove-retired-1.0.36")?.done, false);
+  // 1.0.45: every step there was is older than the oldest version (1.0.43) and deleted.
+  assert.deepEqual(report.steps, []);
+  assert.equal(report.oldest_upgrade_from, "1.0.43");
   // A shipped field an admin hides in Records Editor is the install's choice, not a leftover.
   assert.equal(retireFieldDefinition("location", "notes").ok, true);
   report = lifecycleReport();
@@ -112,9 +113,35 @@ test("upgrade steps: unique keys, in release order, and none older than the stat
   const { compareVersions } = await import("@/lib/upgrade/versions");
   assert.equal(new Set(UPGRADE_STEPS.map((s) => s.key)).size, UPGRADE_STEPS.length);
   for (let i = 1; i < UPGRADE_STEPS.length; i++) assert.ok(compareVersions(UPGRADE_STEPS[i - 1].since, UPGRADE_STEPS[i].since) <= 0, `${UPGRADE_STEPS[i].key} is out of order`);
-  assert.deepEqual(stepsPastTheFloor("1.0.30").map((s) => s.key), ["statistic-time-zones", "shipments-before-stock"]);
-  assert.deepEqual(stepsPastTheFloor(null), []);
-  // Once the oldest version is stated, a step no install can still need is deleted, with its code.
+  const step = (key: string, since: string) => ({ key, since, what: "", run: async () => {} });
+  assert.deepEqual(stepsPastTheFloor("1.0.43", [step("a", "1.0.41"), step("b", "1.0.43"), step("c", "1.0.44")]).map((s) => s.key), ["a", "b"]);
+  // A step no install can still need is deleted, with its code.
   assert.deepEqual(stepsPastTheFloor(OLDEST_UPGRADE_FROM).map((s) => s.key), [], "delete these steps and the code only they call");
   assert.ok(compareVersions("1.0.9", "1.0.36") < 0 && compareVersions("1.0.36", "1.0.36") === 0 && compareVersions("0.7", "1.0.0") < 0);
+});
+
+test("1.0.45: the deleted steps an install never finished are named, and their keys go once it is past them", async () => {
+  const { unfinishedFloorSteps, stepsDoneToKeep, olderThanTheFloor } = await import("@/lib/upgrade/steps");
+  const floor = (await import("@/lib/upgrade/floor.json")).default;
+  assert.equal(floor.version, "1.0.43");
+  assert.equal(floor.steps.length, 15);
+  // Older than the oldest version: refused before this is asked.
+  assert.equal(olderThanTheFloor("1.0.42-r1"), true);
+  assert.equal(olderThanTheFloor("1.0.43-r1"), false);
+  assert.equal(olderThanTheFloor(null), false, "no catalog stored yet: a new install");
+  // An install from 1.0.43 or 1.0.44 must have done every step those releases had.
+  assert.deepEqual(unfinishedFloorSteps("1.0.43-r1", floor.steps), []);
+  assert.deepEqual(unfinishedFloorSteps("1.0.44-r1", floor.steps.filter((key) => key !== "old-names" && key !== "backup-schedule")), ["old-names", "backup-schedule"]);
+  assert.deepEqual(unfinishedFloorSteps("1.0.43-r1", []), floor.steps);
+  // A new install, and one already started on a release without them, has nothing to finish.
+  assert.deepEqual(unfinishedFloorSteps(null, []), []);
+  assert.deepEqual(unfinishedFloorSteps("1.0.45-r1", []), []);
+  assert.deepEqual(unfinishedFloorSteps("1.0.46-r1", []), []);
+  // The keys stay while the install's stored stamp is from a release that had the steps
+  // (`npm run db:migrate` still reads them), and go on the first start after that.
+  assert.deepEqual(stepsDoneToKeep("1.0.43-r1", floor.steps), floor.steps);
+  assert.deepEqual(stepsDoneToKeep("1.0.45-r1", floor.steps), []);
+  assert.deepEqual(stepsDoneToKeep("1.0.43-r1", [...floor.steps, "never-a-step"]), floor.steps);
+  const later = [{ key: "later-step", since: "1.0.46", what: "", run: async () => {} }];
+  assert.deepEqual(stepsDoneToKeep("1.0.46-r1", [...floor.steps, "later-step"], later), ["later-step"]);
 });

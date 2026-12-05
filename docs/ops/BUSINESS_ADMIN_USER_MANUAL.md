@@ -685,7 +685,7 @@ Some fields are not on any screen. **Records Editor → Retired** lists every on
 | **Kept off the screens on purpose** | Working fields VBA fills in itself. They are not leftovers |
 | **Hidden on this install** | Fields someone hid here. Show one again from the **Field** tab |
 | **Removed by a release** | Gone for good, with what to use |
-| **Upgrade steps** | Work a release did once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.17) |
+| **Upgrade steps** | Work a release does once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.43). Since 1.0.45 the list says **None.**: the steps of the releases up to 1.0.43 are no longer part of VBA |
 
 What happens to a retired field:
 

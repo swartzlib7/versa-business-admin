@@ -9,12 +9,16 @@
  * Rules:
  * - A step goes in this list, in the order it must run. Nothing else at start-up may repair old
  *   data: work that every start needs (shipped content kept current, set-up of a new install) is
- *   not a step and stays in catalog/install-durable.ts.
+ *   not a step and stays in catalog/install-durable.ts. A step is never what gives a new install
+ *   something it needs: the step is deleted one day, and a new install must still get it.
  * - `since` is the release that added the step. An install coming from an older release needs it.
- *   Once no install can be that old (OLDEST_UPGRADE_FROM, 1.0.17 since 1.0.37), the step and the
- *   code it calls are deleted. lifecycle.test.ts fails while a step older than that is still listed.
+ *   Once no install can be that old (OLDEST_UPGRADE_FROM), the step and the code it calls are
+ *   deleted. lifecycle.test.ts fails while a step that old is still listed.
  * - A step that fails is logged, is not recorded, and stops the steps after it; the next start
  *   tries again.
+ *
+ * 1.0.45: the oldest version is 1.0.43, and every step there was (fifteen, 1.0.21 to 1.0.41) is
+ * deleted with its code. The list is empty until a release needs a step again.
  */
 import { compareVersions } from "@/lib/upgrade/versions";
 import floor from "@/lib/upgrade/floor.json";
@@ -31,17 +35,18 @@ export type UpgradeStep = {
 };
 
 /**
- * The oldest release an install may upgrade from in one jump: 1.0.17 (Primary User, 2026-11-30).
- * An older install upgrades to it first. Steps with `since` at or below it are deleted, and so is
- * any other code that only repaired what a release before it stored.
+ * The oldest release an install may upgrade from in one jump: 1.0.43 (Primary User, 2026-12-04;
+ * it was 1.0.17 from 1.0.37 to 1.0.44). An older install upgrades to it first and is started
+ * once. Steps with `since` at or below it are deleted, and so is any other code that only
+ * repaired what a release before it stored.
  *
  * The number is in floor.json because `npm run db:migrate` (plain Node) reads it too: it refuses
  * an install older than this before anything is changed (scripts/db-migrate.mjs). `catalog_stamp`
  * is the catalog stamp that release writes; it is how an install's age is told.
  */
-export const OLDEST_UPGRADE_FROM: string | null = floor.version;
+export const OLDEST_UPGRADE_FROM: string = floor.version;
 /** The catalog stamp the oldest release writes. A stored stamp older than it is an older install. */
-export const OLDEST_CATALOG_STAMP: string = floor.catalog_stamp;
+const OLDEST_CATALOG_STAMP: string = floor.catalog_stamp;
 
 /** True when a stored catalog stamp ("1.0.16-r1") is from a release older than the oldest allowed. */
 export function olderThanTheFloor(storedStamp: string | null | undefined): boolean {
@@ -50,121 +55,46 @@ export function olderThanTheFloor(storedStamp: string | null | undefined): boole
   return compareVersions(stamp, OLDEST_CATALOG_STAMP) < 0;
 }
 
-export const UPGRADE_STEPS: UpgradeStep[] = [
-  {
-    key: "statistic-time-zones",
-    since: "1.0.21",
-    what: "Statistics stored without a time zone take the install's.",
-    run: async () => {
-      const n = await (await import("@/lib/statistics/fill-time-zones")).fillStatisticTimeZones();
-      return n ? `${n} statistic(s) without a time zone now use the install zone.` : undefined;
-    },
-  },
-  {
-    key: "shipments-before-stock",
-    since: "1.0.30",
-    what: "Shipments shipped before stock was kept are listed so they take nothing out of stock.",
-    run: async () => {
-      const n = await (await import("@/lib/stock/setup")).ensureShipmentsStamped();
-      return n ? `${n} shipment(s) shipped before 1.0.30 will take nothing out of stock.` : undefined;
-    },
-  },
-  {
-    key: "units-shipped-stock-unit",
-    since: "1.0.33",
-    what: "Statistics that total a shipment line's Shipped move to Shipped (stock unit).",
-    run: async () => {
-      const n = await (await import("@/lib/statistics/feed-upgrade")).moveUnitsShippedToStockUnit();
-      return n ? `${n} statistic(s) fed from shipment lines now total Shipped (stock unit).` : undefined;
-    },
-  },
-  {
-    key: "schedule-fields-to-bridges",
-    since: "1.0.35",
-    what: "A Schedule's Integration and Location values are carried over to bridges.",
-    run: async () => {
-      const n = await (await import("@/lib/relations/upgrade")).carryScheduleFieldsToBridges();
-      return n ? `${n} Schedule Integration and Location value(s) carried over to bridges.` : undefined;
-    },
-  },
-  {
-    key: "remove-retired-1.0.36",
-    since: "1.0.36",
-    what: "What 1.0.36 removed is taken out of the records: the stored values are saved to a file first.",
-    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.36"),
-  },
-  {
-    key: "old-names",
-    since: "1.0.37",
-    what: "Record type, home page row and driver names from before 1.0.3 are rewritten where they are stored.",
-    run: async () => (await import("@/lib/upgrade/old-names")).carryOldNames(),
-  },
-  {
-    key: "saved-layout-additions",
-    since: "1.0.37",
-    what: "Layouts saved before releases 1.0.12 to 1.0.23 get the fields those releases added.",
-    run: async () => (await import("@/lib/upgrade/saved-layouts")).addToSavedLayouts(),
-  },
-  {
-    key: "old-catalog-row",
-    since: "1.0.37",
-    what: "The stored catalog row from before 1.0.0 is deleted (the Primary Org has its own).",
-    run: async () => (await import("@/lib/catalog/overlay-scope")).deleteOldCatalogRow(),
-  },
-  {
-    key: "remove-retired-1.0.38",
-    since: "1.0.38",
-    what: "What 1.0.38 removed is taken out of the records (five Element fields nothing read): the stored values are saved to a file first.",
-    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.38"),
-  },
-  {
-    key: "cell-shape",
-    since: "1.0.38",
-    what: "Canvas Rows and Cells stop storing a copy of their Element (record type, record, driver).",
-    run: async () => (await import("@/lib/upgrade/page-builder-layers")).dropCopiedKeys(),
-  },
-  {
-    key: "element-record-types",
-    since: "1.0.38",
-    what: "Elements stored without a record type get their driver's.",
-    run: async () => (await import("@/lib/upgrade/page-builder-layers")).stampElementTypes(),
-  },
-  {
-    key: "remove-retired-1.0.39",
-    since: "1.0.39",
-    what: "What 1.0.39 removed is taken out of the records and users (fifteen fields nothing reads any more): the stored values are saved to a file first.",
-    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.39"),
-  },
-  {
-    key: "exchange-one-row-per-operation",
-    since: "1.0.40",
-    what: "Exchange keeps one row per item and operation: an item's first row becomes its Create, its newest its Update, and the rows between are deleted for good.",
-    run: async () => (await import("@/lib/integrations/exchange-upgrade")).oneRowPerOperation(),
-  },
-  {
-    key: "remove-retired-1.0.40",
-    since: "1.0.40",
-    what: "What 1.0.40 removed is taken out of the records (the Exchange action \"Create or update\"): the stored values are saved to a file first.",
-    run: async () => (await import("@/lib/upgrade/remove-retired")).removeRetired("1.0.40"),
-  },
-  {
-    key: "backup-schedule",
-    since: "1.0.41",
-    what: "Backups run by themselves: the schedule \"Daily backup\" (every day at 02:00) is made and chosen in Settings → Data retention. Changed or set to none there, it is never set again.",
-    run: async () => (await import("@/lib/retention/backup-setup")).chooseShippedBackupSchedule(),
-  },
-];
+/**
+ * The deleted steps this install never finished (1.0.45). floor.json names the steps the oldest
+ * release ran (`steps`) and the stamp of the release that deleted them (`steps_gone_in_stamp`).
+ * An install whose stored stamp is older than that one last ran a release that still had them,
+ * so each must be in its `upgrade_steps_done`; one that is not failed there and will never run
+ * here. A new install, and one already on a release without them, has nothing to finish.
+ * The same rule is in scripts/db-migrate.mjs, which refuses such an install before any migration.
+ */
+export function unfinishedFloorSteps(storedStamp: string | null | undefined, stepsDone: string[]): string[] {
+  const stamp = String(storedStamp ?? "").trim();
+  if (!stamp || compareVersions(stamp, floor.steps_gone_in_stamp) >= 0) return [];
+  return floor.steps.filter((key) => !stepsDone.includes(key));
+}
 
-/** Steps that could be deleted now that no install is older than OLDEST_UPGRADE_FROM. */
-export function stepsPastTheFloor(floor: string | null = OLDEST_UPGRADE_FROM): UpgradeStep[] {
-  if (!floor) return [];
-  return UPGRADE_STEPS.filter((step) => compareVersions(step.since, floor) <= 0);
+export const UPGRADE_STEPS: UpgradeStep[] = [];
+
+/**
+ * What stays in `upgrade_steps_done` (1.0.45): the list holds the steps this release has, so the
+ * key of a deleted step goes. The keys floor.json names stay until the install's stored stamp
+ * shows it has been started on a release without those steps: until then `npm run db:migrate`
+ * still reads them (a first start that could not store its stamp must not look unfinished).
+ */
+export function stepsDoneToKeep(storedStamp: string | null | undefined, stepsDone: string[], steps: UpgradeStep[] = UPGRADE_STEPS): string[] {
+  const stamp = String(storedStamp ?? "").trim();
+  const stillRead = !!stamp && compareVersions(stamp, floor.steps_gone_in_stamp) < 0;
+  return stepsDone.filter((key) => steps.some((step) => step.key === key) || (stillRead && floor.steps.includes(key)));
+}
+
+/** Steps that must be deleted now that no install is older than OLDEST_UPGRADE_FROM. */
+export function stepsPastTheFloor(oldest: string = OLDEST_UPGRADE_FROM, steps: UpgradeStep[] = UPGRADE_STEPS): UpgradeStep[] {
+  return steps.filter((step) => compareVersions(step.since, oldest) <= 0);
 }
 
 const RUN_KEY = "__vbaUpgradeStepsRun__";
 
-/** Run every step this install has not done yet, in order. Once per process; Postgres installs only. */
-export async function runUpgradeSteps(): Promise<void> {
+/**
+ * Run every step this install has not done yet, in order. Once per process; Postgres installs only.
+ * `storedStamp` is the catalog stamp the install had when this start read it (null: a new install).
+ */
+export async function runUpgradeSteps(storedStamp: string | null = null): Promise<void> {
   const g = globalThis as Record<string, unknown>;
   if (g[RUN_KEY]) return;
   g[RUN_KEY] = true;
@@ -173,6 +103,20 @@ export async function runUpgradeSteps(): Promise<void> {
   const settings = await import("@/lib/fixtures/site-settings");
   // The server loads the settings before anything else; a script that has not is not the place.
   if (!settings.siteSettingsHydrated()) return;
+  const stored = settings.getSiteSettingsFixture().upgrade_steps_done ?? [];
+  // 1.0.45: `npm run db:migrate` refuses such an install; one started without it is told.
+  const unfinished = unfinishedFloorSteps(storedStamp, stored);
+  if (unfinished.length) {
+    console.error(
+      `This install did not finish ${unfinished.length} upgrade step(s) of ${OLDEST_UPGRADE_FROM} (${unfinished.join(", ")}), and this release no longer has them: what they repair stays as it was stored. ` +
+        `Restore the backup, start ${OLDEST_UPGRADE_FROM} and look in its .data/logs/server.log for "Upgrade step", then upgrade to this release.`,
+    );
+  }
+  const kept = stepsDoneToKeep(storedStamp, stored);
+  if (kept.length !== stored.length) {
+    settings.upsertSiteSettingsFixture({ upgrade_steps_done: kept });
+    await settings.flushSiteSettings();
+  }
   for (const step of UPGRADE_STEPS) {
     const done = settings.getSiteSettingsFixture().upgrade_steps_done ?? [];
     if (done.includes(step.key)) continue;
