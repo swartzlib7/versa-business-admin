@@ -74,6 +74,7 @@ import { StatGraphPanel } from "@/components/statistics/stat-graph-panel";
 import type { StatGraphLine } from "@/components/statistics/stat-graph";
 import { hasCalculatedFields, previewCalculations, type CalcFieldLike } from "@/lib/records/calculated-fields";
 import { LinkedFromPanel } from "@/components/zones/linked-from-panel";
+import { MoneyPanel } from "@/components/zones/money-panel";
 import { ProductStockPanel } from "@/components/stock/product-stock-panel";
 import { StockListPanel } from "@/components/stock/stock-list-panel";
 import { fieldGroup, lineGroupKey, mainGroupKey } from "@/lib/records/line-groups";
@@ -2762,6 +2763,7 @@ function TabPanel({
                 flashMessage={flash?.id === recordId ? flash.message : ""}
               />
               <RelatedBox key={"relations-" + recordId} recordId={recordId} accent={accent} />
+              <MoneyPanel key={"money-" + recordId} recordId={recordId} accent={accent} />
               <LinkedFromPanel key={"linked-" + recordId} recordId={recordId} accent={accent} />
               <ListingPanel
                 panel={{ ...panel, id: panel.id + "-detail", summary: "" }}

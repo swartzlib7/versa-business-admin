@@ -18,7 +18,7 @@
  *   tries again.
  *
  * 1.0.45: the oldest version is 1.0.43, and every step there was (fifteen, 1.0.21 to 1.0.41) is
- * deleted with its code. The list is empty until a release needs a step again.
+ * deleted with its code. 1.0.46 has the first step since: `saved-layouts-1-0-46`.
  */
 import { compareVersions } from "@/lib/upgrade/versions";
 import floor from "@/lib/upgrade/floor.json";
@@ -69,7 +69,14 @@ export function unfinishedFloorSteps(storedStamp: string | null | undefined, ste
   return floor.steps.filter((key) => !stepsDone.includes(key));
 }
 
-export const UPGRADE_STEPS: UpgradeStep[] = [];
+export const UPGRADE_STEPS: UpgradeStep[] = [
+  {
+    key: "saved-layouts-1-0-46",
+    since: "1.0.46",
+    what: "Layouts saved before 1.0.46 get the two fields it added: Project on Production Runs and Cost of shipment on Transactions, each after the field it belongs with. A field already placed is left where it is.",
+    run: async () => (await import("@/lib/upgrade/saved-layouts")).addFieldsOf1046ToSavedLayouts(),
+  },
+];
 
 /**
  * What stays in `upgrade_steps_done` (1.0.45): the list holds the steps this release has, so the

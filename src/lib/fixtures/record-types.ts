@@ -9,7 +9,7 @@ import { deleteInstance, listInstances } from '@/lib/fixtures/record-instances';
 import { deleteLayoutConfig } from '@/lib/catalog/layout-storage';
 import { validateTenantApiName } from '@/lib/catalog/custom-namespace';
 import { isRemovedRecordType } from '@/lib/catalog/removed';
-import { renameInSlot } from '@/lib/catalog/value-rules';
+import { namesValue, renameInSlot, swapNamedValue } from '@/lib/catalog/value-rules';
 
 export type RecordStructure = 'list' | 'header' | 'header_lines';
 export type ParentKind = 'faculty' | 'collaboration' | 'environment' | 'baked_in';
@@ -44,7 +44,31 @@ export interface RecordTypeDefinition {
    * `POST /api/records/<id>/<key>`.
    */
   actions?: RecordAction[];
+  /** 1.0.46: the money a record of this type stands for (TypeMoney). */
+  money?: TypeMoney;
+  /**
+   * 1.0.46: an open record of this type shows Money: In, Out, Made and Net of the records that
+   * name it (records/money.ts). Projects ship with it.
+   */
+  shows_money?: boolean;
 }
+
+/**
+ * 1.0.46 (state_payee_payments_project_costs.md §4.1): which header field is a record's amount, and
+ * what the record counts as on a record that shows Money. Linked from totals `amount_field`, one
+ * total per value of `kind_field`. `in`, `out`, `made`: the kind values that count in that figure
+ * (commas), or "*" for every record of the type. A type that names none shows its totals in Linked
+ * from and counts in no figure.
+ */
+export type TypeMoney = {
+  amount_field: string;
+  kind_field?: string;
+  in?: string;
+  out?: string;
+  made?: string;
+};
+export const MONEY_FIGURES = ['in', 'out', 'made'] as const;
+export type MoneyFigure = (typeof MONEY_FIGURES)[number];
 
 /** 1.0.30: one condition on a header field. `value`: any of these (commas); empty = the field is empty. */
 export type ActionCondition = { field: string; value: string; not?: boolean };
@@ -188,6 +212,8 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'executive_project',
+    // 1.0.46: a project shows what came in, what it cost and what is left.
+    shows_money: true,
   },
   {
     id: 'rt-executive_hat',
@@ -333,6 +359,8 @@ export const recordTypes: RecordTypeDefinition[] = [
     },
     // Units Produced: a statistic naming this type with Date and Value empty takes it (as Units Shipped).
     statistic_feed: { read_from: 'records', date_field: 'finished_date', value_field: 'quantity_stock', filter_field: 'status', filter_value: 'done' },
+    // 1.0.46: a run's Total cost is what it cost to make the goods (Made, on the project it names).
+    money: { amount_field: 'total_cost', made: '*' },
     actions: [
       {
         key: 'fill-materials', label: 'Fill from bill of materials', busy_label: 'Filling…', then: 'reload',
@@ -530,6 +558,8 @@ export const recordTypes: RecordTypeDefinition[] = [
     active: true,
     is_system: true,
     object_api_name: 'treasury_transaction',
+    // 1.0.46: Amount is the amount, one total per Document kind; an invoice is In and a bill is Out.
+    money: { amount_field: 'amount', kind_field: 'document_kind', in: 'invoice', out: 'bill' },
     // 1.0.30: these buttons were written into the screen before (1.0.26, 1.0.29).
     actions: [
       {
@@ -1118,6 +1148,9 @@ export interface UpdateRecordTypeInput {
   statistic_feed?: StatisticFeed | null;
   /** 1.0.32: `set` buttons (type-properties.ts). */
   actions?: RecordAction[] | null;
+  /** 1.0.46: the amount field and what a record counts as; whether an open record shows Money. */
+  money?: TypeMoney | null;
+  shows_money?: boolean | null;
 }
 
 export function updateRecordType(
@@ -1146,9 +1179,9 @@ export function updateRecordType(
     sort_order: input.sort_order !== undefined ? input.sort_order : cur.sort_order,
     active: input.active !== undefined ? input.active : cur.active,
   };
-  for (const key of ['line_groups', 'stock_posting', 'statistic_feed', 'actions'] as const) {
+  for (const key of ['line_groups', 'stock_posting', 'statistic_feed', 'actions', 'money', 'shows_money'] as const) {
     if (input[key] === undefined) continue;
-    if (input[key] === null) delete next[key];
+    if (input[key] === null || input[key] === false) delete next[key];
     else (next as unknown as Record<string, unknown>)[key] = input[key];
   }
   recordTypeLive()[idx] = next;
@@ -1157,9 +1190,32 @@ export function updateRecordType(
 }
 
 /**
+ * 1.0.46: a Money rule after the kind `from` became `to` (`to: null` only counts the figures that
+ * name it). A kind counts in one figure: when `to` is already named under another figure (two kinds
+ * merged into one), that figure keeps it and the figure that named `from` loses it.
+ */
+export function renameKindInMoney(money: TypeMoney, from: string, to: string | null): { money: TypeMoney; hits: number } {
+  const next: TypeMoney = { ...money };
+  const target = (to ?? '').trim().toLowerCase();
+  const keeper = MONEY_FIGURES.find((figure) => namesValue(money[figure], target));
+  let hits = 0;
+  for (const figure of MONEY_FIGURES) {
+    const kinds = money[figure];
+    if (!kinds || kinds.trim() === '*' || !namesValue(kinds, from)) continue;
+    hits += 1;
+    if (to === null) continue;
+    const swapped = swapNamedValue(kinds, from, to).split(',').map((kind) => kind.trim()).filter(Boolean);
+    const kept = keeper && keeper !== figure ? swapped.filter((kind) => kind.toLowerCase() !== target) : swapped;
+    if (kept.length) next[figure] = kept.join(', ');
+    else delete next[figure];
+  }
+  return { money: next, hits };
+}
+
+/**
  * 1.0.33 (OI-22): the rules of Custom Record types that name a picklist value follow a rename or a
- * replacement: stock posting values, the statistic feed's filter, and buttons (the value a button
- * sets, and its conditions). `usesSet(object, field)`: does that field take its values from the
+ * replacement: stock posting values, the statistic feed's filter, the kinds that count as In, Out or
+ * Made (1.0.46), and buttons (the value a button sets, and its conditions). `usesSet(object, field)`: does that field take its values from the
  * picklist? `to: null` only counts. Types that ship with VBA name only values that ship with VBA,
  * which are never renamed.
  */
@@ -1189,6 +1245,12 @@ export function renameValueInTypeRules(
     const feed = cur.statistic_feed;
     if (feed?.filter_field && usesSet(object, feed.filter_field)) {
       own += renameInSlot(feed.filter_value, (value) => { next.statistic_feed = { ...feed, filter_value: value }; }, from, to);
+    }
+    const money = cur.money;
+    if (money?.kind_field && usesSet(object, money.kind_field)) {
+      const renamed = renameKindInMoney(money, from, to);
+      own += renamed.hits;
+      if (renamed.hits && to !== null) next.money = renamed.money;
     }
     if (cur.actions?.length) {
       let touched = 0;

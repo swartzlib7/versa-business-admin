@@ -91,6 +91,11 @@ function persistNow(): void {
     .catch((err) => console.error("Catalog write failed:", err));
 }
 
+/** Resolves once every catalog change made so far is stored (an upgrade step waits for it before it is recorded as done). */
+export async function flushDurableCatalog(): Promise<void> {
+  await (flags[WRITE_QUEUE_KEY] as Promise<void> | undefined);
+}
+
 export function ensureDurableCatalog(): void {
   if (flags[HYDRATED_KEY]) return;
   flags[HYDRATED_KEY] = true;

@@ -16,7 +16,8 @@ Every business record (projects, transactions, assets, mileage logs, statistics,
 | Update | `PATCH /api/records/<id>` `{ name, status, data }` (data replaces the header; send the whole header). Send `lines` only to replace **all** lines |
 | Add lines | `POST /api/records/<id>/lines` `{ data: {...} }` or `{ lines: [{ data }, …] }` — appends without resending the others |
 | Clone | `POST /api/records/<id>/clone` → "Copy of …" with its lines (new ids, External ID cleared) |
-| What points here | `GET /api/records/<id>/linked` → groups by type and field, amounts totalled per document kind |
+| What points here | `GET /api/records/<id>/linked` → groups by type and field. `amount` is the header field the pointing type names as its amount (`type.money.amount_field`: Transactions `amount`, Production Runs `total_cost`; "" for a type that names none), totalled per kind (Transactions: per document kind) |
+| A record's money (1.0.46) | `GET /api/records/<id>/money` → `{ in, out, made, net, counted, sources, left_out }` for a type that shows Money (Projects); `data: null` for any other. See [job-costing.md](job-costing.md) |
 
 Example — log a trip on a mileage log:
 

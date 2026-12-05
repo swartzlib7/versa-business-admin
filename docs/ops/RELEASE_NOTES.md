@@ -1,9 +1,28 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.45 (2026-12-04)
+**Current:** 1.0.46 (2026-12-05)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.46 — a project shows what came in, what it cost and what is left
+
+**No migration** when coming from 1.0.45, one upgrade step (`saved-layouts-1-0-46`), no new libraries. Catalog seed pack `1.0.46-r1`. Your install must be on 1.0.43 or newer. Upgrade steps are in the Ops Manual, §5.2.44.
+
+A project listed its estimates, invoices and bills under **Linked from**, one total per kind, and left the sum to you. A bill for boxes or postage could not say which shipment it was for, and a production run could not be put on a project, so what it cost to make the goods never reached the project.
+
+- **Money on a project.** An open project shows four figures above Linked from: **In** (its invoices), **Out** (its bills), **Made** (the Total cost of its production runs) and **Net** (In less Out less Made). Each figure says how many records it adds up and what it reads. Nothing is typed in and nothing is stored: the figures are worked out from the records that name the project each time it opens. An invoice or a bill counts from the day it is written, paid or not. An estimate counts in nothing.
+- **Net is the project's own result.** It is not the profit your accountant reports: it holds no rent, no software and no tax, nothing that is not on a record naming the project.
+- **A bill goes into stock or into Out, never both.** A bill that a Stock Receipt names (Receive stock) bought stock. Its cost reaches the project as Made when a production run uses that stock, so the bill is left out of Out whole, and the block says which bill, how much and why. Materials for stock and postage for the job on one vendor's paper are entered as two bills.
+- **Project on a Production Run** (new field). Pick the project the goods were made for; the project lists the run under Linked from with its Total cost, and counts it as Made.
+- **Cost of shipment on a Transaction** (new field). On a bill for boxes or postage, pick the shipment it was for. The shipment lists its bills under Linked from with their total; the bill still names the project, which is where it counts as Out. One shipment can have several bills.
+- **Linked from totals the field a type names as its amount.** Transactions: Amount, per Document kind, as before. Production Runs: Total cost (new). A type that names no amount field shows no total.
+- **A Custom Record type can take part.** Settings → Records Editor → Record Types → the type → **Money**: choose its amount field, optionally the field that tells its kinds apart, and what counts as In, Out or Made (a list of kinds, or `*` for every record). Tick "An open record of this type shows Money" to get the block on a type of your own. Built-in types show what the release set. When a kind is renamed in its pick list, or deleted with a replacement, the rule follows it; a kind replaced by one that already counts in another figure counts in that figure from then on.
+- **Layouts you saved get the two new fields.** A saved layout lists its own fields, so a field a release adds would not show on it. The first start runs one step: a detail or edit layout you saved for Production Runs gets Project after Location, and one for Transactions gets Cost of shipment after Project. A field you already placed stays where it is. The log says "Upgrade step saved-layouts-1-0-46: N saved layout(s) ..." when it changed any. Move or hide the field in Records Editor → Layouts as you like.
+- **Fixed: a record type's settings offered no fields.** Opening a Custom Record type in Settings → Records Editor → Record Types, the pick lists of its settings (Status field, Location, the field a button sets, the Date field of a statistics feed) were empty until the Field tab had been opened once in the same visit. They now offer the type's fields straight away. This has been so since 1.0.30.
+- **Glossary:** a new section, "Money on a project", with In, Out, Made and Net in plain words.
+- **Scripts and agents:** `GET /api/records/{id}/money` answers `{ in, out, made, net, counted, sources, left_out }` for a record whose type shows Money, and `data: null` for any other. `GET /api/catalog/record-types/{api_name}` carries `type.money` and `type.shows_money`; `PATCH` takes them for a Custom Record type (`400 INVALID_MONEY` says what is wrong). New fields: `production_run.project_id`, `treasury_transaction.shipment_id`.
+- **Left for later:** amounts in different currencies are added as they stand (OI-69); the four figures are not yet links to the records they add up (OI-70); a bill is left out of Out as soon as a draft Stock Receipt names it, before the stock is received (OI-71).
 
 ## 1.0.45 — the oldest version to upgrade from is 1.0.43
 

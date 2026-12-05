@@ -967,6 +967,21 @@ Same steps as §5.2.1. **One migration** (`0034`: it deletes one row that only m
 
 Health reports `"version":"1.0.45"`.
 
+### 5.2.44 Existing install to 1.0.46 (a project shows what came in, what it cost and what is left)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.45 (from 1.0.43 or 1.0.44: `0034`, see §5.2.43). **One upgrade step.** No new libraries. Catalog seed pack `1.0.46-r1`.
+
+- **No record changes.** Two fields are added by the release: **Project** on Production Runs and **Cost of shipment** on Transactions. Both are empty on existing records.
+- **Upgrade step `saved-layouts-1-0-46`** runs at the first start, once. A detail or edit layout this install saved for Production Runs gets Project after Location; one saved for Transactions gets Cost of shipment after Project (at the end of the first section when the layout does not hold that field). A field already placed, shown or hidden, is left alone. Log line when it changed any: "Upgrade step saved-layouts-1-0-46: N saved layout(s) now hold the fields 1.0.46 added ...". An install with no saved layout for those types logs nothing; the fields show by themselves there.
+- **Projects show Money** (In, Out, Made, Net) above Linked from as soon as a project has an invoice, a bill or a production run. The figures are worked out when the project opens, from records you already have: no step fills anything in.
+- **A project's Out can be lower than the total of its bills under Linked from.** A bill that a Stock Receipt names is left out of Out (its cost is in stock and comes back as Made when a run uses that stock). The block names each bill it left out.
+- **To get Made on a project,** open each Production Run that was for it and pick the **Project**.
+- **A Custom Record type** takes part once you set it: Settings → Records Editor → Record Types → the type → **Money** (amount field, kinds, and what counts as In, Out or Made). Until then its records are listed under Linked from without a total, as before.
+- **Scripts and agents:** `GET /api/records/{id}/money` (new). `GET /api/records/{id}/linked` is unchanged for Transactions; Production Runs now carry `amount` (their Total cost) and a total.
+- Check after the restart: health shows `"version":"1.0.46"`; a project with an invoice shows the **Money** block; an open bill shows **Cost of shipment** and an open production run shows **Project**; Records Editor → Retired → "Upgrade steps" lists `saved-layouts-1-0-46` as **Done**; the Glossary has the section "Money on a project".
+
+Health reports `"version":"1.0.46"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1075,6 +1090,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-12-05 | §5.2.44: upgrade to 1.0.46 (no migration from 1.0.45; one upgrade step puts the two new fields on saved layouts; Money on a project: In, Out, Made, Net; Project on a Production Run; Cost of shipment on a Transaction; a record type names its amount field; `GET /api/records/{id}/money`) |
 | 2026-12-04 | §5.2.43: upgrade to 1.0.45 (the oldest version to upgrade from is 1.0.43; `npm run db:migrate` refuses an older install and one with an unfinished upgrade step; migration 0034; no upgrade step is left; the Daily backup schedule is set-up of a new install). §5.2 opening: the rule restated for 1.0.43 |
 | 2026-12-04 | §5.2.42: upgrade to 1.0.44 (no migration, no step; a label another field of the same list has is refused; pairs from before are marked in Records Editor) |
 | 2026-12-04 | §5.2.41: lists sort by what they show; no second column because of a label (1.0.43) |

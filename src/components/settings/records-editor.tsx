@@ -1217,12 +1217,17 @@ export function RecordsEditor() {
                                   <TypeEngineEditor
                                     isSystem={!!t.is_system}
                                     structure={draft.structure ?? t.structure}
-                                    fields={allFields.filter((x) => x.object_api_name === t.object_api_name && x.active !== false)}
+                                    // The type's own fields, read when its row opens. (Until 1.0.46 this took the
+                                    // list the Field tab loads, so every field pick here was empty until that tab
+                                    // had been opened once.)
+                                    fields={(typeFields[t.api_name] ?? []).filter((x) => x.active !== false)}
                                     value={{
                                       line_groups: draft.line_groups !== undefined ? draft.line_groups : t.line_groups ?? null,
                                       stock_posting: draft.stock_posting !== undefined ? draft.stock_posting : t.stock_posting ?? null,
                                       statistic_feed: draft.statistic_feed !== undefined ? draft.statistic_feed : t.statistic_feed ?? null,
                                       actions: draft.actions !== undefined ? draft.actions : t.actions ?? null,
+                                      money: draft.money !== undefined ? draft.money : t.money ?? null,
+                                      shows_money: draft.shows_money !== undefined ? draft.shows_money : t.shows_money ?? null,
                                     }}
                                     onChange={(patch) => setEditingType((s) => ({ ...s, [t.api_name]: { ...s[t.api_name], ...patch } }))}
                                   />
@@ -1260,6 +1265,8 @@ export function RecordsEditor() {
                                       ...(draft.stock_posting !== undefined ? { stock_posting: draft.stock_posting } : {}),
                                       ...(draft.statistic_feed !== undefined ? { statistic_feed: draft.statistic_feed } : {}),
                                       ...(draft.actions !== undefined ? { actions: (draft.actions ?? []).filter((b) => b.label || b.set?.field) } : {}),
+                                      ...(draft.money !== undefined ? { money: draft.money } : {}),
+                                      ...(draft.shows_money !== undefined ? { shows_money: !!draft.shows_money } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"

@@ -98,8 +98,8 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   assert.deepEqual(report.hidden_here, []);
   assert.ok(report.removed.some((r) => r.kind === "record_type" && r.api_name === "cycle_strip"));
   assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "render_driver" && r.api_name === "recipe_key"));
-  // 1.0.45: every step there was is older than the oldest version (1.0.43) and deleted.
-  assert.deepEqual(report.steps, []);
+  // 1.0.45: every step there was is older than the oldest version (1.0.43) and deleted. 1.0.46 has the first since.
+  assert.deepEqual(report.steps.map((s) => `${s.key}:${s.since}:${s.done}`), ["saved-layouts-1-0-46:1.0.46:false"]);
   assert.equal(report.oldest_upgrade_from, "1.0.43");
   // A shipped field an admin hides in Records Editor is the install's choice, not a leftover.
   assert.equal(retireFieldDefinition("location", "notes").ok, true);

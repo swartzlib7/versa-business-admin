@@ -28,6 +28,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 3. **Ship** — `PATCH` with `status: "shipped"` (beside `data`, and `data.status` the same), `ship_date`, `carrier`, `tracking_number`, `box_count`. Attach the carrier's receipt: `POST /api/records/<shipment id>/files`.
 4. **Delivered** — `status: "delivered"`, `delivered_date`, `received_by`.
 5. **Review** — `GET /api/records/<invoice id>/linked` lists the invoice's shipments.
+6. **What it cost to send** (1.0.46) — enter the carrier's or the box supplier's charge as a bill (`document_kind: "bill"`) with `shipment_id` = the shipment and `project_id` = the project. `GET /api/records/<shipment id>/linked` lists the shipment's bills with their total; the project counts them as Out ([job-costing.md](job-costing.md)). A shipment has no cost field of its own: several bills can name one shipment.
 
 Shipped before counts every earlier shipment of the invoice, whatever its status, so a Draft already holds its quantities. Delete a shipment that will not go, rather than leaving it in Draft.
 

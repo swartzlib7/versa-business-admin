@@ -297,9 +297,36 @@ The bill shows **Allocated** (the shares taken so far) and **Remaining**. VBA re
 
 **Clone** (next to Edit, on any record) makes a "Copy of …" with all its lines, ready to edit: a project for a repeat job, last month's bill, an invoice for a similar order. A copied transaction starts as a draft, and its lines are not linked to any bill.
 
+### Money on a project
+
+An open project shows **Money** above Linked from (1.0.46): four figures, worked out from the records that name the project each time you open it. Nothing is typed in.
+
+| Figure | What it is | Read from |
+|---|---|---|
+| **In** | What customers were invoiced for this project | The project's invoices, Amount |
+| **Out** | What others charged you for this project: postage, boxes, a contractor, labour | The project's bills, Amount |
+| **Made** | What it cost to make the goods for this project: the materials taken out of stock, at their cost, and a run's extra costs | The project's production runs, Total cost |
+| **Net** | What is left | In less Out less Made |
+
+Under each figure is the number of records it adds up and what it reads. An invoice or a bill counts from the day it is written, paid or not. An estimate counts in nothing.
+
+**Net is the project's own result, not the profit your accountant reports.** It holds no rent, no software and no tax: nothing that is not on a record naming the project.
+
+**A bill goes into stock or into Out, never both.** When you press **Receive stock** on a bill, a Stock Receipt names that bill: the bill bought stock, and its cost reaches the project as Made when a production run uses that stock. Such a bill is left out of Out whole, and a line under the figures says which bill, how much and why. When a vendor's paper holds both materials for stock and postage for the job, enter it as two bills.
+
+To put the right records on a project:
+
+- **An invoice or a bill:** pick the **Project** on the transaction.
+- **A bill for boxes or postage:** also pick the shipment in **Cost of shipment**. The shipment then lists its bills under Linked from, with their total.
+- **A production run:** pick the **Project** on the run (Organization → Production → Production Runs).
+
+The block appears once the project has an invoice, a bill or a production run. The four words are in the Glossary, section "Money on a project".
+
 ### Linked from
 
-Under an open record, **Linked from** lists the records that point to it. On a project: its estimates, invoices and bills, with totals per kind (estimate, invoice, bill), so quoted and actual cost sit side by side. On a bill: the invoices whose lines it covers.
+Under an open record, **Linked from** lists the records that point to it. On a project: its estimates, invoices and bills, with totals per kind (estimate, invoice, bill), so quoted and actual cost sit side by side, and its production runs with their total cost. On a bill: the invoices whose lines it covers. On a shipment: the bills that name it in Cost of shipment.
+
+A total shows for record types that name an amount field: Transactions (Amount) and Production Runs (Total cost). A Custom Record type names its own in Settings → Records Editor → Record Types → the type → **Money**.
 
 ### Shipments
 
@@ -320,6 +347,8 @@ Lines without a product (freight, labour) are left out; if no line has a product
 **Packing slip:** on the shipment, **Print ▾** → Packing Slip → Open PDF, or Save PDF to Documents & Photos to keep the copy that went in the box (§11).
 
 A shipment can also be made by hand (**New Record**). The invoice lists its shipments under **Linked from**, and a Units Shipped statistic can follow them (§4, Fed from records).
+
+**What it cost to send (1.0.46):** enter the carrier's or the box supplier's charge as a bill (Treasury → Transactions, Document kind Bill), pick the **Project**, and pick this shipment in **Cost of shipment**. The shipment lists those bills under **Linked from** with their total, and the project counts them as Out (§9, Money on a project). A shipment has no cost field of its own, so several bills can be for one shipment.
 
 **Shipping takes stock out (1.0.30):** setting a shipment to **Shipped** takes its stocked products out of the **Ship from** Location (§12, Stock going out).
 
@@ -545,7 +574,7 @@ On a product ticked **Made here**, the **Bill of Materials** table lists what ON
 
 ### Making products: production runs (1.0.31)
 
-Production → **Production Runs** → **New Record**: the **Product** (Made here), the **Quantity made**, its **Unit**, and the **Location** the materials come from and the product goes into.
+Production → **Production Runs** → **New Record**: the **Product** (Made here), the **Quantity made**, its **Unit**, and the **Location** the materials come from and the product goes into. Pick the **Project** (1.0.46) when the goods are for a job: the project then counts the run's Total cost as Made (§9, Money on a project).
 
 1. **Save.** VBA fills the **materials** from the product's Bill of Materials for that quantity: **Planned** is the bill's figure and **Used** starts the same.
 2. **Change Used** to what really went in. A failed print uses more filament: raise Used. A material not on the bill: add a line. Change the Quantity made and Planned follows; a Used you changed stays. **Fill from bill of materials** does the filling again.
@@ -609,7 +638,7 @@ Records Editor → **Picklist** → **Expand** a picklist. Each value has a **La
   - Change the **Label** freely: nothing on the records changes.
   - Untick **Offered in lists** to hide a value. Records that hold it keep it and show it as "(no longer offered)".
   - Change the **Developer value** to rename it. VBA shows how many records and lines use it and, when you save, rewrites every one. Scripts that send the old value must be changed too.
-  - **Rules follow too (1.0.33).** The same line says how many rules name the value: a statistic's filter, a lookup or summary field's filter, and on your own record types the stock posting values, the statistics feed and buttons. A rename rewrites them, and a statistic whose filter changed is recomputed, so its graph stays as it was.
+  - **Rules follow too (1.0.33).** The same line says how many rules name the value: a statistic's filter, a lookup or summary field's filter, and on your own record types the stock posting values, the statistics feed, buttons and the kinds its Money counts (1.0.46). A rename rewrites them, and a statistic whose filter changed is recomputed, so its graph stays as it was.
 - **Delete** a value you added (the button beside it): if records use it or a rule names it, choose the value that replaces it; VBA rewrites them.
 
 **Values that come with VBA (1.0.34).** They have **Edit** too. You can change the **Label** and untick **Offered in lists**; both are kept when VBA is upgraded, and the value shows "comes with VBA, changed here" (the form says what the release calls it). Their **Developer value** cannot be changed and they cannot be deleted, because shipped buttons, posting rules and scripts name them: hide one you do not use. A picklist that comes with VBA keeps its own name and order.
@@ -622,6 +651,7 @@ An admin can give a **Custom Record type** (Header and lines) the same abilities
 - **Records of this type move stock:** choose how (in, out, move, count), the Status field and the value that moves stock, the Location, and the Product and Quantity fields on the lines.
 - **Ready feed for statistics:** a statistic that names this type with Date and Value left empty takes it.
 - **Buttons on an open record** (1.0.32): a button sets one field and saves. Give it a label ("Mark received"), the field it sets (Status) and the value (received), and optionally when to show it (only while Status is draft). With "Records of this type move stock", one click posts the record.
+- **Money** (1.0.46): tick "Records of this type have an amount" and choose the **Amount field**; Linked from then totals it. Choose a **Kind field** to get one total per kind. To have the records count on a project (or on any record that shows Money), write under **Counts as In**, **Out** or **Made** the kinds that count (commas = any), or `*` for every record. A record counts in one figure only. Tick "An open record of this type shows Money" to get the In, Out, Made, Net block on records of this type.
 - On a Picklist field of units: **This is the unit of a quantity** ties it to a Product field and a Quantity field, so it offers that product's units and VBA keeps the quantity in the stock unit.
 
 Built-in types (Shipments, Stock Receipts …) show what VBA set for them; those are not changed here.
@@ -685,7 +715,7 @@ Some fields are not on any screen. **Records Editor → Retired** lists every on
 | **Kept off the screens on purpose** | Working fields VBA fills in itself. They are not leftovers |
 | **Hidden on this install** | Fields someone hid here. Show one again from the **Field** tab |
 | **Removed by a release** | Gone for good, with what to use |
-| **Upgrade steps** | Work a release does once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.43). Since 1.0.45 the list says **None.**: the steps of the releases up to 1.0.43 are no longer part of VBA |
+| **Upgrade steps** | Work a release does once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.43). The steps of the releases up to 1.0.43 are no longer part of VBA (1.0.45). 1.0.46 has one: layouts you saved for Production Runs or Transactions get the two fields that release added |
 
 What happens to a retired field:
 

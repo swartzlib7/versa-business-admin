@@ -65,3 +65,38 @@ test("statistics feed: a Date field, a value of the place it reads, an optional 
     assert.equal(!r.ok && r.code, "INVALID_STATISTIC_FEED", JSON.stringify(bad));
   }
 });
+
+test("1.0.46 money: a numeric header field as the amount, kinds only with a kind field, one figure per record", () => {
+  const withMoney = [...fields, field("c_fee", "currency", "header"), field("c_sort", "text", "header")];
+  const ok = cleanTypeProperties(type(), withMoney, { money: { amount_field: "c_fee", kind_field: "c_sort", in: " sale ,refund", out: "cost", made: "" } });
+  assert.deepEqual(ok.ok && ok.value.money, { amount_field: "c_fee", kind_field: "c_sort", in: "sale, refund", out: "cost" });
+  const every = cleanTypeProperties(type(), withMoney, { money: { amount_field: "c_fee", made: "*" } });
+  assert.deepEqual(every.ok && every.value.money, { amount_field: "c_fee", made: "*" });
+  const totalOnly = cleanTypeProperties(type(), withMoney, { money: { amount_field: "c_fee" } });
+  assert.deepEqual(totalOnly.ok && totalOnly.value.money, { amount_field: "c_fee" }, "an amount with no figure: Linked from totals it, nothing else");
+  for (const bad of [
+    { amount_field: "c_qty" }, // a lines field
+    { amount_field: "c_state" }, // not a number
+    { amount_field: "nope" },
+    { amount_field: "c_fee", kind_field: "nope" },
+    { amount_field: "c_fee", in: "sale" }, // kinds without a kind field
+    { amount_field: "c_fee", kind_field: "c_sort", in: "sale", out: "Sale" }, // one kind in two figures
+    { amount_field: "c_fee", in: "*", made: "*" },
+    { amount_field: "c_fee", kind_field: "c_sort", in: "*", out: "cost" },
+    { amount_field: "c_fee", kind_field: "c_sort", in: "*, sale" },
+  ]) {
+    const r = cleanTypeProperties(type(), withMoney, { money: bad });
+    assert.equal(!r.ok && r.code, "INVALID_MONEY", JSON.stringify(bad));
+  }
+  for (const clear of [null, { amount_field: "" }]) {
+    const r = cleanTypeProperties(type(), withMoney, { money: clear });
+    assert.equal(r.ok && r.value.money, null);
+  }
+  // A flat type has an amount too (all its fields are header fields).
+  const flat = cleanTypeProperties(type({ structure: "list" }), [field("c_fee", "number", "header")], { money: { amount_field: "c_fee", out: "*" }, shows_money: true });
+  assert.deepEqual(flat.ok && flat.value, { money: { amount_field: "c_fee", out: "*" }, shows_money: true });
+  const off = cleanTypeProperties(type(), withMoney, { shows_money: false });
+  assert.equal(off.ok && off.value.shows_money, null);
+  const builtIn = cleanTypeProperties(type({ is_system: true }), withMoney, { shows_money: true });
+  assert.equal(!builtIn.ok && builtIn.code, "SYSTEM_TYPE_PROPERTY");
+});

@@ -4,8 +4,9 @@ import { sortByLabel } from "@/lib/ui/sort-options";
 
 /**
  * Records Editor (1.0.30, state_stock.md §10): what a Header-and-lines record type does beyond
- * holding fields: more tables of lines, moving stock when its status is reached, and a ready feed
- * for statistics. Custom Record types set these here; built-in types show what the release set.
+ * holding fields: more tables of lines, moving stock when its status is reached, a ready feed
+ * for statistics, and its money (1.0.46: the amount field, what a record counts as, and whether an
+ * open record shows In, Out, Made and Net). Custom Record types set these here; built-in types show what the release set.
  * The server checks every name (type-properties.ts).
  */
 type Field = { api_name: string; label: string; data_type: string; zone_role?: "header" | "list" | null; lookup_object_api_name?: string | null };
@@ -26,7 +27,17 @@ type Posting = {
 };
 type Feed = { read_from: string; date_field: string; value_field: string; filter_field?: string; filter_value?: string };
 type SetAction = { key?: string; label: string; set?: { field: string; value: string }; when?: Array<{ field: string; value: string; not?: boolean }>; then?: string; message?: string };
-export type EngineDraft = { line_groups?: LineGroup[] | null; stock_posting?: Posting | null; statistic_feed?: Feed | null; actions?: SetAction[] | null };
+type Money = { amount_field: string; kind_field?: string; in?: string; out?: string; made?: string };
+export type EngineDraft = { line_groups?: LineGroup[] | null; stock_posting?: Posting | null; statistic_feed?: Feed | null; actions?: SetAction[] | null; money?: Money | null; shows_money?: boolean | null };
+const MONEY_FIGURES = [
+  { key: "in", label: "In" },
+  { key: "out", label: "Out" },
+  { key: "made", label: "Made" },
+] as const;
+const countsAs = (m: Money) =>
+  MONEY_FIGURES.filter((f) => (m[f.key] ?? "").trim())
+    .map((f) => `${f.label}: ${(m[f.key] ?? "").trim() === "*" ? "every record" : m[f.key]}`)
+    .join("; ");
 
 const inputCls = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 const KIND_LABEL: Record<string, string> = {
@@ -69,6 +80,8 @@ export function TypeEngineEditor({
   const posting = value.stock_posting ?? null;
   const feed = value.statistic_feed ?? null;
   const buttons = value.actions ?? [];
+  const money = value.money ?? null;
+  const showsMoney = !!value.shows_money;
   const header = fields.filter((f) => f.zone_role !== "list");
   const lines = fields.filter((f) => f.zone_role === "list");
   const numeric = (list: Field[]) => list.filter((f) => ["number", "currency", "formula", "summary"].includes(f.data_type));
@@ -76,7 +89,7 @@ export function TypeEngineEditor({
   const headerLines = structure === "header_lines";
 
   if (isSystem) {
-    if (!groups.length && !posting && !feed && !buttons.length) return null;
+    if (!groups.length && !posting && !feed && !buttons.length && !money && !showsMoney) return null;
     return (
       <div className="space-y-1 rounded-md border border-border bg-muted/30 p-3 text-sm sm:col-span-2 lg:col-span-3" data-type-engine="built-in">
         <p className="text-xs font-medium text-muted-foreground">Set by VBA for this built-in type (a Custom Record type sets its own)</p>
@@ -95,6 +108,14 @@ export function TypeEngineEditor({
           </p>
         ) : null}
         {buttons.length ? <p>Buttons: {buttons.map((b) => b.label).join(", ")}</p> : null}
+        {money ? (
+          <p data-type-money="built-in">
+            Money: the amount is {money.amount_field}
+            {money.kind_field ? `, one total per ${money.kind_field}` : ""}
+            {countsAs(money) ? `. Counts as ${countsAs(money)}` : ""}.
+          </p>
+        ) : null}
+        {showsMoney ? <p data-type-shows-money="built-in">An open record shows Money: In, Out, Made and Net of the records that name it.</p> : null}
       </div>
     );
   }
@@ -103,6 +124,7 @@ export function TypeEngineEditor({
   const setGroup = (i: number, patch: Partial<LineGroup>) => onChange({ line_groups: groups.map((g, j) => (j === i ? { ...g, ...patch } : g)) });
   const setPosting = (patch: Partial<Posting>) =>
     onChange({ stock_posting: { ...(posting ?? { kind: "receipt", status_field: "status", post_values: [], location_field: "", product_field: "", qty_field: "" }), ...patch } });
+  const setMoney = (patch: Partial<Money>) => onChange({ money: { ...(money ?? { amount_field: "" }), ...patch } });
   const setFeed = (patch: Partial<Feed>) => onChange({ statistic_feed: { ...(feed ?? { read_from: headerLines ? "lines" : "records", date_field: "", value_field: "" }), ...patch } });
 
   return (
@@ -247,6 +269,39 @@ export function TypeEngineEditor({
             ) : null}
           </div>
         ) : null}
+      </div>
+
+      <div className="space-y-2" data-type-money="custom">
+        <p className="text-xs font-medium text-muted-foreground">Money</p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={!!money} onChange={(e) => (e.target.checked ? setMoney({}) : onChange({ money: null }))} />
+          <span>Records of this type have an amount (Linked from totals it)</span>
+        </label>
+        {money ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Pick label="Amount field" value={money.amount_field} options={numeric(header)} onChange={(v) => setMoney({ amount_field: v })} />
+            <Pick label="Kind field (optional: one total per kind)" value={money.kind_field ?? ""} options={header.filter((f) => ["picklist", "text"].includes(f.data_type))} onChange={(v) => setMoney({ kind_field: v || undefined })} optional />
+            <p className="text-[11px] text-muted-foreground sm:col-span-2 lg:col-span-3">
+              On a record that shows Money, a record of this type counts in one figure. Write the kinds that count (commas = any), or * for every record. Leave all three empty to count in none.
+            </p>
+            {MONEY_FIGURES.map((f) => (
+              <label key={f.key} className="space-y-1.5">
+                <span className="text-xs font-medium text-muted-foreground">Counts as {f.label}</span>
+                <input
+                  className={inputCls}
+                  value={money[f.key] ?? ""}
+                  placeholder={money.kind_field ? "a kind, or *" : "* for every record"}
+                  aria-label={`Counts as ${f.label}`}
+                  onChange={(e) => setMoney({ [f.key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+        ) : null}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showsMoney} onChange={(e) => onChange({ shows_money: e.target.checked })} />
+          <span>An open record of this type shows Money: In, Out, Made and Net of the records that name it</span>
+        </label>
       </div>
     </div>
   );

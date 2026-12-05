@@ -141,7 +141,8 @@ export const ruleCount = (hits: RuleHits) => hits.fields + hits.types + hits.sta
 /**
  * 1.0.33 (OI-22): the rules that name a value, counted (`to: null`) or rewritten to name `to`.
  *   fields      a lookup field's filter, a summary field's filter
- *   types       a Custom Record type's stock posting values, statistic feed filter, buttons
+ *   types       a Custom Record type's stock posting values, statistic feed filter, buttons, and
+ *               the kinds its Money rule counts as In, Out or Made (1.0.46)
  *   statistics  a statistic's filters ("Only where", "And only where"); each one is recomputed
  * A rule counts only when the field it tests takes its values from this picklist.
  */

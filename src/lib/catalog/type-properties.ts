@@ -1,13 +1,14 @@
 /**
  * Record type properties a Custom Record type can set (1.0.30, state_stock.md §10): more tables of
- * lines (`line_groups`), moving stock (`stock_posting`) and a ready statistics feed
- * (`statistic_feed`). Built-in types take theirs from the release (a new catalog seed pack puts the
+ * lines (`line_groups`), moving stock (`stock_posting`), a ready statistics feed
+ * (`statistic_feed`), buttons (`actions`, 1.0.32), and its money (`money`: the amount field and
+ * what a record counts as; `shows_money`: an open record shows In, Out, Made and Net; 1.0.46). Built-in types take theirs from the release (a new catalog seed pack puts the
  * release's values back), so changing them here is refused: SYSTEM_TYPE_PROPERTY.
  *
  * Pure checks against the type's fields; `PATCH /api/catalog/record-types/<name>` calls them.
  */
 import type { FieldDefinition } from "@/lib/fixtures/catalog";
-import type { RecordAction, RecordTypeDefinition, StatisticFeed, StockPosting } from "@/lib/fixtures/record-types";
+import { MONEY_FIGURES, type RecordAction, type RecordTypeDefinition, type StatisticFeed, type StockPosting, type TypeMoney } from "@/lib/fixtures/record-types";
 import { mainGroupKey } from "@/lib/records/line-groups";
 
 export type TypeProperties = {
@@ -16,6 +17,10 @@ export type TypeProperties = {
   statistic_feed?: StatisticFeed | null;
   /** 1.0.32: buttons that set one header field (the only kind a Custom Record type declares). */
   actions?: RecordAction[] | null;
+  /** 1.0.46: the amount field of the type and what a record counts as (In, Out, Made). */
+  money?: TypeMoney | null;
+  /** 1.0.46: an open record shows Money. `false` clears. */
+  shows_money?: boolean | null;
 };
 
 type Problem = { code: string; message: string };
@@ -25,7 +30,7 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).tr
 // `run` (production runs) comes with the release: its output fields are not set here.
 const KINDS = ["receipt", "count", "out", "move"] as const;
 
-export const TYPE_PROPERTY_KEYS = ["line_groups", "stock_posting", "statistic_feed", "actions"] as const;
+export const TYPE_PROPERTY_KEYS = ["line_groups", "stock_posting", "statistic_feed", "actions", "money", "shows_money"] as const;
 
 /** Check and tidy the properties sent. `undefined` = not sent; `null` (or an empty list) = clear. */
 export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDefinition[], body: Record<string, unknown>): Cleaned {
@@ -141,6 +146,40 @@ export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDef
       out.statistic_feed = feed;
     }
   }
+  if (body.money !== undefined) {
+    const r = body.money as Record<string, unknown> | null;
+    if (!r || !text(r.amount_field)) out.money = null;
+    else {
+      const money: TypeMoney = { amount_field: text(r.amount_field) };
+      const amount = header.get(money.amount_field);
+      if (!amount || !["number", "currency", "formula", "summary"].includes(amount.data_type)) {
+        return bad("INVALID_MONEY", `Money: "${money.amount_field}" must be a header field of this type that holds a number (Number, Currency, Formula or Summary).`);
+      }
+      const kindField = text(r.kind_field);
+      if (kindField) {
+        if (!header.has(kindField)) return bad("INVALID_MONEY", `Money: no header field "${kindField}" to tell the kinds apart.`);
+        money.kind_field = kindField;
+      }
+      for (const figure of MONEY_FIGURES) {
+        const kinds = text(r[figure]).split(",").map(text).filter(Boolean);
+        if (!kinds.length) continue;
+        if (kinds.includes("*")) {
+          if (kinds.length > 1) return bad("INVALID_MONEY", `Money: ${figure} is either * (every record) or a list of kinds, not both.`);
+        } else if (!kindField) {
+          return bad("INVALID_MONEY", `Money: ${figure} names kinds (${kinds.join(", ")}) but the type has no kind field. Choose the kind field, or write * for every record.`);
+        }
+        money[figure] = kinds.join(", ");
+      }
+      // One record counts in one figure: a kind (or *) named under two would count its amount twice.
+      const named = MONEY_FIGURES.flatMap((figure) => (money[figure] ?? "").split(",").map((k) => k.trim().toLowerCase()).filter(Boolean));
+      const twice = named.find((k, i) => named.indexOf(k) !== i);
+      if (twice || (named.includes("*") && named.length > 1)) {
+        return bad("INVALID_MONEY", `Money: ${twice && twice !== "*" ? `"${twice}" is` : "every record (*) is"} counted in more than one of In, Out and Made. A record counts in one.`);
+      }
+      out.money = money;
+    }
+  }
+  if (body.shows_money !== undefined) out.shows_money = body.shows_money === true || text(body.shows_money) === "true" ? true : null;
   if (body.actions !== undefined) {
     const raw = Array.isArray(body.actions) ? (body.actions as Array<Record<string, unknown>>) : [];
     const any = new Map(live.map((f) => [f.api_name, f]));

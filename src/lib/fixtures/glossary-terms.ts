@@ -50,6 +50,12 @@ export const INITIAL_SECTIONS: GlossarySection[] = [
     name: "UI pattern",
     description: "Shared VBA configuration patterns.",
   },
+  {
+    // 1.0.46 (state_payee_payments_project_costs.md §4.1, A5).
+    id: "money",
+    name: "Money on a project",
+    description: "The four figures an open project shows: what came in, what it cost, and what is left.",
+  },
   PAGE_BUILDER_GLOSSARY_SECTION,
 ].map((row) => withGlossaryAudit(row));
 
@@ -232,6 +238,34 @@ export const INITIAL_ENTRIES: GlossaryEntry[] = [
     name: "Parent self-tab",
     definition:
       "When a menu tab has children, the first sub-tab is the parent itself so the default UI is not lost under nesting. On Executive that tab is Orgs; on other divisions it is Records.",
+  },
+  {
+    id: "e-money-in",
+    sectionId: "money",
+    name: "In",
+    definition:
+      "What customers were invoiced for this project: the total of the Amount of the project's invoices. An invoice counts from the day it is written, paid or not.",
+  },
+  {
+    id: "e-money-out",
+    sectionId: "money",
+    name: "Out",
+    definition:
+      "What others charged us for this project (postage, boxes, a contractor, labour): the total of the Amount of the project's bills. A bill counts from the day it is written, paid or not. A bill that a Stock Receipt names bought stock and is left out whole: its cost comes back as Made when a production run uses that stock. A bill is one or the other, so materials for stock and postage for the job are written as two bills.",
+  },
+  {
+    id: "e-money-made",
+    sectionId: "money",
+    name: "Made",
+    definition:
+      "What it cost to make the goods for this project: the Total cost of the project's production runs, which is the materials taken out of stock at their cost plus the run's extra costs.",
+  },
+  {
+    id: "e-money-net",
+    sectionId: "money",
+    name: "Net",
+    definition:
+      "What is left: In less Out less Made. It is the project's own result, not the profit an accountant reports: it holds no rent, no software and no tax, nothing that is not on a record naming the project.",
   },
   ...BOARD_DIVISIONS.flatMap((d) =>
     d.departments.map((dept) => ({

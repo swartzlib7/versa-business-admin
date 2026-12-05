@@ -428,7 +428,14 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/records/{id}/linked",
     auth: "session",
-    summary: "Records whose lookup fields point at this record, grouped by type and field, with amounts and a total per group.",
+    summary: "Records whose lookup fields point at this record, grouped by type and field, with amounts and a total per group. The amount is the header field the pointing type names as its amount (1.0.46: `money.amount_field` on the record type); a type that names none has no total.",
+  },
+  {
+    group: "Records",
+    method: "GET",
+    path: "/api/records/{id}/money",
+    auth: "session",
+    summary: "Money on a record (1.0.46), for a type that shows it (Projects): { in, out, made, net, counted, sources, left_out } read from the records that name it. In = invoices, Out = bills, Made = production runs' Total cost, Net = In less Out less Made. A bill a Stock Receipt names is left out and listed in left_out. `data` is null when the type does not show Money.",
   },
   {
     group: "Records",

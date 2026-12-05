@@ -12,9 +12,9 @@ Versa AGi's host skill **`business_admin_operate`** covers orientation, health a
 | [capabilities.md](capabilities.md) | See everything VBA already does: record types, field behaviours, the save pipeline, record actions, printing, and what is not built yet |
 | [sign-in.md](sign-in.md) | Get a session cookie from a script (proof-of-work login) |
 | [records-and-lines.md](records-and-lines.md) | Read a record type's fields; create, update, clone records; add lines one at a time; see what links to a record |
-| [job-costing.md](job-costing.md) | Estimate with a bill of materials → invoice → vendor bill → matching |
+| [job-costing.md](job-costing.md) | Estimate with a bill of materials → invoice → vendor bill → matching; a project's money: In, Out, Made, Net (1.0.46) |
 | [printing.md](printing.md) | Print a record to PDF, keep it on the record, make or change a print template (1.0.27) |
-| [shipments.md](shipments.md) | Create a shipment from an invoice, ship in parts, mark it shipped and delivered (1.0.26); shipping takes stock out, Information only invoice lines, correcting an invoice that has shipped (1.0.30) |
+| [shipments.md](shipments.md) | Create a shipment from an invoice, ship in parts, mark it shipped and delivered (1.0.26); shipping takes stock out, Information only invoice lines, correcting an invoice that has shipped (1.0.30); the bills a shipment cost (1.0.46) |
 | [stock.md](stock.md) | Products' stock units, Units and Reorder Levels; receive stock (from a vendor bill); count it; read on hand, value and movements (1.0.29); move stock between Locations, stock out with shipments, stock posting on a Custom Record type (1.0.30); Bills of Materials and production runs (1.0.31) |
 | [attachments.md](attachments.md) | Attach files to a record or an organization in one call (1.0.23), or save the field yourself |
 | [statistics.md](statistics.md) | Capture statistic values; feed a statistic from records |

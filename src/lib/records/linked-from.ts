@@ -16,11 +16,11 @@ export type LinkedRecord = {
   id: string;
   name: string;
   status: string;
-  /** Header Amount when the type has one (e.g. a transaction total). */
+  /** The record's amount: the header field its type names as its amount (1.0.46, `money.amount_field`). "" when the type names none. */
   amount: string;
   /** For a lines field: how many lines point here. */
   lines: number;
-  /** Document kind when the type has one (estimate, invoice, bill…); totals are per kind. */
+  /** The record's kind when its type names a kind field (Transactions: estimate, invoice, bill…); totals are per kind. */
   kind: string;
 };
 
@@ -31,7 +31,7 @@ export type LinkedGroup = {
   field_label: string;
   placement: "header" | "lines";
   records: LinkedRecord[];
-  /** Total of Amount, one entry per document kind ("" when the type has no kinds). */
+  /** Total of the amounts, one entry per kind ("" when the type has no kinds). Empty when the type names no amount field. */
   totals: Array<{ kind: string; amount: string }>;
 };
 
@@ -57,6 +57,8 @@ export async function linkedFrom(id: string): Promise<{ record: RecordInstance; 
         adapter.listRecords ? await adapter.listRecords({ type_api_name: typeApi }) : listInstances({ type_api_name: typeApi }),
       );
     }
+    // 1.0.46: the type says which header field is its amount and which tells its kinds apart.
+    const money = type?.money;
     const multi = f.data_type === "multi_lookup";
     const onLines = f.zone_role === "list";
     const records: LinkedRecord[] = [];
@@ -68,9 +70,9 @@ export async function linkedFrom(id: string): Promise<{ record: RecordInstance; 
         id: r.id,
         name: r.name || String(r.data?.name ?? r.id),
         status: String(r.data?.status ?? r.status ?? ""),
-        amount: String(r.data?.amount ?? ""),
+        amount: money ? String(r.data?.[money.amount_field] ?? "") : "",
         lines,
-        kind: String(r.data?.document_kind ?? ""),
+        kind: money?.kind_field ? String(r.data?.[money.kind_field] ?? "") : "",
       });
     }
     if (!records.length) continue;

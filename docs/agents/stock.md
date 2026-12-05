@@ -68,7 +68,7 @@ A line without a unit cost comes in at the product's current average.
 
 ## Make products: production runs (1.0.31)
 
-`production_run`, numbered `PR-0001` (`run_number`). Header: `status` (`planned` default · `in_progress` · `done`), `product_id` (a product with `is_made` true), `quantity_made`, `unit` (one of the product's units; empty = its stock unit), `location_id` (holds stock), `started_date`, `finished_date`, `notes`. Worked out, don't send: `quantity_stock`, `materials_cost`, `extra_costs`, `total_cost`, `unit_cost`.
+`production_run`, numbered `PR-0001` (`run_number`). Header: `status` (`planned` default · `in_progress` · `done`), `product_id` (a product with `is_made` true), `quantity_made`, `unit` (one of the product's units; empty = its stock unit), `location_id` (holds stock), `project_id` (1.0.46, optional: the project the goods were made for; its Money counts the run's `total_cost` as Made, [job-costing.md](job-costing.md)), `started_date`, `finished_date`, `notes`. Worked out, don't send: `quantity_stock`, `materials_cost`, `extra_costs`, `total_cost`, `unit_cost`.
 
 | Lines | Fields |
 |---|---|
