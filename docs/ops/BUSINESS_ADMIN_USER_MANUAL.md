@@ -586,6 +586,14 @@ Click a column heading to sort the list by that column; click it again to turn t
 
 **Columns** adds or removes columns; your choice is kept in your browser. If a list offers two columns of the same name, the record type has two fields with that label: every record has a **Status** (Active, Archived), and the type may have a Status field of its own. Give that field another label (Settings → Records Editor → the type → the field → Label), for example "Plan status".
 
+### One label, one field, in a list (1.0.44)
+
+When you add a field to a record type (Settings → Records Editor → Field → New Field), its label must be one that no other field in the same list of that type has. Every record type already has **Name**, **Status** (Active, Archived) and **External ID**, so a field of your own cannot be labelled Status: call it what it holds, for example "Plan status". The screen tells you which field has the label. Capitals and spaces do not make a new label.
+
+On a Header-and-lines type the header is one list and each table of lines is another, so a line may have a Status of its own beside the header's.
+
+Two fields made before 1.0.44 may still share a label. Records Editor → Field shows **Same label as** beside each of them, with the other field's name. Open one, change its Label and save; the mark goes, and lists, Columns and the Filter can tell the two apart.
+
 ### Pick lists are alphabetical (1.0.31)
 
 Every list you pick from is in order of its names: organizations, Locations, products, contacts, users, record types, fields, and the values of a picklist ("Other" last). A picklist whose values follow a process or a sequence keeps its own order instead: a Status (Draft, Packed, Shipped, Delivered), a Priority, units of time. For a picklist you made, Records Editor → Picklist → the picklist → **Keep this order** says which it is.

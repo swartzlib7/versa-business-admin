@@ -113,14 +113,14 @@ export const API_RESOURCES: ApiResource[] = [
     method: "POST",
     path: "/api/catalog/fields",
     auth: "admin",
-    summary: "Extend an object with a custom field (c_ namespace).",
+    summary: "Extend an object with a custom field (c_ namespace). 1.0.44: 400 LABEL_TAKEN when another active field in the same list of the type (its header, or one table of its lines) already has the label.",
   },
   {
     group: "Catalog",
     method: "PATCH",
     path: "/api/catalog/fields/{object_api_name}/{api_name}",
     auth: "admin",
-    summary: "Update a field definition.",
+    summary: "Update a field definition. 1.0.44: 400 LABEL_TAKEN when a new label, a new place (header or lines) or bringing a hidden field back would give two active fields one label in the same list.",
   },
   {
     group: "Catalog",

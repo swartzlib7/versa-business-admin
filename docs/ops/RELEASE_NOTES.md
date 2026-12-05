@@ -1,9 +1,21 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.43 (2026-12-03)
+**Current:** 1.0.44 (2026-12-04)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.44 — in one list, a label names one field
+
+**No migration** when coming from 1.0.43, no upgrade step, no new libraries. Catalog seed pack `1.0.44-r1`. Upgrade steps are in the Ops Manual, §5.2.42.
+
+A record type could be given two fields with one label, for example a Status field of its own beside the Status every record has. The list, **Columns** and the **Filter** then showed two entries nobody could tell apart. 1.0.43 stopped the list opening with both columns; this release stops the second field being made.
+
+- **A label in use is refused.** Adding a field, in Settings → Records Editor → Field or with `POST /api/catalog/fields`, is refused when another field in the same list of that record type already has the label. The screen and the API say which field has it ("Monthly Plan already has a field labelled "Status" (status)"); give yours a label for what it holds ("Plan status"). The same holds when a field is renamed, moved between header and lines, or brought back from hidden.
+- **What a list is.** The header fields of a type are one list; each table of its lines is another. A header Status and a line Status on one type are fine, as on Projects. Capitals and spaces do not make a new label: "status" is "Status". A hidden field's label is free.
+- **Fields you already have stay.** Nothing is renamed for you. Records Editor → Field marks each field that shares its label with **Same label as** and the other field's name; rename one of the two there (the field → Label) and the mark goes. Until then both can still be edited.
+- **Scripts and agents:** the refusal is `400 LABEL_TAKEN`, and nothing is stored. `GET /api` says so on both addresses.
+- **Left for later:** Statistics ships two fields labelled "equals", one for each of its two filters (OI-64); a release that adds a field whose label one of your own fields already has is not caught (OI-65).
 
 ## 1.0.43 — you choose who is told of a failed backup, and the mail links to the screen
 

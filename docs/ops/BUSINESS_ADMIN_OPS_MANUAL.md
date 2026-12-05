@@ -940,6 +940,18 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.42, no upgrade step
 
 Health reports `"version":"1.0.43"`.
 
+### 5.2.42 Existing install to 1.0.44 (in one list, a label names one field)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.43, no upgrade step. No new libraries. Catalog seed pack `1.0.44-r1`.
+
+- **Nothing stored changes.** Fields that already share a label stay as they are and can still be edited.
+- **Find them:** Settings → Records Editor → Field. Each field that shares its label with another field of the same list carries the mark **Same label as** and the other field's name. Statistics shows it on its two "equals" fields; that pair ships with VBA and needs nothing from you (OI-64).
+- **Rename one of each pair of your own** (the field → Label), so lists, Columns and the Filter can tell them apart. People who had both columns showing keep both until then.
+- **Scripts and agents:** `POST /api/catalog/fields` and `PATCH /api/catalog/fields/{type}/{field}` answer `400 LABEL_TAKEN` when the label is in use in the same list (the header, or one table of lines) of the type. A script that makes a field labelled "Status", "Name" or "External ID" on a type now fails: label the field for what it holds.
+- Check after the restart: health shows `"version":"1.0.44"`; adding a field labelled Status to any record type in Records Editor is refused with the reason.
+
+Health reports `"version":"1.0.44"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1048,6 +1060,7 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-12-04 | §5.2.42: upgrade to 1.0.44 (no migration, no step; a label another field of the same list has is refused; pairs from before are marked in Records Editor) |
 | 2026-12-04 | §5.2.41: lists sort by what they show; no second column because of a label (1.0.43) |
 | 2026-12-03 | §3.7 "When a backup fails" (who is told, the link) and §5.2.41: upgrade to 1.0.43 (no migration, no step) |
 | 2026-12-01 | §3.7 "When a backup fails" and §5.2.40: upgrade to 1.0.42 (no migration, no step; a failed backup is mailed to the administrators and shown at the top of every page; the Backup time limit stops a run that hangs; Used by on a record's Related box) |

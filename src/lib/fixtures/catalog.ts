@@ -4,6 +4,7 @@
  * HTTP: GET/POST under /api/catalog (auth). Custom fields, layouts, and value sets
  * persist through the durable catalog overlay (seed ∪ overlay).
  */
+import { fieldWithSameLabel, labelPlaceChanged, type LabelledField } from '@/lib/catalog/field-labels';
 import { cleanLookupFilter, type LookupFilter } from '@/lib/catalog/lookup-filter';
 import { renameInSlot } from '@/lib/catalog/value-rules';
 import { cleanAutoNumber, type AutoNumber } from '@/lib/records/auto-number';
@@ -3472,6 +3473,13 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
   const unitOf = cleanUnitOf(input.unit_of);
   const unitProblem = unitOfFieldProblem(input.object_api_name, input.data_type, placement, unitOf);
   if (unitProblem) return { ok: false, code: 'INVALID_UNIT_OF', message: unitProblem };
+  const labelProblem = labelTakenProblem(input.object_api_name, {
+    api_name: apiName,
+    label: (input.label || apiName).trim(),
+    zone_role: placement,
+    line_group: input.line_group?.trim() || null,
+  });
+  if (labelProblem) return { ok: false, code: 'LABEL_TAKEN', message: labelProblem };
   const nextOrder = siblings.reduce((m, f) => Math.max(m, f.sort_order), 0) + 10;
   const field: FieldDefinition = {
     id: `fld-ext-${input.object_api_name}-${apiName}`,
@@ -3615,6 +3623,18 @@ function unitOfFieldProblem(objectApiName: string, dataType: string, placement: 
   return null;
 }
 
+/**
+ * 1.0.44 (OI-60): a label another active field has in the same list of the type (its header, or
+ * one table of its lines) is refused: `src/lib/catalog/field-labels.ts`.
+ */
+function labelTakenProblem(objectApiName: string, field: LabelledField): string | null {
+  const other = fieldWithSameLabel(field, catalogLive().fields.filter((f) => f.object_api_name === objectApiName));
+  if (!other) return null;
+  const type = getObject(objectApiName)?.label ?? objectApiName;
+  const where = field.zone_role === 'list' ? ' in the same table of lines' : '';
+  return `${type} already has a field labelled "${other.label}" (${other.api_name})${where}. Two fields with one label cannot be told apart in a list, in Columns or in the Filter. Give this field another label.`;
+}
+
 function autoNumberFieldProblem(dataType: string, placement: string | null | undefined, rule: AutoNumber | null): string | null {
   if (!rule) return null;
   if (dataType !== 'text') return 'Number automatically applies only to Text fields.';
@@ -3711,6 +3731,15 @@ export function updateFieldDefinition(
     ...(input.is_money !== undefined ? { is_money: current.data_type === 'formula' && input.is_money === true } : {}),
     label: input.label !== undefined ? input.label.trim() : current.label,
   };
+  // 1.0.44 (OI-60): only a change of label or place, or bringing a hidden field back, is checked,
+  // so a field that already shares a label can still be edited until it is renamed.
+  if (next.active !== false) {
+    const typeFields = catalogLive().fields.filter((f) => f.object_api_name === objectApiName);
+    if (labelPlaceChanged(current, next, typeFields)) {
+      const labelProblem = labelTakenProblem(objectApiName, next);
+      if (labelProblem) return { ok: false, code: 'LABEL_TAKEN', message: labelProblem };
+    }
+  }
   catalogLive().fields[index] = next;
   persistCatalog();
   return { ok: true, field: next, references: fieldReferenceCount(objectApiName, apiName) };

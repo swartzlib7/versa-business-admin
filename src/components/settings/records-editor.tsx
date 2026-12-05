@@ -1,5 +1,6 @@
 "use client";
 import { sortByLabel } from "@/lib/ui/sort-options";
+import { fieldWithSameLabel } from "@/lib/catalog/field-labels";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import type { AutoNumber } from "@/lib/records/auto-number";
 import { LayoutEditorWrapper } from "@/components/settings/layout-editor-wrapper";
@@ -847,6 +848,27 @@ export function RecordsEditor() {
     return sortByText(rows, typeSort.dir, get);
   }, [types, parentFilter, parents, typeSort]);
 
+  // 1.0.44 (OI-60): fields that share a label with another field of the same list. A new one is
+  // refused; one made before the rule stays until it is renamed, and is marked here.
+  const sharedLabel = useMemo(() => {
+    const byType = new Map<string, FD[]>();
+    for (const f of allFields) {
+      const type = f.object_api_name || "";
+      const rows = byType.get(type);
+      if (rows) rows.push(f);
+      else byType.set(type, [f]);
+    }
+    const out = new Map<string, string>();
+    for (const [type, rows] of byType) {
+      for (const f of rows) {
+        if (f.active === false) continue;
+        const other = fieldWithSameLabel(f, rows);
+        if (other) out.set(type + ":" + f.api_name, other.api_name);
+      }
+    }
+    return out;
+  }, [allFields]);
+
   const filteredFields = useMemo(() => {
     let rows = [...allFields];
     if (selectedTypeForFields) {
@@ -1534,6 +1556,14 @@ export function RecordsEditor() {
                                     {formatSampleLabel(f.label, !!f.is_system)}
                                     <RecordIdDisplay id={f.id} />
                                     {f.active === false ? <Badge className="ml-2 border-0 bg-muted text-muted-foreground text-[10px]">Retired</Badge> : null}
+                                    {sharedLabel.has(fid) ? (
+                                      <Badge
+                                        className="ml-2 border-0 bg-amber-500/15 text-amber-700 text-[10px] dark:text-amber-400"
+                                        title={"The field " + sharedLabel.get(fid) + " has the same label in the same list, so a list cannot tell them apart. Give one of them another label."}
+                                      >
+                                        Same label as {sharedLabel.get(fid)}
+                                      </Badge>
+                                    ) : null}
                                   </td>
                                 );
                               }
