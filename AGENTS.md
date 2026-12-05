@@ -17,7 +17,7 @@ Host install/orient: Versa AGi skill **`business_admin`** (`coa_only`). Host API
 | Need | Path |
 |------|------|
 | **What VBA can already do** (read before building or scripting anything new) | `docs/agents/capabilities.md` |
-| Operator / restart / upgrades | `docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md` |
+| Operator / restart / upgrades (an install must be on 1.0.43 or newer to take the newest release; an older one upgrades to 1.0.43 first, §5.2) | `docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md` |
 | Forms, listings, Spatial Twin, stale UI | `docs/ops/WORKING_WITH_VBA.md` |
 | Staff how-to | `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` |
 | HTTP API catalog | `GET /api` (open) and Settings → API |
