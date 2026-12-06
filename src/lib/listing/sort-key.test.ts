@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareSortKeys, nameSource, sortKeyOf, type SortField } from "./sort-key";
+import { compareSortKeys, nameSource, shownTextOf, sortKeyOf, type SortField } from "./sort-key";
 
 const order = (field: SortField | undefined, raws: string[], names: Map<string, string> | null = null) =>
   [...raws].sort((a, b) => compareSortKeys(sortKeyOf(field, a, names), sortKeyOf(field, b, names)));
@@ -57,4 +57,19 @@ describe("a list column sorts by what it shows", () => {
     assert.equal(sortKeyOf({ kind: "text_list" }, JSON.stringify(["a", "b", "c"]), null).num, 3);
     assert.deepEqual(sortKeyOf({ kind: "text", secret: true }, "hunter2", null), { num: null, text: "" });
   });
+});
+
+it("1.0.50: the Filter reads what a cell shows", () => {
+  const customer: SortField = { kind: "lookup", lookupObjectApiName: "organization" };
+  const names = new Map([["org-1", "Acme Boots"], ["org-2", "Zed Supply"]]);
+  assert.equal(shownTextOf(customer, "org-1", names), "Acme Boots", "a linked record by its name");
+  assert.equal(shownTextOf(customer, "org-1", null), "", "nothing until the names are loaded (the stored id is matched apart)");
+  assert.equal(shownTextOf({ kind: "multi_lookup", lookupObjectApiName: "organization" }, JSON.stringify(["org-2", "org-1"]), names), "Zed Supply, Acme Boots");
+  const shown = shownTextOf({ kind: "date" }, "2026-12-05", null);
+  assert.match(shown, /2026/);
+  assert.notEqual(shown, "2026-12-05", "a date as the column writes it");
+  assert.equal(shownTextOf({ kind: "date" }, "", null), "");
+  assert.equal(shownTextOf({ kind: "select", options: ["bill"], optionLabels: ["Bill"] }, "bill", null), "Bill");
+  assert.equal(shownTextOf({ kind: "text", secret: true }, "hunter2", null), "", "a secret is never matched");
+  assert.equal(shownTextOf(undefined, "x", null), "");
 });

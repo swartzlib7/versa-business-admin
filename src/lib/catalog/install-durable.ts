@@ -23,6 +23,7 @@ import {
   emptyOverlay,
   readOverlayFile,
   readOverlayPostgres,
+  catalogWithNoOwner,
   writeOverlayFile,
   writeOverlayPostgres,
   CATALOG_SEED_PACK,
@@ -115,9 +116,27 @@ export function ensureDurableCatalog(): void {
   // layouts must see them; on an install with no catalog file they come from the database only).
   // 1.0.45: it gives the stamp the install had before this start (null: no catalog stored yet).
   let catalogRead: Promise<string | null> = Promise.resolve(null);
+  // 1.0.53: set when the stored catalog cannot be found (no organization carries the Primary Org
+  // flag). The steps do not run then: one that works on the saved layouts would find none, and be
+  // recorded as done.
+  let catalogNotFound = false;
   if (isPostgresDataSource()) {
     flags[CHANGED_KEY] = false;
-    catalogRead = readOverlayPostgres().then((fromDb) => {
+    catalogRead = catalogWithNoOwner().then(async (noOwner) => {
+      if (noOwner) {
+        catalogNotFound = true;
+        if (!building) {
+          console.error(
+            "This install has a stored catalog and no organization that carries the Primary Org flag, so the catalog cannot be read: " +
+              "its own record types, fields and saved layouts are not used, and no upgrade step runs. " +
+              "It was upgraded without npm run db:migrate (from 1.0.53 that sets the flag on the organization that was the Primary Org). Stop it, run npm run db:migrate, then start it again.",
+          );
+          // 1.0.45: an install that never finished a step this release no longer has is told at its start too.
+          await (await import("@/lib/upgrade/steps")).tellUnfinishedFloorSteps(noOwner.stamp);
+        }
+        return null;
+      }
+      const fromDb = await readOverlayPostgres();
       const rebaseDb = !!fromDb && (fromDb.seed_pack ?? "") !== CATALOG_SEED_PACK;
       // 1.0.37: `npm run db:migrate` refuses an install this old; one started without it is told.
       if (olderThanTheFloor(fromDb?.seed_pack)) {
@@ -148,13 +167,21 @@ export function ensureDurableCatalog(): void {
       })
       .catch((err) => console.error("Encrypting stored secrets failed:", err));
   }
+  // 1.0.36: the upgrade steps this install has not done yet, in order (upgrade/steps.ts). They
+  // finish before anything is sent: statistics have their zone, and a Schedule's integrations
+  // are bridges, before the integration engine (1.0.20) starts.
+  // 1.0.51: kept, with whether every step is done, so the set-up below that works on what a step
+  // moves (the Primary Org's Locations) waits for it.
+  const stepsDone: Promise<boolean> = isPostgresDataSource()
+    ? catalogRead
+        .then(async (storedStamp) => (catalogNotFound ? false : (await import("@/lib/upgrade/steps")).runUpgradeSteps(storedStamp)))
+        .catch((err) => {
+          console.error("Upgrade steps failed:", err?.message ?? err);
+          return false;
+        })
+    : Promise.resolve(true);
   if (isPostgresDataSource()) {
-    // 1.0.36: the upgrade steps this install has not done yet, in order (upgrade/steps.ts). They
-    // finish before anything is sent: statistics have their zone, and a Schedule's integrations
-    // are bridges, before the integration engine (1.0.20) starts.
-    void catalogRead
-      .then(async (storedStamp) => (await import("@/lib/upgrade/steps")).runUpgradeSteps(storedStamp))
-      .catch((err) => console.error("Upgrade steps failed:", err?.message ?? err))
+    void stepsDone
       .then(() => import("@/lib/integrations/engine"))
       .then((mod) => mod.startIntegrationEngine())
       .catch((err) => console.error("Integration engine did not start:", err))
@@ -181,8 +208,15 @@ export function ensureDurableCatalog(): void {
   });
   // 1.0.33: kept, so the stock set-up below waits for it. On a brand-new install this makes the
   // Primary Org's first Location, the one the stock set-up ticks Holds stock on.
-  const footerLocation = import("@/lib/public/footer-location")
-    .then((mod) => mod.ensureFooterLocation())
+  // 1.0.51: after the upgrade steps, and not while one is still to do. The Primary Org's
+  // Locations are the ones bridged to it, and the step location-organizations-1-0-51 makes those
+  // bridges on an install that had Locations before; run ahead of it, this would find none and
+  // make a second Location.
+  const footerLocation = stepsDone
+    .then(async (done) => {
+      if (!done) return;
+      await (await import("@/lib/public/footer-location")).ensureFooterLocation();
+    })
     .catch((err) => console.error("Footer Location set-up failed:", err));
   void import("@/lib/public/ensure-render-drivers").then((mod) => {
     void mod

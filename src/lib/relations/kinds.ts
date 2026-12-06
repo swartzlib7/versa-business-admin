@@ -10,13 +10,21 @@
  * `source_type` and `target_type` are record type api_names; `target_type` may be "organization".
  */
 
-export type RelationFieldType = "offset_minutes" | "text";
+export type RelationFieldType = "choice" | "offset_minutes" | "text" | "tick";
 
 export type RelationField = {
   api_name: string;
   label: string;
   data_type: RelationFieldType;
   help?: string;
+  /**
+   * 1.0.51, on a tick: at most one bridge of this kind has it on per record or organization at
+   * that end. Turning it on for one bridge turns it off on the others (relations/single.ts).
+   * A Location's Primary address: one per organization (`single: "target"`).
+   */
+  single?: "source" | "target";
+  /** 1.0.52, on a choice: the values to pick from (the developer value is stored). Empty means none said. */
+  options?: Array<{ value: string; label: string }>;
 };
 
 export type KindSide = "source" | "target";
@@ -39,6 +47,12 @@ export type RelationKind = {
    */
   user: KindSide;
   fields: RelationField[];
+  /**
+   * 1.0.51: the list of the source type's records has a column of this name holding the names at
+   * the other end (Locations: the organizations each one is used by). 1.0.54: every shipped kind
+   * has one, so each Environment list shows what its records are joined to.
+   */
+  list_column?: string;
 };
 
 export const ORGANIZATION_TARGET = "organization";
@@ -50,8 +64,40 @@ const TIMING: RelationField = {
   help: "When this happens against each of the schedule's times: at the time, or minutes before or after it.",
 };
 
+/**
+ * 1.0.51 (state_zone_erd.md statement 10): one Location is bridged to each organization that uses
+ * it. A building shared by a customer and a vendor is one Location with two bridges. The bridge
+ * says whether the Location is that organization's Primary address. It replaces a Location's
+ * single Organization field and its Primary address tick.
+ */
+export const LOCATION_ORGANIZATION = "location_organization";
+
+/** 1.0.52: an Event on a Schedule, and an Event's organizations. */
+export const EVENT_SCHEDULE = "event_schedule";
+export const EVENT_ORGANIZATION = "event_organization";
+
 /** Shipped kinds. Names are source_target and never change once shipped (stored on every bridge). */
 export const RELATION_KINDS: RelationKind[] = [
+  {
+    api_name: LOCATION_ORGANIZATION,
+    source_type: "location",
+    target_type: ORGANIZATION_TARGET,
+    source_label: "Organizations here",
+    source_add: "Add an organization",
+    target_label: "Locations",
+    target_add: "Add a Location",
+    user: "target",
+    fields: [
+      {
+        api_name: "primary",
+        label: "Primary address",
+        data_type: "tick",
+        single: "target",
+        help: "The organization's main address: what its prints, a new shipment and (for the Primary Org) the site footer use. One per organization.",
+      },
+    ],
+    list_column: "Organizations",
+  },
   {
     api_name: "schedule_integration",
     source_type: "schedule",
@@ -62,9 +108,11 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add to a schedule",
     user: "target",
     fields: [TIMING],
+    list_column: "Integrations",
   },
   {
-    api_name: "event_schedule",
+    // 1.0.52 (statement 13): the Event happens at each of the Schedule's times, moved by Timing.
+    api_name: EVENT_SCHEDULE,
     source_type: "event",
     target_type: "schedule",
     source_label: "Schedules",
@@ -72,7 +120,33 @@ export const RELATION_KINDS: RelationKind[] = [
     target_label: "Events on this schedule",
     target_add: "Add an event",
     user: "source",
-    fields: [],
+    fields: [TIMING],
+    list_column: "Schedules",
+  },
+  {
+    // 1.0.52 (statements 7 and 11): the organizations of an Event, each with its role.
+    api_name: EVENT_ORGANIZATION,
+    source_type: "event",
+    target_type: ORGANIZATION_TARGET,
+    source_label: "Organizations",
+    source_add: "Add an organization",
+    target_label: "Events",
+    target_add: "Add an event",
+    user: "target",
+    fields: [
+      {
+        api_name: "role",
+        label: "Role",
+        data_type: "choice",
+        // Alphabetical.
+        options: [
+          { value: "attending", label: "Attending" },
+          { value: "hosting", label: "Hosting" },
+        ],
+        help: "What the organization does at the event: it hosts it, or it attends.",
+      },
+    ],
+    list_column: "Organizations",
   },
   {
     api_name: "schedule_location",
@@ -84,6 +158,7 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add a schedule",
     user: "source",
     fields: [],
+    list_column: "Locations",
   },
   {
     api_name: "event_location",
@@ -95,6 +170,7 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add an event",
     user: "source",
     fields: [],
+    list_column: "Locations",
   },
   {
     api_name: "knowledge_location",
@@ -106,6 +182,7 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add knowledge",
     user: "source",
     fields: [],
+    list_column: "Locations",
   },
   {
     api_name: "knowledge_event",
@@ -117,6 +194,7 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add knowledge",
     user: "source",
     fields: [],
+    list_column: "Events",
   },
   {
     api_name: "knowledge_schedule",
@@ -128,6 +206,7 @@ export const RELATION_KINDS: RelationKind[] = [
     target_add: "Add knowledge",
     user: "source",
     fields: [],
+    list_column: "Schedules",
   },
 ];
 
@@ -147,6 +226,12 @@ export function kindsForType(typeApiName: string): Array<{ kind: RelationKind; s
     else if (kind.target_type === typeApiName) out.push({ kind, side: "target" });
   }
   return out;
+}
+
+/** A tick as a bridge stores it (true) or as a form or script may send it ("true", "yes", 1). */
+export function isTicked(value: unknown): boolean {
+  if (value === true || value === 1) return true;
+  return typeof value === "string" && /^(true|1|yes|on)$/i.test(value.trim());
 }
 
 export function offsetPhrase(value: unknown): string {
@@ -186,6 +271,19 @@ export function checkBridgeData(kind: RelationKind, incoming: unknown, current: 
         return { ok: false, message: `${field.label} (${field.api_name}) is a whole number of minutes: 0 is at the time, 15 is 15 minutes after, -15 is 15 minutes before.` };
       }
       data[field.api_name] = n;
+    } else if (field.data_type === "tick") {
+      data[field.api_name] = isTicked(raw);
+    } else if (field.data_type === "choice") {
+      const value = String(raw ?? "").trim();
+      const options = field.options ?? [];
+      if (value && !options.some((o) => o.value === value)) {
+        const byLabel = options.find((o) => o.label.toLowerCase() === value.toLowerCase());
+        return {
+          ok: false,
+          message: `${field.label} (${field.api_name}): "${value}" is not one of its values: ${options.map((o) => o.value).join(", ")}.${byLabel ? ` Send "${byLabel.value}" (the developer value of "${byLabel.label}").` : ""}`,
+        };
+      }
+      data[field.api_name] = value;
     } else {
       data[field.api_name] = String(raw ?? "");
     }

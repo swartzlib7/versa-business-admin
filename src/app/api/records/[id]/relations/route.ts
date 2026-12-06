@@ -11,6 +11,8 @@ import { getSessionFromRequest, isAdmin, isAuthenticated } from '@/lib/auth';
 import { addBridge, relatedGroups } from '@/lib/relations/store';
 // Registers the words the Related box shows for an integration on a Schedule.
 import '@/lib/integrations/schedule-links';
+// Registers the words for an Event on a Schedule: when it next happens (1.0.52).
+import '@/lib/events/schedule-links';
 // Registers the setting that can name a Schedule: the one backups run on (1.0.42).
 import '@/lib/retention/backup-uses';
 

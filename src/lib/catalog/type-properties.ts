@@ -160,6 +160,12 @@ export function cleanTypeProperties(type: RecordTypeDefinition, fields: FieldDef
         if (!header.has(kindField)) return bad("INVALID_MONEY", `Money: no header field "${kindField}" to tell the kinds apart.`);
         money.kind_field = kindField;
       }
+      const currencyField = text(r.currency_field);
+      if (currencyField) {
+        if (!header.has(currencyField)) return bad("INVALID_MONEY", `Money: no header field "${currencyField}" to say which currency the amount is in.`);
+        if (currencyField === money.amount_field || currencyField === kindField) return bad("INVALID_MONEY", `Money: the currency field must be a field of its own, not the amount or the kind field.`);
+        money.currency_field = currencyField;
+      }
       for (const figure of MONEY_FIGURES) {
         const kinds = text(r[figure]).split(",").map(text).filter(Boolean);
         if (!kinds.length) continue;

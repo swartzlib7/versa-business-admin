@@ -20,6 +20,7 @@
  *        Transactions (1.0.30): a line a shipped shipment was made from stays (LINE_ON_SHIPMENT)
  *     2. Integrated-record rule: a record with an External ID keeps what the
  *        integration wrote - steps 3-5 are skipped
+ *     2b. Fields taken from a linked record (1.0.47, taken-from.ts): filled while empty
  *     3. Line Formula fields and calculated defaults, per line
  *     4. Header Summary fields (totals of the lines)
  *     5. Header Formula fields and calculated defaults
@@ -29,13 +30,14 @@
  *     7. Bills this record allocates to get their Allocated / Remaining again
  *     8. Records that move stock post or reverse their movements (src/lib/stock/ledger.ts);
  *        lines that went out give their cost to the lines they came from (1.0.30, cost-back.ts);
- *        statistics fed by this record type are recomputed
+ *        an organization the record uses in a Collaboration list gets that list's tick (1.0.53,
+ *        organizations/use-ticks.ts); statistics fed by this record type are recomputed
  *
  * Future triggers / flows plug in as more steps here.
  */
 import "@/lib/catalog/install-durable";
 import { adapter } from "@/lib/data/adapter";
-import { listAllFieldDefinitions, listFieldDefinitions, type FieldDefinition } from "@/lib/fixtures/catalog";
+import { getValueSetByApiName, listAllFieldDefinitions, listFieldDefinitions, listValueSetItemsAll, type FieldDefinition } from "@/lib/fixtures/catalog";
 import { getInstance, listInstances, updateInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { textValues } from "@/lib/records/text-values";
@@ -187,6 +189,8 @@ export async function prepareRecordWrite(args: {
    * the sample pack.
    */
   checkFields?: boolean;
+  /** 1.0.49: the record's Status as sent beside `data` (it is the `status` field). Checked like the field. */
+  status?: string;
   /** 1.0.31: fill a production run's materials from the Bill of Materials now (the button). */
   refillMaterials?: boolean;
 }): Promise<PrepareResult> {
@@ -210,6 +214,25 @@ export async function prepareRecordWrite(args: {
     if (!checked.ok) return { ok: false, code: checked.code ?? "UNKNOWN_FIELD", message: checked.message };
     data = checked.data;
     lines = checked.lines;
+    // 1.0.49 (OI-41): a pick list field, and the record's Status, holds a value of its pick list.
+    if (fields.some((f) => (f.data_type === "picklist" || f.data_type === "multipicklist") && f.value_set_api_name)) {
+      const { pickListProblem } = await import("@/lib/records/pick-list-check");
+      const valuesOf = (name: string) => {
+        const set = getValueSetByApiName(name);
+        return set ? listValueSetItemsAll(set.id).map((i) => ({ api_value: i.api_value, label: i.label })) : null;
+      };
+      const sentStatus = String(args.status ?? "").trim();
+      const problem = pickListProblem({
+        fields,
+        data: sentStatus ? { ...data, status: sentStatus } : data,
+        lines,
+        baseline: args.current ? { ...(args.current.data ?? {}), status: args.current.data?.status ?? args.current.status } : null,
+        baselineLines: args.current?.lines ?? null,
+        valuesOf,
+        alsoAccepted: { status: (valuesOf("record_status") ?? []).map((v) => v.api_value) },
+      });
+      if (problem) return { ok: false, code: "NOT_IN_PICK_LIST", message: problem };
+    }
     // 1.0.25: a filtered lookup holds a record its filter offers (only changed values are checked).
     if (fields.some((f) => f.data_type === "lookup" && f.lookup_filter)) {
       const { lookupFilterProblem } = await import("@/lib/records/lookup-check");
@@ -356,6 +379,23 @@ export async function prepareRecordWrite(args: {
 
   // 2-5. Calculations, unless the record is integrated
   if (!isIntegrated(data)) {
+    // 1.0.47: fields that take their value from a linked record (a bill's Withhold % from its
+    // Counterparty), before the calculations that read them.
+    if (fields.some((f) => f.taken_from && f.active !== false)) {
+      const { applyTakenFrom } = await import("@/lib/records/taken-from");
+      await applyTakenFrom({
+        fields,
+        data,
+        before: args.current?.data ?? null,
+        lines,
+        linesBefore: new Map((args.current?.lines ?? []).map((line) => [line.id, line.data ?? {}])),
+        targetOf: async (lookup, id) => {
+          const target = getRecordType(lookup.lookup_object_api_name ?? "")?.object_api_name || lookup.lookup_object_api_name || "";
+          if (target === "organization") return adapter.getOrganization ? ((await adapter.getOrganization(id)) as unknown as Record<string, unknown> | null) : null;
+          return ((await getRecord(id)) as unknown as Record<string, unknown> | null) ?? null;
+        },
+      });
+    }
     const lineFields = fieldsForPlacement(fields, "list");
     if (lines) {
       const before = new Map((args.current?.lines ?? []).map((line) => [line.id, line.data ?? {}]));
@@ -468,6 +508,13 @@ export async function afterRecordWrite(
     } catch (err) {
       console.warn("Stock posting failed for", saved.id, err);
     }
+  }
+  // 8a. 1.0.53: an organization the record uses in a Collaboration list it is not ticked for gets the tick.
+  try {
+    const { tickListsUsedBy } = await import("@/lib/organizations/use-ticks");
+    await tickListsUsedBy(saved);
+  } catch (err) {
+    console.warn("Organization lists not ticked for", saved.id, err);
   }
   // 8b. Statistics fed by this type (or this statistic itself)
   await refreshAfterRecordWrite(saved.type_api_name, saved.id);

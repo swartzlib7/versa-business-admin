@@ -1,4 +1,5 @@
 "use client";
+import type { OrganizationListUse } from "@/lib/organizations/lists";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import { isTimeZone } from "@/lib/statistics/time-zone";
 import { useInstallTimeZone } from "@/components/shell/site-mode-provider";
@@ -23,15 +24,17 @@ import { projectGanttPreview } from "@/components/zones/project-gantt-preview";
 import { projectTaskLines } from "@/lib/records/project-task-lines";
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
 import { twinFocusNodeId } from "@/lib/zones/spatial-twin";
+import { defaultListColumns } from "@/lib/zones/list-columns";
 import { isAuditField } from "@/lib/catalog/audit-fields";
 import { useSession } from "@/lib/auth/use-session";
 import { EntityListing, type ListingField } from "@/components/listing/entity-listing";
 import { PageHeader } from "@/components/ui/page-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SubTabBar } from "@/components/ui/sub-tab-bar";
-import { OrganizationsPanel, OrgTypeListingPanel, PrimaryOrgPanel } from "@/components/organizations/organizations-panel";
+import { OrganizationsPanel, OrgListPanel, PrimaryOrgPanel } from "@/components/organizations/organizations-panel";
 import { DivisionConfigPanel } from "@/components/zones/element-config-panel";
 import { RelatedBox } from "@/components/zones/related-box";
+import { bridgeCells, bridgeColumnsOf } from "@/lib/relations/list-columns";
 import { LayoutDrivenForm } from "@/components/catalog/layout-driven-form";
 import { useSavedRuntimeLayouts } from "@/lib/catalog/use-saved-runtime-layouts";
 import { dataTypeToUiKind, helpForField, optionsFromValueSets, type ValueSetOptionSource } from "@/lib/catalog/layout-to-fields";
@@ -74,6 +77,7 @@ import { StatGraphPanel } from "@/components/statistics/stat-graph-panel";
 import type { StatGraphLine } from "@/components/statistics/stat-graph";
 import { hasCalculatedFields, previewCalculations, type CalcFieldLike } from "@/lib/records/calculated-fields";
 import { LinkedFromPanel } from "@/components/zones/linked-from-panel";
+import { ListTotals } from "@/components/listing/list-totals";
 import { MoneyPanel } from "@/components/zones/money-panel";
 import { ProductStockPanel } from "@/components/stock/product-stock-panel";
 import { StockListPanel } from "@/components/stock/stock-list-panel";
@@ -182,7 +186,7 @@ export type ZoneTab = {
   /** This tab is the listing. Do not add a sub-tab with the same name. */
   listingOnTab?: boolean;
   /** #248 Slice D (C6): collaboration tabs render organizations of this type. */
-  orgTypePanel?: "vendor" | "customer" | "partner" | "branch";
+  orgListPanel?: "vendor" | "customer" | "partner" | "branch";
   /** 1.0.29: a screen of its own instead of a record listing (Production → Stock). */
   customPanel?: "stock";
 };
@@ -217,7 +221,7 @@ function makeSelfPanel(tab: ZoneTab): ZoneTab {
     summary: tab.summary,
     fields: tab.fields,
     relations: tab.relations,
-    orgTypePanel: tab.orgTypePanel,
+    orgListPanel: tab.orgListPanel,
     links: [
       ...(tab.links ?? []),
       { href: `/records-editor?parent=${tab.parentKind}:${tab.parentApiName}`, label: "record types" },
@@ -365,7 +369,8 @@ function RelationsCard({
 }
 
 /** I5.6.11 — zone entity tabs use shared EntityListing (parity with Users). */
-type ZoneListRow = { id: string; cells: Record<string, string> };
+/** `own`: values the list shows that are not fields of the record (1.0.51: the names its bridges join it to). Never part of a save. */
+type ZoneListRow = { id: string; cells: Record<string, string>; own?: Record<string, string> };
 
 /** J4: filter a field list by header_lines placement. role "header" keeps
  *  header-placed + unassigned (default) fields; "list" keeps list-placed +
@@ -618,7 +623,9 @@ function ListingPanel({
             : ["name", "target_record_type", "driver_id", "target_record_id"];
         return preferred.filter((key) => known.has(key));
       }
-      return catalogFields.slice(0, 4).map((f) => f.api_name);
+      // 1.0.50 (OI-61): a list type opens with the fields that have Show as column on, Name first.
+      // With none on it opens with its first four, as before.
+      return defaultListColumns(catalogFields);
     }
     if (panel.listColumns && panel.listColumns.length > 0) {
       return panel.listColumns;
@@ -651,6 +658,7 @@ function ListingPanel({
         const opts = optionsFromValueSets(f, valueSets);
         return {
           key: f.api_name,
+          object: objectApiName,
           label: f.label,
           kind: dataTypeToUiKind(f.data_type as CatalogDataType),
           options: opts.options,
@@ -665,6 +673,7 @@ function ListingPanel({
             (f as { read_only?: boolean }).read_only === true ||
             !!(f as { auto_number?: unknown }).auto_number,
           lookupFilter: (f as { lookup_filter?: LookupFilter | null }).lookup_filter ?? null,
+          organizationList: (f as { organization_list?: OrganizationListUse | null }).organization_list ?? null,
           unitOf: (f as { unit_of?: { product_field: string } | null }).unit_of ?? null,
           column:
             colSet.has(f.api_name) &&
@@ -872,6 +881,50 @@ function ListingPanel({
   // 1.0.12 S-18 / 1.0.13: Statistics values. No Edit form: Table edits the
   // Value cell in place, adds rows with Add row and deletes them with the row
   // trash icon. Enhanced UI is the grid of every period, one box per step.
+  /** The rows of this list are records of the type (not a record's lines, not a statistic's values). */
+  const rowsAreRecords = isDynamic && !!panel.recordTypeApiName && (viewMode === "instances" || !isHeaderLines);
+  // 1.0.49 (OI-56): for a type something can follow (a Schedule), the list shows each record's
+  // Used by number, the one its Related box shows. Asked for again when the rows change.
+  const [usedBy, setUsedBy] = useState<Record<string, number> | null>(null);
+  const usedByType = rowsAreRecords ? panel.recordTypeApiName ?? "" : "";
+  const rowCount = rows.length;
+  useEffect(() => {
+    let live = true;
+    if (!usedByType) return;
+    fetch(`/api/records/used-by?type=${encodeURIComponent(usedByType)}`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Record<string, number> | null } | null) => {
+        if (live) setUsedBy(json?.data ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [usedByType, rowCount]);
+  // 1.0.54: for a type whose records happen at times (an Event, a Schedule), the list shows each
+  // record's next time. Worked out by the server when asked for; asked again when the rows change.
+  const [nextTimes, setNextTimes] = useState<Record<string, { local: string }> | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!usedByType) return;
+    fetch(`/api/records/next-times?type=${encodeURIComponent(usedByType)}`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Record<string, { local: string }> | null } | null) => {
+        if (live) setNextTimes(json?.data ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [usedByType, rowCount]);
+  // 1.0.51: a kind of bridge may give the list of its source type a column of the names at the
+  // other end (Locations: Organizations). The names come with each record (`relations`).
+  const ownColumns = useMemo(() => {
+    const columns: ListingField[] = bridgeColumnsOf(usedByType).map((c) => ({ key: c.key, label: c.label, kind: "text" as const, column: true, readOnly: true }));
+    if (usedByType && nextTimes) columns.push({ key: "__next_time", label: "Next time", kind: "text" as const, column: true, readOnly: true });
+    if (usedByType && usedBy) columns.push({ key: "__used_by", label: "Used by", kind: "number" as const, column: true, readOnly: true });
+    return columns.length ? columns : undefined;
+  }, [usedByType, usedBy, nextTimes]);
   const isStatLines =
     panel.recordTypeApiName === "statistics" && viewMode !== "instances" && isHeaderLines;
   const [statValuesMode, setStatValuesMode] = useStatValuesMode();
@@ -1219,12 +1272,12 @@ function ListingPanel({
         return r.json();
       })
       .then((json) => {
-        const all = (json.data ?? []) as Array<{ id: string; name?: string; status?: string; data?: Record<string, string>; lines?: Array<{ id: string; data?: Record<string, string> }> }>;
+        const all = (json.data ?? []) as Array<{ id: string; name?: string; status?: string; type_api_name?: string; relations?: Array<{ relation_kind: string; target_name?: string }>; data?: Record<string, string>; lines?: Array<{ id: string; data?: Record<string, string> }> }>;
         if (viewMode === "instances") {
           // #185 Slice A (rev E section 7.3): list view of list-to-detail —
           // every instance is a row; row click opens the detail view.
           onHeaderRecord?.(null);
-          setRows(all.map((inst) => ({ id: inst.id, cells: toCells(inst) })));
+          setRows(all.map((inst) => ({ id: inst.id, cells: toCells(inst), own: bridgeCells(inst) })));
         } else if (isHeaderLines) {
           // J2: header_lines — the header record owns the lines array; never
           // surface the header itself as a line row.
@@ -1237,7 +1290,7 @@ function ListingPanel({
           setRows(lineRows);
         } else {
           onHeaderRecord?.(null);
-          setRows(all.map((inst) => ({ id: inst.id, cells: toCells(inst) })));
+          setRows(all.map((inst) => ({ id: inst.id, cells: toCells(inst), own: bridgeCells(inst) })));
         }
         setLoading(false);
       })
@@ -1418,7 +1471,7 @@ function ListingPanel({
           );
         }
         const inst = json.data;
-        setRows((prev) => [...prev, { id: inst.id, cells: toCells(inst) }]);
+        setRows((prev) => [...prev, { id: inst.id, cells: toCells(inst), own: bridgeCells(inst) }]);
       } catch (e: unknown) {
         alert(e instanceof Error ? e.message : String(e));
         return false;
@@ -1768,7 +1821,8 @@ function ListingPanel({
           fields={listingFields}
           rows={rows}
           getRowId={(r) => r.id}
-          getCell={(r, k) => r.cells[k] ?? ""}
+          getCell={(r, k) => (k === "__used_by" ? String(usedBy?.[r.id] ?? 0) : k === "__next_time" ? nextTimes?.[r.id]?.local ?? "" : r.own?.[k] ?? r.cells[k] ?? "")}
+          extraColumns={ownColumns}
           formatCell={
             panel.recordTypeApiName === "statistics" &&
             viewMode !== "instances" &&
@@ -1878,6 +1932,9 @@ function ListingPanel({
           headerFilters={
             isStatLines && statHeader ? (
               <StatValuesModeSwitch mode={statValuesMode} onChange={setStatValuesMode} accent={accent} />
+            ) : rowsAreRecords && panel.recordTypeApiName ? (
+              // 1.0.47: totals of the type's records, where the rows of this list are records.
+              <ListTotals recordType={panel.recordTypeApiName} accent={accent} />
             ) : undefined
           }
           renderNewFormBody={
@@ -2153,12 +2210,9 @@ function FormPanel({
     const controller = new AbortController();
     void fetch("/api/organizations", { credentials: "include", signal: controller.signal })
       .then((r) => (r.ok ? r.json() : { data: [] }))
-      .then((json: { data?: Array<{ id: string; name?: string; is_primary?: boolean; org_type?: string; data?: Record<string, unknown> }> }) => {
+      .then((json: { data?: Array<{ id: string; name?: string; is_primary?: boolean; data?: Record<string, unknown> }> }) => {
         const rows = json.data ?? [];
-        const primary =
-          rows.find((o) => o.is_primary || o.data?.is_primary === true) ??
-          rows.find((o) => o.org_type === "internal") ??
-          rows[0];
+        const primary = rows.find((o) => o.is_primary || o.data?.is_primary === true) ?? rows[0];
         setOrgOptions(rows.map((o) => ({ id: o.id, name: o.name ?? o.id })));
         if (primary) setOrgId(primary.id);
       })
@@ -2297,6 +2351,7 @@ function FormPanel({
           const { options, optionLabels, hiddenLabels } = optionsFromValueSets(f, valueSets);
           return {
             key: f.api_name,
+            object: objectApiName,
             label: f.label,
             kind: dataTypeToUiKind(f.data_type as CatalogDataType),
             options,
@@ -2310,6 +2365,7 @@ function FormPanel({
               (f as { read_only?: boolean }).read_only === true ||
               !!(f as { auto_number?: unknown }).auto_number,
             lookupFilter: (f as { lookup_filter?: LookupFilter | null }).lookup_filter ?? null,
+            organizationList: (f as { organization_list?: OrganizationListUse | null }).organization_list ?? null,
             unitOf: (f as { unit_of?: { product_field: string } | null }).unit_of ?? null,
             help: helpForField(f.api_name, objectApiName) ?? ((f as { auto_number?: unknown }).auto_number ? "Given by VBA when the record is first saved; it can't be typed or changed" : undefined),
             summaryPercent: !!(f as { summary?: { percent_of?: string | null } | null }).summary?.percent_of,
@@ -2317,6 +2373,7 @@ function FormPanel({
         })
       : panel.fields.map((f) => ({
           key: f.label,
+          object: objectApiName,
           label: f.label,
           kind: (f.kind ?? "text") as "text" | "textarea" | "select",
           options: f.options,
@@ -2327,6 +2384,7 @@ function FormPanel({
           lookupObjectApiName: null,
           readOnly: false,
           lookupFilter: null,
+          organizationList: null,
           unitOf: null,
           help: undefined,
           summaryPercent: false,
@@ -2720,8 +2778,8 @@ function TabPanel({
         </PrimaryOrgPanel>
       ) : panel.customPanel === "stock" ? (
         <StockListPanel />
-      ) : panel.orgTypePanel ? (
-        <OrgTypeListingPanel orgType={panel.orgTypePanel} accent={accent} summary={panel.summary} />
+      ) : panel.orgListPanel ? (
+        <OrgListPanel list={panel.orgListPanel} accent={accent} summary={panel.summary} />
       ) : isOrganizationsSelf ? (
         <OrganizationsPanel accent={accent} />
       ) : isListToDetail ? (

@@ -1,6 +1,7 @@
 /**
  * ERD-C helpers: turn catalog field_definition + layout_definition into UI field lists.
  */
+import type { OrganizationListUse } from "@/lib/organizations/lists";
 import { sortOptionPairs } from "@/lib/ui/sort-options";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import {
@@ -35,6 +36,12 @@ export type UiFieldKind =
 
 export type UiListingField = {
   key: string;
+  /**
+   * The object whose field this is (1.0.49, OI-40). A rule a form applies for one record type
+   * (an Element's Selection, a Schedule's times) reads it, so a field of the same name on another
+   * type is left alone.
+   */
+  object?: string;
   label: string;
   kind?: UiFieldKind;
   options?: string[];
@@ -53,6 +60,8 @@ export type UiListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.53: the Collaboration list this lookup uses the organization in (the picker offers that list first). */
+  organizationList?: OrganizationListUse | null;
   /** 1.0.32: labels of picklist values no longer offered, so records that still hold one read right. */
   hiddenLabels?: Record<string, string>;
   /** 1.0.31: a Unit tied to a product (a field of the same form): offers only that product's units. */
@@ -207,6 +216,7 @@ export function fieldDefinitionToUi(fd: FieldDefinition): UiListingField {
   const { options, optionLabels } = optionsForField(fd);
   return {
     key: fd.api_name,
+    object: fd.object_api_name,
     label: fd.label,
     help: helpForField(fd.api_name, fd.object_api_name) ?? (fd.auto_number ? "Given by VBA when the record is first saved; it can't be typed or changed" : undefined),
     kind: dataTypeToUiKind(fd.data_type),
@@ -222,6 +232,7 @@ export function fieldDefinitionToUi(fd: FieldDefinition): UiListingField {
       !!fd.auto_number ||
       isDriverCodeOwnedField(fd.object_api_name, fd.api_name),
     lookupFilter: fd.lookup_filter ?? null,
+    organizationList: fd.organization_list ?? null,
     secret:
       fd.is_secret === true ||
       (fd.object_api_name === "vendor_credential" && fd.api_name === "configuration"),

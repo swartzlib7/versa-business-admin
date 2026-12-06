@@ -32,9 +32,10 @@ import { sql } from 'drizzle-orm';
 
 // Organization — typed core platform table, extended per rev E section 4.3
 // (#248 Slice D, 2026-08-31): is_person (person organization or not, section
-// 2.7), org_type (vendor | customer | partner | branch | internal value set),
+// 2.7), org_type (retired 1.0.53: the four lists are ticks in `data`; the column and its check stay
+// until a release removes them, read only by the upgrade step organization-lists-1-0-53 and migration 0036),
 // parent_organization_id (set => branch/subsidiary, section 2.7). Additional
-// own businesses are org_type=internal without this parent. Multi-organization
+// own businesses have no tick and no parent. Multi-organization
 // pattern locked (section 2.5): every content record hangs from an org.
 export const organizations = pgTable(
   'organizations',
@@ -119,6 +120,8 @@ export const requestLog = pgTable(
     callerKind: text('caller_kind').notNull(),
     callerId: text('caller_id').notNull().default(''),
     address: text('address').notNull().default(''),
+    // 1.0.49: the HTTP status of the answer; 0 = the caller went away first; null = a row from before 1.0.49.
+    status: integer('status'),
   },
   (table) => [index('request_log_created_idx').on(table.createdAt)],
 );

@@ -1,7 +1,6 @@
 import '@/lib/catalog/install-durable';
 import { textValues } from '@/lib/records/text-values';
 import { takeRecordNumbers } from './record-numbers';
-import { isPrimaryAddress, locationOrgKey, siblingPrimaryIds } from '@/lib/records/location-primary';
 import { decryptSecret, encryptSecret, isEncrypted } from '@/lib/secrets/secret-box';
 import { maskSecretFields, sealSecretFields, secretFieldsFor } from '@/lib/secrets/secret-fields';
 /**
@@ -23,7 +22,7 @@ import { maskSecretFields, sealSecretFields, secretFieldsFor } from '@/lib/secre
  *   lines (C3 design note) stay schema-ready for the Slice F cutover.
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { getDb } from './client';
 import {
@@ -35,35 +34,6 @@ import {
   users as usersTable,
 } from './schema';
 
-async function releaseOtherPrimaryAddresses(keepId: string, orgKey: string): Promise<void> {
-  if (!orgKey) return;
-  const db = getDb();
-  const rows = await db
-    .select({ id: recordTable.id, header: recordTable.header, orgId: recordTable.orgId })
-    .from(recordTable)
-    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
-    .where(eq(recordTypeTable.apiName, 'location'));
-  const drop = new Set(
-    siblingPrimaryIds(
-      rows.map((row) => ({
-        id: row.id,
-        org_id: row.orgId,
-        data: headerToStrings(row.header),
-      })),
-      keepId,
-      orgKey,
-    ),
-  );
-  for (const row of rows) {
-    if (!drop.has(row.id)) continue;
-    const header = headerToStrings(row.header);
-    header.is_primary = 'false';
-    await db
-      .update(recordTable)
-      .set({ header, updatedAt: new Date() })
-      .where(eq(recordTable.id, row.id));
-  }
-}
 
 import { listRecordTypes } from '@/lib/fixtures/record-types';
 import { listFieldDefinitions } from '@/lib/fixtures/catalog';
@@ -90,8 +60,10 @@ type LineWrite = { id?: string; line_group?: string; data: Record<string, string
  * Statistics lines use their own store and never call this.
  * An id already on this record is updated. A new id is inserted as given.
  * Rows missing from the array are deleted. Position follows array order.
+ * 1.0.49 (OI-37): a line sent with no group is stored under the type's first lines group
+ * (`defaultLineGroup`), so no read has to set it afterwards.
  */
-async function replaceRecordLines(recordId: string, lines: LineWrite[]): Promise<void> {
+async function replaceRecordLines(recordId: string, lines: LineWrite[], defaultGroup: string | null): Promise<void> {
   await getDb().transaction(async (db) => {
     const existing = await db
       .select({ id: recordLineTable.id })
@@ -108,7 +80,7 @@ async function replaceRecordLines(recordId: string, lines: LineWrite[]): Promise
         await db
           .update(recordLineTable)
           .set({
-            lineGroup: line.line_group ?? null,
+            lineGroup: line.line_group ?? defaultGroup,
             position,
             data: line.data,
             updatedAt: new Date(),
@@ -121,7 +93,7 @@ async function replaceRecordLines(recordId: string, lines: LineWrite[]): Promise
         .values({
           ...(wanted && !owned.has(wanted) && !seen.has(wanted) ? { id: wanted } : {}),
           recordId,
-          lineGroup: line.line_group ?? null,
+          lineGroup: line.line_group ?? defaultGroup,
           position,
           data: line.data,
         })
@@ -152,13 +124,29 @@ function firstLinesGroupForType(typeApiName: string): string | null {
   return prefix === 'line' ? null : prefix + 's';
 }
 
+/** The group a line with none is stored under: the first lines group of a header-and-lines type. */
+function defaultLineGroup(type: { apiName: string; structure: string }): string | null {
+  return type.structure === 'header_lines' ? firstLinesGroupForType(type.apiName) : null;
+}
+
+/** What the registry held when its rows were last brought in line (`ensureRecordTypesFromRegistry`). */
+let registrySynced = '';
+
 /**
  * Migrate seeded system types into record_type rows (rev E section 4.2) and
  * register any known fixture type missing from the table (custom types created
  * via the Records Editor register lazily on first record write). Idempotent:
  * inserts missing rows, updates rows that drifted from the fixture registry.
+ *
+ * 1.0.49 (OI-37): the rows are read only when the registry in memory is not what it was at the
+ * last pass (the first read or write after a start, then after a type is made or changed in
+ * Records Editor). Before, every record read and write read every row.
  */
 export async function ensureRecordTypesFromRegistry(): Promise<void> {
+  const registry = JSON.stringify(
+    listRecordTypes().map((t) => [t.id, t.api_name, t.label, t.parent_kind, t.parent_api_name, t.structure, t.is_system]),
+  );
+  if (registry === registrySynced) return;
   const db = getDb();
   const orgRows = await db
     .select({ id: organizationsTable.id })
@@ -212,26 +200,32 @@ export async function ensureRecordTypesFromRegistry(): Promise<void> {
         .where(eq(recordTypeTable.id, cur.id));
     }
   }
+  registrySynced = registry;
 }
 
 /**
- * COA note 3827 backfill: fixture-era lines carry no line_group (NULL reads as
- * the default group). Stamp NULL-group lines under each header_lines type's
- * records with that type's first lines group so reads never split-group.
+ * Upgrade step `line-groups-1-0-49`: lines stored with no group, under a header-and-lines type
+ * that has a first lines group, get that group. Until 1.0.48 this ran on every record list and
+ * read, because a save could store a line with no group; from 1.0.49 the save sets it
+ * (`replaceRecordLines`). Returns how many lines were changed.
  */
-export async function backfillDefaultLineGroups(): Promise<void> {
+export async function stampDefaultLineGroups(): Promise<number> {
+  await ensureRecordTypesFromRegistry();
   const db = getDb();
   const types = await db.select().from(recordTypeTable);
+  let changed = 0;
   for (const t of types) {
-    if (t.structure !== 'header_lines') continue;
-    const group = firstLinesGroupForType(t.apiName);
-    if (!group) continue; // legacy default group stays NULL (policy)
-    await db.execute(sql`
+    const group = defaultLineGroup(t);
+    if (!group) continue; // the default group of a type whose list fields start with "line" stays NULL
+    const rows = await db.execute(sql`
       UPDATE record_line SET line_group = ${group}, updated_at = now()
       WHERE line_group IS NULL
         AND record_id IN (SELECT id FROM record WHERE record_type_id = ${t.id})
+      RETURNING id
     `);
+    changed += rows.length;
   }
+  return changed;
 }
 
 async function loadLines(recordIds: string[]): Promise<Map<string, RecordInstanceLine[]>> {
@@ -284,6 +278,13 @@ async function loadLinesForRecords(
     generic.set((id), (byHeader.get(id) ?? []).map(statLineToRecordLine));
   }
   return generic;
+}
+
+/** 1.0.51: after a record's bridges were written, the ticks only one bridge may have on (relations/single.ts). */
+async function releaseSinglesOf(recordId: string): Promise<void> {
+  const { releaseOtherSingles } = await import('@/lib/relations/single');
+  const rows = await getDb().select({ id: recordRelationsTable.id }).from(recordRelationsTable).where(eq(recordRelationsTable.sourceRecordId, recordId));
+  for (const row of rows) await releaseOtherSingles(row.id);
 }
 
 /**
@@ -426,9 +427,7 @@ async function resolveOrgIdForCreate(
     return { ok: true, orgId: explicitOrgId };
   }
   const orgs = await db.select().from(organizationsTable);
-  const primary =
-    orgs.find((row) => (row.data as Record<string, unknown> | null)?.is_primary === true) ??
-    orgs.find((row) => row.orgType === "internal");
+  const primary = orgs.find((row) => (row.data as Record<string, unknown> | null)?.is_primary === true);
   if (primary) return { ok: true, orgId: primary.id };
   void createdBy;
   return { ok: true, orgId: typeOrgId };
@@ -444,7 +443,6 @@ export async function listRecordsDb(
   filters: DbRecordFilters,
 ): Promise<RecordInstance[]> {
   await ensureRecordTypesFromRegistry();
-  await backfillDefaultLineGroups();
   const db = getDb();
   const conds = [];
   if (filters.type_api_name)
@@ -473,9 +471,49 @@ export async function listRecordsDb(
   );
 }
 
+/**
+ * The records of one type holding only the named fields, on the record and on its lines, and no
+ * relations (1.0.49, OI-46). For work that reads every record of a type for a few of its fields:
+ * a save refreshing the statistics its type feeds read every record whole before. The database
+ * picks the fields out; the values are the stored ones, and a record is built by the same
+ * `toInstance` as a whole read, in the same order, so what is worked out from them is the same.
+ * Not for Statistics, whose lines live in their own table.
+ */
+export async function listRecordFieldsDb(typeApiName: string, fields: string[]): Promise<RecordInstance[]> {
+  await ensureRecordTypesFromRegistry();
+  const db = getDb();
+  // What `toInstance` itself reads from a header, besides the fields asked for.
+  const headerKeys = [...new Set([...fields, 'name', 'Name', 'status', 'Status', 'id', 'created_at', 'updated_at', 'created_by'])];
+  const only = (column: typeof recordTable.header | typeof recordLineTable.data, keys: string[]) =>
+    keys.length
+      ? sql<unknown>`jsonb_strip_nulls(jsonb_build_object(${sql.join(keys.map((key) => sql`${key}::text, ${column} -> ${key}::text`), sql`, `)}))`
+      : sql<unknown>`'{}'::jsonb`;
+  const rows = await db
+    .select({ record: { ...getTableColumns(recordTable), header: only(recordTable.header, headerKeys) }, type: recordTypeTable })
+    .from(recordTable)
+    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
+    .where(eq(recordTypeTable.apiName, typeApiName))
+    .orderBy(recordTable.createdAt);
+  const lineKeys = [...new Set(fields)];
+  const lineRows = await db
+    .select({ id: recordLineTable.id, recordId: recordLineTable.recordId, lineGroup: recordLineTable.lineGroup, position: recordLineTable.position, data: only(recordLineTable.data, lineKeys) })
+    .from(recordLineTable)
+    .innerJoin(recordTable, eq(recordLineTable.recordId, recordTable.id))
+    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
+    .where(eq(recordTypeTable.apiName, typeApiName))
+    .orderBy(recordLineTable.position, recordLineTable.createdAt);
+  const linesMap = new Map<string, RecordInstanceLine[]>();
+  for (const ln of lineRows) {
+    if (!ln.recordId) continue;
+    const list = linesMap.get(ln.recordId) ?? [];
+    list.push({ id: ln.id, record_id: ln.recordId, line_group: ln.lineGroup ?? undefined, data: textValues(ln.data), sort_order: ln.position });
+    linesMap.set(ln.recordId, list);
+  }
+  return rows.map((r) => toInstance(r.record as typeof recordTable.$inferSelect, r.type, linesMap.get(r.record.id) ?? []));
+}
+
 export async function getRecordDb(id: string): Promise<RecordInstance | null> {
   await ensureRecordTypesFromRegistry();
-  await backfillDefaultLineGroups();
   const db = getDb();
   const rows = await db
     .select({ record: recordTable, type: recordTypeTable })
@@ -573,7 +611,7 @@ export async function createRecordDb(
     await seedStatLinesForHeader(recordId);
   } else {
     const lines = input.lines ?? [];
-    if (lines.length) await replaceRecordLines(recordId, lines);
+    if (lines.length) await replaceRecordLines(recordId, lines, defaultLineGroup(type));
   }
 
   // #249 Slice E2 (rev E section 3.2): executive one-to-many relations.
@@ -601,9 +639,8 @@ export async function createRecordDb(
     }
   }
 
-  if (type.apiName === 'location' && isPrimaryAddress(header.is_primary)) {
-    await releaseOtherPrimaryAddresses(recordId, locationOrgKey(header, orgResolved.orgId));
-  }
+  // 1.0.51: a tick one bridge may have on per organization (a Location's Primary address) is taken off the others.
+  if (relations.length) await releaseSinglesOf(recordId);
 
   const instance = await getRecordDb(recordId);
   return instance
@@ -675,21 +712,15 @@ export async function updateRecordDb(
     })
     .where(eq(recordTable.id, id));
 
-  if (curType[0]?.apiName === 'location' && isPrimaryAddress(nextHeader.is_primary)) {
-    await releaseOtherPrimaryAddresses(
-      id,
-      locationOrgKey(nextHeader, orgUpdate?.orgId ?? cur[0].orgId),
-    );
-  }
 
   if (input.lines !== undefined) {
     const typeRows = await db
-      .select({ apiName: recordTypeTable.apiName })
+      .select({ apiName: recordTypeTable.apiName, structure: recordTypeTable.structure })
       .from(recordTypeTable)
       .where(eq(recordTypeTable.id, cur[0].recordTypeId))
       .limit(1);
-    if (typeRows[0]?.apiName !== 'statistics') {
-      await replaceRecordLines(id, input.lines);
+    if (typeRows[0] && typeRows[0].apiName !== 'statistics') {
+      await replaceRecordLines(id, input.lines, defaultLineGroup(typeRows[0]));
     }
   }
 
@@ -728,6 +759,7 @@ export async function updateRecordDb(
     for (const [key, row] of kept) {
       if (!wanted.has(key)) await db.delete(recordRelationsTable).where(eq(recordRelationsTable.id, row.id));
     }
+    await releaseSinglesOf(id);
   }
 
   const typeAfter = await db

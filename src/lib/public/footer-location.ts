@@ -1,8 +1,9 @@
 import { adapter } from "@/lib/data/adapter";
-import { createInstance, listInstances } from "@/lib/fixtures/record-instances";
+import { createInstance, listInstances, type RecordInstanceRelation } from "@/lib/fixtures/record-instances";
 import { business } from "@/lib/fixtures/business";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
-import { isPrimaryAddress, locationOrgKey } from "@/lib/records/location-primary";
+import { LOCATION_ORGANIZATION } from "@/lib/relations/kinds";
+import { locationsOfOrganization, mainLocationOf } from "@/lib/relations/location-organizations";
 
 const LOCATION_TYPE = "location";
 /** Default Location created when the install has none. The footer reads the record. */
@@ -12,20 +13,12 @@ type LocationRow = {
   id: string;
   org_id?: string;
   data?: Record<string, unknown>;
+  relations?: RecordInstanceRelation[];
 };
 
 function text(data: Record<string, unknown> | undefined, key: string): string {
   const value = data?.[key];
   return typeof value === "string" ? value.trim() : "";
-}
-
-function stringData(data: Record<string, unknown> | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(data ?? {})) {
-    if (typeof value === "string") out[key] = value;
-    else if (typeof value === "boolean") out[key] = value ? "true" : "false";
-  }
-  return out;
 }
 
 /** Street block for the footer. The Address field wins; otherwise the structured lines. */
@@ -52,38 +45,40 @@ async function primaryOrgId(): Promise<string> {
   return primaryOrganization(orgs)?.id ?? "";
 }
 
-function forOrg(rows: LocationRow[], orgId: string): LocationRow[] {
-  if (!orgId) return rows;
-  return rows.filter((row) => locationOrgKey(row.data, row.org_id ?? "") === orgId);
-}
-
-/** The Primary Org's Location with Primary address on. */
+/**
+ * The Primary Org's Location for the footer: its Primary address, else the one that shipped,
+ * else the first of its Locations. 1.0.51: its Locations are the ones bridged to it.
+ */
 export function pickFooterLocation(rows: LocationRow[], orgId: string): LocationRow | undefined {
-  const mine = forOrg(rows, orgId);
-  return (
-    mine.find((row) => isPrimaryAddress(row.data?.is_primary)) ??
-    mine.find((row) => text(row.data, "external_id") === DEFAULT_EXTERNAL_ID) ??
-    mine[0]
-  );
+  const mine = locationsOfOrganization(rows, orgId);
+  return mainLocationOf(rows, orgId) ?? mine.find((row) => text(row.data, "external_id") === DEFAULT_EXTERNAL_ID) ?? mine[0];
 }
 
-/** One primary Location linked to the Primary Org. Address and phone start on that record. */
+const primaryBridge = (orgId: string) => ({ organization_id: orgId, relation_kind: LOCATION_ORGANIZATION, data: { primary: true } });
+
+/**
+ * Set-up of a new install: the Primary Org has a Location, its Primary address. Address and phone
+ * start on that record. An install whose Primary Org already has a Location is left as it is
+ * (1.0.51; until then this also ticked and linked Locations again at every start).
+ */
 export async function ensureFooterLocation(): Promise<void> {
   const orgId = await primaryOrgId();
+  if (!orgId) return;
   const existing = await listLocations();
-  const linked = forOrg(existing, orgId);
-  const current = linked.find((row) => isPrimaryAddress(row.data?.is_primary));
-  if (current) {
-    const needsLink = Boolean(orgId) && text(current.data, "organization_id") !== orgId;
-    const needsEmail = !Object.prototype.hasOwnProperty.call(current.data ?? {}, "email");
-    if (needsLink || needsEmail) {
-      await linkLocation(current, orgId || text(current.data, "organization_id"));
-    }
-    return;
-  }
+  if (locationsOfOrganization(existing, orgId).length) return;
   const shipped = existing.find((row) => text(row.data, "external_id") === DEFAULT_EXTERNAL_ID);
   if (shipped) {
-    await linkLocation(shipped, orgId);
+    // The Location that shipped is given to the Primary Org; a record save replaces the whole list of bridges.
+    const kept = (shipped.relations ?? []).map((r) => ({
+      ...(r.target_record_id ? { record_id: r.target_record_id } : { organization_id: r.target_organization_id }),
+      relation_kind: r.relation_kind,
+      data: r.data,
+    }));
+    const relations = [...kept, primaryBridge(orgId)];
+    const updated = adapter.updateRecord
+      ? await adapter.updateRecord(shipped.id, { relations })
+      : (await import("@/lib/fixtures/record-instances")).updateInstance(shipped.id, { relations });
+    if (updated.ok === false) throw new Error(updated.message);
     return;
   }
   const input = {
@@ -93,17 +88,16 @@ export async function ensureFooterLocation(): Promise<void> {
     parent_api_name: "locations",
     name: "Primary",
     status: "active",
-    org_id: orgId || undefined,
+    org_id: orgId,
     data: {
       name: "Primary",
       address: business.address,
       phone: business.contactPhone,
       email: business.contactEmail,
-      is_primary: "true",
-      organization_id: orgId,
       status: "active",
       external_id: DEFAULT_EXTERNAL_ID,
     },
+    relations: [primaryBridge(orgId)],
   };
   try {
     const created = adapter.createRecord
@@ -121,29 +115,10 @@ export async function ensureFooterLocation(): Promise<void> {
   }
 }
 
-async function linkLocation(row: LocationRow, orgId: string): Promise<void> {
-  if (!orgId) return;
-  const data = {
-    ...stringData(row.data),
-    organization_id: orgId,
-    is_primary: "true",
-    email: Object.prototype.hasOwnProperty.call(row.data ?? {}, "email")
-      ? text(row.data, "email")
-      : business.contactEmail,
-  };
-  if (adapter.updateRecord) {
-    const updated = await adapter.updateRecord(row.id, { data, org_id: orgId });
-    if (updated.ok === false) throw new Error(updated.message);
-    return;
-  }
-  const { updateInstance } = await import("@/lib/fixtures/record-instances");
-  const updated = updateInstance(row.id, { data, org_id: orgId });
-  if (updated.ok === false) throw new Error(updated.message);
-}
-
 export async function footerContact(): Promise<{ email: string; phone: string; address: string }> {
+  // 1.0.49 (OI-37): a public page only reads. The Location is made or linked at the start
+  // (install-durable.ts), not looked for again on every page.
   const orgId = await primaryOrgId();
-  await ensureFooterLocation();
   const row = pickFooterLocation(await listLocations(), orgId);
   return {
     email: text(row?.data, "email"),

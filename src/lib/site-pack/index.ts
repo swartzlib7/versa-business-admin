@@ -242,8 +242,6 @@ type PackHistory = {
   pages?: Record<string, string[]>;
   /** Canvases as earlier packs shipped them (pack tokens), by canvas id. */
   canvases?: Record<string, PackCanvas[]>;
-  /** Items earlier packs shipped: an install from before 1.0.19 has had these already. */
-  offered?: string[];
 };
 
 /** JSON with sorted keys, so equal values compare equal. */
@@ -327,7 +325,10 @@ export async function applySitePackAdditions(): Promise<{ added: string[]; updat
     "@/lib/fixtures/site-settings"
   );
   const site = getSiteSettingsFixture();
-  const ledger = new Set(site.site_pack_added ?? past.offered ?? []);
+  // 1.0.50 (OI-68): the ledger alone says what this install was offered. Until 1.0.49 an install
+  // without one took the list of the packs before 1.0.19 (`offered` in site-pack-history.json):
+  // only an install older than 1.0.19 has no ledger, and the oldest to upgrade from is 1.0.43.
+  const ledger = new Set(site.site_pack_added ?? []);
   const known = (item: string) => ledger.has(item);
 
   // Records first: new canvases point at new pages.

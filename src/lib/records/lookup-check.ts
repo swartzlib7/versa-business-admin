@@ -1,8 +1,8 @@
 /**
  * Lookups hold only records their filter offers (1.0.25).
  *
- * A lookup field with a filter (Vendor: org_type = vendor; Ship to: a Location whose Organization is
- * this record's Customer) offers only matching records on screen. A save through the API could still
+ * A lookup field with a filter (a contact kind: kind = staff; Ship to: a Location of this record's
+ * Customer, 1.0.51: one bridged to it) offers only matching records on screen. A save through the API could still
  * set any id, so the save pipeline checks it too: when the lookup's value, or the field its filter
  * reads, changes, the chosen record must match. Values that did not change are left alone, so data
  * saved before a filter existed still saves.
@@ -47,6 +47,11 @@ async function problemFor(
   if (!row) return null; // a missing record is not this check's concern
   if (lookupRowMatches(filter, row, want)) return null;
   const name = text(row.name) || id;
+  if (filter.bridge) {
+    return filter.from_field
+      ? `${field.label}: "${name}" is not offered for this ${fromLabel}: it must be one of the ${fromLabel}'s (joined to it in its Related box). Nothing was saved.`
+      : `${field.label}: "${name}" is not offered here: only records joined to "${filter.value}". Nothing was saved.`;
+  }
   const fieldLabel = labelOf(targetObject, filter.field);
   return filter.from_field
     ? `${field.label}: "${name}" is not offered for this ${fromLabel}: its ${fieldLabel} must be the record's ${fromLabel}. Nothing was saved.`

@@ -7,7 +7,6 @@ import type { StatLineRow } from "@/lib/db/stat-lines-store";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { STAT_SOURCE_FIELDS } from "@/lib/integrations/rules";
 import { getRecordType } from "@/lib/fixtures/record-types";
-import { installTimeZone } from "@/lib/settings/install-time-zone";
 
 export const EXCHANGE_VERSION = 1;
 
@@ -42,9 +41,9 @@ export type StatLineItem = {
   force?: boolean;
 };
 
-/** A statistic's zone: its own Time zone, else this install's (1.0.21). */
+/** A statistic's zone: its own Time zone. Every stored statistic has one (1.0.21; no stand-in since 1.0.50, OI-68). */
 export function statZoneOf(record: { data?: Record<string, unknown> } | null | undefined): string {
-  return String(record?.data?.time_zone ?? "").trim() || installTimeZone();
+  return String(record?.data?.time_zone ?? "").trim();
 }
 
 export type ExchangeItem = RecordItem | StatLineItem;

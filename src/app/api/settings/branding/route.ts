@@ -9,6 +9,7 @@ import {
   getSiteSettingsFixture,
   upsertBrandLogoFile,
   upsertSiteSettingsFixture,
+  flushSiteSettings,
 } from '@/lib/fixtures/site-settings';
 import { parseLogoSurfaces, parseSkyEffects, clampSkyZoom } from '@/lib/brand-display';
 import { isPostgresDataSource } from '@/lib/db/data-source';
@@ -276,6 +277,7 @@ export async function PUT(request: Request) {
         brand_name_in_menu: brandNameInMenu,
       });
     }
+    await flushSiteSettings();
     const fromSettings =
       "brand_logo_url" in settings
         ? (settings as { brand_logo_url?: string | null }).brand_logo_url

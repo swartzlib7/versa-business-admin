@@ -126,7 +126,7 @@ function mapHostOrg(row, primarySource) {
   if (primarySource && Number(row.id) === Number(primarySource.id)) {
     return {
       name: row.name,
-      org_type: "internal",
+      list: "",
       is_person: false,
       parent_organization_id: null,
       data,
@@ -137,17 +137,17 @@ function mapHostOrg(row, primarySource) {
   if (row.id === WAVE_VENDOR_ID || row.type === "accounting") {
     return {
       name: row.name,
-      org_type: "vendor",
+      list: "vendor",
       is_person: false,
       parent_organization_id: null,
-      data: { ...data, integration_kind: "wave_accounting" },
+      data: { ...data, is_vendor: true, integration_kind: "wave_accounting" },
       role: "integration_vendor",
     };
   }
   if (OWN_IDS.has(row.id) || OWN_EXTERNAL.has(row.external_id) || OWN_EXTERNAL.has(row.slug)) {
     return {
       name: row.name,
-      org_type: "internal",
+      list: "",
       is_person: false,
       parent_organization_id: null,
       data,
@@ -157,19 +157,19 @@ function mapHostOrg(row, primarySource) {
   if (row.type === "vendor") {
     return {
       name: row.name,
-      org_type: "vendor",
+      list: "vendor",
       is_person: false,
       parent_organization_id: null,
-      data,
+      data: { ...data, is_vendor: true },
       role: "vendor",
     };
   }
   return {
     name: row.name,
-    org_type: "customer",
+    list: "customer",
     is_person: false,
     parent_organization_id: null,
-    data,
+    data: { ...data, is_customer: true },
     role: String(row.external_id || "").startsWith("wave-cust") ? "wave_customer" : "customer",
   };
 }
@@ -241,10 +241,8 @@ function indexByExt(rows) {
 }
 
 function findPrimaryOrg(rows) {
-  return (
-    rows.find((o) => o.is_primary || o.data?.is_primary === true) ??
-    rows.find((o) => o.org_type === "internal")
-  );
+  // VBA 1.0.53: the flag is what says which organization is the Primary Org.
+  return rows.find((o) => o.is_primary || o.data?.is_primary === true);
 }
 
 async function applyOrgs(base, headers, planned) {
@@ -277,7 +275,7 @@ async function applyOrgs(base, headers, planned) {
       const mergedRow = json.data || primary;
       byExt.set(extId, mergedRow);
       byExt.set(agi, mergedRow);
-      merged.push({ id: mergedRow.id, name: item.name, org_type: "internal", role: "primary_source" });
+      merged.push({ id: mergedRow.id, name: item.name, list: "", role: "primary_source" });
       continue;
     }
     const existingOrg = byExt.get(extId) || byExt.get(agi);
@@ -286,7 +284,8 @@ async function applyOrgs(base, headers, planned) {
     if (existingOrg) {
       const haveParent = existingOrg.parent_organization_id ?? null;
       if (
-        existingOrg.org_type !== item.org_type ||
+        // VBA 1.0.53: the list is a tick in data (is_vendor, is_customer), not one Organization type.
+        (item.list && existingOrg.data?.[`is_${item.list}`] !== true) ||
         haveParent !== wantParent ||
         existingOrg.name !== item.name
       ) {
@@ -295,7 +294,6 @@ async function applyOrgs(base, headers, planned) {
           headers,
           body: JSON.stringify({
             name: item.name,
-            org_type: item.org_type,
             parent_organization_id: wantParent,
             data: item.data,
           }),
@@ -308,7 +306,7 @@ async function applyOrgs(base, headers, planned) {
         const row = json.data || existingOrg;
         byExt.set(extId, row);
         byExt.set(agi, row);
-        updated.push({ id: row.id, name: item.name, org_type: item.org_type, role: item.role });
+        updated.push({ id: row.id, name: item.name, list: item.list, role: item.role });
       } else {
         skipped.push({ name: item.name, reason: "already present" });
       }
@@ -317,7 +315,6 @@ async function applyOrgs(base, headers, planned) {
     const body = {
       name: item.name,
       is_person: item.is_person,
-      org_type: item.org_type,
       parent_organization_id: wantParent,
       data: item.data,
     };
@@ -331,7 +328,7 @@ async function applyOrgs(base, headers, planned) {
       skipped.push({ name: item.name, reason: json.error?.message || `HTTP ${res.status}` });
       continue;
     }
-    created.push({ id: json.data?.id, name: item.name, org_type: item.org_type, role: item.role });
+    created.push({ id: json.data?.id, name: item.name, list: item.list, role: item.role });
     if (json.data) {
       byExt.set(extId, json.data);
       byExt.set(agi, json.data);
@@ -515,8 +512,8 @@ if (APPLY && !primarySource) {
 const plannedOrgs = primarySource ? orgs.rows.map((row) => mapHostOrg(row, primarySource)) : [];
 const byRole = {};
 for (const p of plannedOrgs) byRole[p.role] = (byRole[p.role] || 0) + 1;
-const byType = {};
-for (const p of plannedOrgs) byType[p.org_type] = (byType[p.org_type] || 0) + 1;
+const byList = {};
+for (const p of plannedOrgs) byList[p.list || "none"] = (byList[p.list || "none"] || 0) + 1;
 
 const itemsByInvoice = new Map();
 for (const line of invoiceItems.rows) {
@@ -591,7 +588,7 @@ const report = {
   },
   mapping: {
     by_role: byRole,
-    by_org_type: byType,
+    by_list: byList,
     planned_records: {
       location: addresses.count,
       contact: emails.count,
@@ -654,6 +651,10 @@ if (APPLY) {
   for (const addr of addresses.rows) {
     const orgId = (orgIdsForAddress.get(addr.id) || [])[0];
     const orgUuidVal = orgUuid(byExt, orgId);
+    // 1.0.51: a Location is joined to every organization that uses the address (a bridge each,
+    // kind location_organization), and the bridge says whether it is that organization's Primary
+    // address. Until 1.0.50 the Location named the first of them in its Organization field.
+    const usedBy = [...new Set((orgIdsForAddress.get(addr.id) || []).map((id) => orgUuid(byExt, id)).filter(Boolean))];
     const combined = [addr.line_1, addr.line_2, addr.city, addr.state, addr.postal_code, addr.country]
       .filter(Boolean)
       .join(", ");
@@ -671,11 +672,10 @@ if (APPLY) {
           state: addr.state,
           postal_code: addr.postal_code,
           country: addr.country,
-          is_primary: boolStr(addr.is_primary),
           address: combined,
-          organization_id: orgUuidVal,
           external_id: `agi-addr:${addr.id}`,
         }),
+        relations: usedBy.map((organization_id) => ({ organization_id, relation_kind: "location_organization", data: { primary: boolStr(addr.is_primary) === "true" } })),
       }),
     );
   }

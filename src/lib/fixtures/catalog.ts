@@ -6,8 +6,11 @@
  */
 import { fieldWithSameLabel, labelPlaceChanged, type LabelledField } from '@/lib/catalog/field-labels';
 import { cleanLookupFilter, type LookupFilter } from '@/lib/catalog/lookup-filter';
+import { cleanOrganizationListUse, ORG_LISTS, type OrganizationListUse } from '@/lib/organizations/lists';
+import { getRelationKind, RELATION_KINDS } from '@/lib/relations/kinds';
 import { renameInSlot } from '@/lib/catalog/value-rules';
 import { cleanAutoNumber, type AutoNumber } from '@/lib/records/auto-number';
+import { canTakeFromLookup, cleanTakenFrom, TAKING_TYPES, type TakenFrom } from '@/lib/records/taken-from';
 import { DOCUMENTS_OBJECTS } from "@/lib/catalog/documents-objects";
 import { normalizeSummaryConfig, summaryConfigProblem, type SummaryConfig } from "@/lib/records/summary-fields";
 import { compileFormula, orderFormulas } from "@/lib/records/formula";
@@ -75,6 +78,12 @@ export interface FieldDefinition {
   id: string;
   object_api_name: string;
   api_name: string;
+  /**
+   * 1.0.55 (OI-30): on a field that ships with VBA, the attributes this install changed away from
+   * the release's (`KEPT_FIELD_ATTRIBUTES`). A new release puts the field back to its own, except
+   * these: a hidden field stays hidden, a new label stays. Everything else follows the release.
+   */
+  edited?: string[];
   label: string;
   data_type: CatalogDataType;
   is_system: boolean;
@@ -120,6 +129,13 @@ export interface FieldDefinition {
   /** 1.0.15: lookup fields - only offer target records whose `field` equals `value`. */
   lookup_filter?: LookupFilter | null;
   /**
+   * 1.0.53: a lookup to an organization that uses it in one of the four Collaboration lists (a
+   * Project's Customer; a transaction's Counterparty, by its Document kind). The picker offers that
+   * list first, and saving a record with the field ticks the list on the organization
+   * (src/lib/organizations/lists.ts).
+   */
+  organization_list?: OrganizationListUse | null;
+  /**
    * 1.0.15: lookup fields on lines - each line takes a portion (`amount_field`)
    * of the target record's `target_total_field`; the sum may not exceed it.
    * The target's `target_allocated_field` holds the running total.
@@ -152,6 +168,12 @@ export interface FieldDefinition {
    * product's stock unit and its Units; the pipeline writes quantity × factor to `stock_qty_field`.
    */
   unit_of?: UnitOf | null;
+  /**
+   * 1.0.47: a typed field that takes its value from the record a lookup on the same row names
+   * (records/taken-from.ts): a bill's Withhold % from its Counterparty. Filled when the record is
+   * saved; a typed value stays.
+   */
+  taken_from?: TakenFrom | null;
 }
 
 /** 1.0.29: see FieldDefinition.unit_of. Field names are on the same line (or the header). */
@@ -364,7 +386,7 @@ export const valueSets: ValueSet[] = [
     id: 'vs-org-type',
     api_name: 'org_type',
     label: 'Organization type',
-    description: 'Primary Org is internal and is_primary. Additional own businesses are also Org (internal). Collaboration parties are vendor, customer, partner, or branch (subsidiary).',
+    description: 'Retired with the Organization type field (1.0.53): an organization is in any of four lists by its ticks (Branch, Customer, Partner, Vendor).',
   },
   {
     id: 'vs-staff-role',
@@ -422,6 +444,30 @@ export const valueSets: ValueSet[] = [
     api_name: 'unit_of_measure',
     label: 'Units of measure',
     description: 'Units a product is counted in (1.0.29, state_stock.md §2). A unit is a label; what it equals is set per product on its Units lines. Add units here.',
+  },
+  {
+    id: 'vs-payee-kind',
+    api_name: 'payee_kind',
+    label: 'Payee kind',
+    description: 'What a person or organization you pay for work is to you (1.0.47). Your own list: add, rename or hide values to match what your accountant asks for.',
+  },
+  {
+    id: 'vs-tax-form-status',
+    api_name: 'tax_form_status',
+    label: 'Tax form status',
+    description: 'Whether the tax form a payee owes you is here (1.0.47). The signed form itself goes in the payee\'s Documents & Photos.',
+  },
+  {
+    id: 'vs-pay-rate-per',
+    api_name: 'pay_rate_per',
+    label: 'Rate per',
+    description: 'What a payee\'s Rate is for: an hour, a day or a job (1.0.47).',
+  },
+  {
+    id: 'vs-paid-by',
+    api_name: 'paid_by',
+    label: 'Paid by',
+    description: 'How a payee is paid (1.0.47). Your own list: add the ways you pay.',
   },
   {
     id: 'vs-receipt-status',
@@ -1351,6 +1397,23 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-uom-box', value_set_id: 'vs-unit-of-measure', api_value: 'box', label: 'box', sort_order: 140, active: true },
   { id: 'vsi-uom-sheet', value_set_id: 'vs-unit-of-measure', api_value: 'sheet', label: 'sheet', sort_order: 150, active: true },
   { id: 'vsi-uom-h', value_set_id: 'vs-unit-of-measure', api_value: 'h', label: 'h', sort_order: 160, active: true },
+  // 1.0.47: work paid by the day (a line with no product offers every unit).
+  { id: 'vsi-uom-day', value_set_id: 'vs-unit-of-measure', api_value: 'day', label: 'day', sort_order: 170, active: true },
+  // 1.0.47 (state_payee_payments_project_costs.md §4.2, B1): what an install keeps about a payee.
+  { id: 'vsi-payee-kind-contractor', value_set_id: 'vs-payee-kind', api_value: 'contractor', label: 'Contractor', sort_order: 10, active: true },
+  { id: 'vsi-payee-kind-contractor_abroad', value_set_id: 'vs-payee-kind', api_value: 'contractor_abroad', label: 'Contractor abroad', sort_order: 20, active: true },
+  { id: 'vsi-payee-kind-employee', value_set_id: 'vs-payee-kind', api_value: 'employee', label: 'Employee', sort_order: 30, active: true },
+  { id: 'vsi-payee-kind-family_employee', value_set_id: 'vs-payee-kind', api_value: 'family_employee', label: 'Family employee', sort_order: 40, active: true },
+  { id: 'vsi-tax-form-status-missing', value_set_id: 'vs-tax-form-status', api_value: 'missing', label: 'Missing', sort_order: 10, active: true },
+  { id: 'vsi-tax-form-status-not_needed', value_set_id: 'vs-tax-form-status', api_value: 'not_needed', label: 'Not needed', sort_order: 20, active: true },
+  { id: 'vsi-tax-form-status-on_file', value_set_id: 'vs-tax-form-status', api_value: 'on_file', label: 'On file', sort_order: 30, active: true },
+  { id: 'vsi-pay-rate-per-day', value_set_id: 'vs-pay-rate-per', api_value: 'day', label: 'Day', sort_order: 10, active: true },
+  { id: 'vsi-pay-rate-per-hour', value_set_id: 'vs-pay-rate-per', api_value: 'hour', label: 'Hour', sort_order: 20, active: true },
+  { id: 'vsi-pay-rate-per-job', value_set_id: 'vs-pay-rate-per', api_value: 'job', label: 'Job', sort_order: 30, active: true },
+  { id: 'vsi-paid-by-bank_transfer', value_set_id: 'vs-paid-by', api_value: 'bank_transfer', label: 'Bank transfer', sort_order: 10, active: true },
+  { id: 'vsi-paid-by-cash', value_set_id: 'vs-paid-by', api_value: 'cash', label: 'Cash', sort_order: 20, active: true },
+  { id: 'vsi-paid-by-check', value_set_id: 'vs-paid-by', api_value: 'check', label: 'Check', sort_order: 30, active: true },
+  { id: 'vsi-paid-by-transfer_service', value_set_id: 'vs-paid-by', api_value: 'transfer_service', label: 'Transfer service', sort_order: 40, active: true },
   { id: 'vsi-rcs-draft', value_set_id: 'vs-receipt-status', api_value: 'draft', label: 'Draft', sort_order: 10, active: true },
   { id: 'vsi-rcs-received', value_set_id: 'vs-receipt-status', api_value: 'received', label: 'Received', sort_order: 20, active: true },
   { id: 'vsi-cns-counting', value_set_id: 'vs-count-status', api_value: 'counting', label: 'Counting', sort_order: 10, active: true },
@@ -1387,15 +1450,15 @@ export const valueSetItems: ValueSetItem[] = [
   { id: 'vsi-ea-delete', value_set_id: 'vs-exchange-action', api_value: 'delete', label: 'Delete', sort_order: 30, active: true },
   { id: 'vsi-eo-in', value_set_id: 'vs-exchange-origin', api_value: 'inbound', label: 'Inbound', sort_order: 10, active: true },
   { id: 'vsi-eo-out', value_set_id: 'vs-exchange-origin', api_value: 'outbound', label: 'Outbound', sort_order: 20, active: true },
-  { id: 'vsi-eo-agent', value_set_id: 'vs-exchange-origin', api_value: 'agent', label: 'Agent', sort_order: 30, active: true },
-  { id: 'vsi-eo-user', value_set_id: 'vs-exchange-origin', api_value: 'user', label: 'User', sort_order: 40, active: true },
-  { id: 'vsi-eo-integration', value_set_id: 'vs-exchange-origin', api_value: 'integration', label: 'Integration', sort_order: 50, active: true },
+  { id: 'vsi-eo-agent', value_set_id: 'vs-exchange-origin', api_value: 'agent', label: 'Agent', sort_order: 30, active: false, retired: { in: '1.0.49', use: 'Inbound or Outbound: the integration engine sets no other origin.' } },
+  { id: 'vsi-eo-user', value_set_id: 'vs-exchange-origin', api_value: 'user', label: 'User', sort_order: 40, active: false, retired: { in: '1.0.49', use: 'Inbound or Outbound: the integration engine sets no other origin.' } },
+  { id: 'vsi-eo-integration', value_set_id: 'vs-exchange-origin', api_value: 'integration', label: 'Integration', sort_order: 50, active: false, retired: { in: '1.0.49', use: 'Inbound or Outbound: the integration engine sets no other origin.' } },
   { id: 'vsi-es-pending', value_set_id: 'vs-exchange-status', api_value: 'pending', label: 'Pending', sort_order: 10, active: true },
   { id: 'vsi-es-ok', value_set_id: 'vs-exchange-status', api_value: 'ok', label: 'OK', sort_order: 20, active: true },
   { id: 'vsi-es-error', value_set_id: 'vs-exchange-status', api_value: 'error', label: 'Error', sort_order: 30, active: true },
   { id: 'vsi-es-new', value_set_id: 'vs-exchange-status', api_value: 'new', label: 'New', sort_order: 40, active: true },
-  { id: 'vsi-es-sync-done', value_set_id: 'vs-exchange-status', api_value: 'sync-done', label: 'Sync done', sort_order: 50, active: true },
-  { id: 'vsi-es-sync-failed', value_set_id: 'vs-exchange-status', api_value: 'sync-failed', label: 'Sync failed', sort_order: 60, active: true },
+  { id: 'vsi-es-sync-done', value_set_id: 'vs-exchange-status', api_value: 'sync-done', label: 'Sync done', sort_order: 50, active: false, retired: { in: '1.0.49', use: 'OK or Error: the integration engine sets no other result.' } },
+  { id: 'vsi-es-sync-failed', value_set_id: 'vs-exchange-status', api_value: 'sync-failed', label: 'Sync failed', sort_order: 60, active: false, retired: { in: '1.0.49', use: 'OK or Error: the integration engine sets no other result.' } },
   { id: 'vsi-es-skipped', value_set_id: 'vs-exchange-status', api_value: 'skipped', label: 'Skipped (filter)', sort_order: 70, active: true },
   { id: 'vsi-ds-draft', value_set_id: 'vs-document-status', api_value: 'draft', label: 'Draft', sort_order: 10, active: true },
   { id: 'vsi-ds-sent', value_set_id: 'vs-document-status', api_value: 'sent', label: 'Sent', sort_order: 20, active: true },
@@ -2382,7 +2445,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-executive_project-status', object_api_name: 'executive_project', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'zone_project_status', lookup_object_api_name: null, sort_order: 20, active: true , zone_role: 'header' },
   { id: 'fld-executive_project-owner_id', object_api_name: 'executive_project', api_name: 'owner_id', label: 'Owner', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'communication_staff', sort_order: 31, active: true, zone_role: 'header' },
   // 1.0.15: one customer per project; a project has many transactions (Transaction -> Project).
-  { id: 'fld-executive_project-customer_org_id', object_api_name: 'executive_project', api_name: 'customer_org_id', label: 'Customer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 15, active: true, zone_role: 'header', lookup_filter: { field: 'org_type', value: 'customer' } },
+  { id: 'fld-executive_project-customer_org_id', object_api_name: 'executive_project', api_name: 'customer_org_id', label: 'Customer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 15, active: true, zone_role: 'header', organization_list: 'customer' },
   { id: 'fld-executive_project-priority', object_api_name: 'executive_project', api_name: 'priority', label: 'Priority', data_type: 'picklist', is_system: true, is_required: false, default_value: 'normal', value_set_api_name: 'project_priority', lookup_object_api_name: null, sort_order: 25, active: true, zone_role: 'header' },
   { id: 'fld-executive_project-start_date', object_api_name: 'executive_project', api_name: 'start_date', label: 'Start date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 35, active: true, zone_role: 'header' },
   { id: 'fld-executive_project-target_date', object_api_name: 'executive_project', api_name: 'target_date', label: 'Target date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 36, active: true, zone_role: 'header' },
@@ -2503,6 +2566,10 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-treasury_transaction-transaction_date', object_api_name: 'treasury_transaction', api_name: 'transaction_date', label: 'Date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 15, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-due_date', object_api_name: 'treasury_transaction', api_name: 'due_date', label: 'Due date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 16, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-paid_date', object_api_name: 'treasury_transaction', api_name: 'paid_date', label: 'Paid date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 17, active: true, zone_role: 'header' },
+  // 1.0.47 (B2): how a payment was made and the time it pays for.
+  { id: 'fld-treasury_transaction-payment_reference', object_api_name: 'treasury_transaction', api_name: 'payment_reference', label: 'Payment reference', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 17, active: true, zone_role: 'header' },
+  { id: 'fld-treasury_transaction-period_from', object_api_name: 'treasury_transaction', api_name: 'period_from', label: 'Period from', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 19, active: true, zone_role: 'header' },
+  { id: 'fld-treasury_transaction-period_to', object_api_name: 'treasury_transaction', api_name: 'period_to', label: 'Period to', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 19, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-expiry_date', object_api_name: 'treasury_transaction', api_name: 'expiry_date', label: 'Expiry date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 18, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-amount', object_api_name: 'treasury_transaction', api_name: 'amount', label: 'Amount', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true, zone_role: 'header', default_formula: 'subtotal + tax_total' },
   // 1.0.15: Subtotal is the total of the lines (Summary); Amount follows Subtotal + Tax until typed (a bill without lines).
@@ -2512,7 +2579,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-treasury_transaction-category', object_api_name: 'treasury_transaction', api_name: 'category', label: 'Category', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 25, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-status', object_api_name: 'treasury_transaction', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'document_status', lookup_object_api_name: null, sort_order: 40, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-issuer_organization_id', object_api_name: 'treasury_transaction', api_name: 'issuer_organization_id', label: 'Issuer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 44, active: true, zone_role: 'header' },
-  { id: 'fld-treasury_transaction-counterparty_organization_id', object_api_name: 'treasury_transaction', api_name: 'counterparty_organization_id', label: 'Counterparty', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 45, active: true, zone_role: 'header' },
+  { id: 'fld-treasury_transaction-counterparty_organization_id', object_api_name: 'treasury_transaction', api_name: 'counterparty_organization_id', label: 'Counterparty', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 45, active: true, zone_role: 'header', organization_list: { by_field: 'document_kind', lists: { bill: 'vendor', estimate: 'customer', invoice: 'customer', quote: 'customer' } } },
   { id: 'fld-treasury_transaction-converted_from_id', object_api_name: 'treasury_transaction', api_name: 'converted_from_id', label: 'Converted from', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'treasury_transaction', sort_order: 55, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-notes', object_api_name: 'treasury_transaction', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true, zone_role: 'header' },
   { id: 'fld-treasury_transaction-external_id', object_api_name: 'treasury_transaction', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true, zone_role: 'header' },
@@ -2533,7 +2600,12 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-treasury_transaction-margin_pct', object_api_name: 'treasury_transaction', api_name: 'margin_pct', label: 'Margin %', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 35, active: true, zone_role: 'header', formula: 'IF(subtotal > 0, ROUND(margin / subtotal * 100, 1), 0)' },
   { id: 'fld-treasury_transaction-allocated_total', object_api_name: 'treasury_transaction', api_name: 'allocated_total', label: 'Allocated', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 36, active: true, zone_role: 'header', read_only: true },
   { id: 'fld-treasury_transaction-allocated_remaining', object_api_name: 'treasury_transaction', api_name: 'allocated_remaining', label: 'Remaining', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 37, active: true, zone_role: 'header', read_only: true },
-  { id: 'fld-treasury_transaction-line_vendor_org_id', object_api_name: 'treasury_transaction', api_name: 'line_vendor_org_id', label: 'Vendor', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 75, active: true, zone_role: 'list', show_in_column: true, lookup_filter: { field: 'org_type', value: 'vendor' } },
+  // 1.0.47 (B6): withholding, by what the install enters. Withhold % comes from the payee when a
+  // bill is saved; Withheld follows it until typed; Paid out is what the payee receives.
+  { id: 'fld-treasury_transaction-withhold_pct', object_api_name: 'treasury_transaction', api_name: 'withhold_pct', label: 'Withhold %', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 38, active: true, zone_role: 'header', taken_from: { lookup_field: 'counterparty_organization_id', field: 'withhold_pct', when: { field: 'document_kind', value: 'bill' } } },
+  { id: 'fld-treasury_transaction-withheld', object_api_name: 'treasury_transaction', api_name: 'withheld', label: 'Withheld', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 38, active: true, zone_role: 'header', default_formula: 'IF(withhold_pct > 0, ROUND(amount * withhold_pct / 100, 2))' },
+  { id: 'fld-treasury_transaction-paid_out', object_api_name: 'treasury_transaction', api_name: 'paid_out', label: 'Paid out', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 39, active: true, zone_role: 'header', is_money: true, formula: 'IF(withheld > 0, amount - withheld)' },
+  { id: 'fld-treasury_transaction-line_vendor_org_id', object_api_name: 'treasury_transaction', api_name: 'line_vendor_org_id', label: 'Vendor', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 75, active: true, zone_role: 'list', show_in_column: true, organization_list: 'vendor' },
   { id: 'fld-treasury_transaction-line_unit_cost', object_api_name: 'treasury_transaction', api_name: 'line_unit_cost', label: 'Unit cost', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 76, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-treasury_transaction-line_markup_pct', object_api_name: 'treasury_transaction', api_name: 'line_markup_pct', label: 'Markup %', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 77, active: true, zone_role: 'list' },
   { id: 'fld-treasury_transaction-line_cost', object_api_name: 'treasury_transaction', api_name: 'line_cost', label: 'Line cost', data_type: 'formula', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 78, active: true, zone_role: 'list', is_money: true, formula: 'line_quantity * line_unit_cost' },
@@ -2579,8 +2651,8 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_shipment-name', object_api_name: 'production_shipment', api_name: 'name', label: 'Shipment', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_shipment-shipment_number', object_api_name: 'production_shipment', api_name: 'shipment_number', label: 'Shipment number', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 12, active: true, zone_role: 'header', auto_number: { prefix: 'SH-', digits: 4 }, show_in_column: true },
   { id: 'fld-production_shipment-status', object_api_name: 'production_shipment', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'draft', value_set_api_name: 'shipment_status', lookup_object_api_name: null, sort_order: 14, active: true, zone_role: 'header', show_in_column: true },
-  { id: 'fld-production_shipment-customer_org_id', object_api_name: 'production_shipment', api_name: 'customer_org_id', label: 'Customer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 20, active: true, zone_role: 'header', show_in_column: true },
-  { id: 'fld-production_shipment-ship_to_location_id', object_api_name: 'production_shipment', api_name: 'ship_to_location_id', label: 'Ship to', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 22, active: true, zone_role: 'header', lookup_filter: { field: 'organization_id', value: '', from_field: 'customer_org_id' }, show_in_column: true },
+  { id: 'fld-production_shipment-customer_org_id', object_api_name: 'production_shipment', api_name: 'customer_org_id', label: 'Customer', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 20, active: true, zone_role: 'header', show_in_column: true, organization_list: 'customer' },
+  { id: 'fld-production_shipment-ship_to_location_id', object_api_name: 'production_shipment', api_name: 'ship_to_location_id', label: 'Ship to', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 22, active: true, zone_role: 'header', lookup_filter: { field: '', value: '', from_field: 'customer_org_id', bridge: 'location_organization' }, show_in_column: true },
   { id: 'fld-production_shipment-ship_from_location_id', object_api_name: 'production_shipment', api_name: 'ship_from_location_id', label: 'Ship from', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 24, active: true, zone_role: 'header' },
   { id: 'fld-production_shipment-source_invoice_id', object_api_name: 'production_shipment', api_name: 'source_invoice_id', label: 'Invoice', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'treasury_transaction', sort_order: 26, active: true, zone_role: 'header', lookup_filter: { field: 'document_kind', value: 'invoice' } },
   { id: 'fld-production_shipment-project_id', object_api_name: 'production_shipment', api_name: 'project_id', label: 'Project', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'executive_project', sort_order: 28, active: true, zone_role: 'header' },
@@ -2611,7 +2683,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-production_stock_receipt-status', object_api_name: 'production_stock_receipt', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'draft', value_set_api_name: 'receipt_status', lookup_object_api_name: null, sort_order: 14, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_stock_receipt-received_date', object_api_name: 'production_stock_receipt', api_name: 'received_date', label: 'Received date', data_type: 'date', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 16, active: true, zone_role: 'header', show_in_column: true },
   { id: 'fld-production_stock_receipt-location_id', object_api_name: 'production_stock_receipt', api_name: 'location_id', label: 'Location', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'location', sort_order: 18, active: true, zone_role: 'header', show_in_column: true, lookup_filter: { field: 'holds_stock', value: 'true' } },
-  { id: 'fld-production_stock_receipt-vendor_org_id', object_api_name: 'production_stock_receipt', api_name: 'vendor_org_id', label: 'Vendor', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 20, active: true, zone_role: 'header', show_in_column: true, lookup_filter: { field: 'org_type', value: 'vendor' } },
+  { id: 'fld-production_stock_receipt-vendor_org_id', object_api_name: 'production_stock_receipt', api_name: 'vendor_org_id', label: 'Vendor', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 20, active: true, zone_role: 'header', show_in_column: true, organization_list: 'vendor' },
   { id: 'fld-production_stock_receipt-vendor_bill_id', object_api_name: 'production_stock_receipt', api_name: 'vendor_bill_id', label: 'Vendor bill', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'treasury_transaction', sort_order: 22, active: true, zone_role: 'header', lookup_filter: { field: 'document_kind', value: 'bill' } },
   { id: 'fld-production_stock_receipt-total_cost', object_api_name: 'production_stock_receipt', api_name: 'total_cost', label: 'Total cost', data_type: 'summary', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true, zone_role: 'header', summary: { aggregate: 'sum', source_field: 'line_cost' }, show_in_column: true },
   { id: 'fld-production_stock_receipt-notes', object_api_name: 'production_stock_receipt', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 40, active: true, zone_role: 'header' },
@@ -2717,7 +2789,12 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-contact-email_label', object_api_name: 'contact', api_name: 'email_label', label: 'Email label', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 32, active: true },
   { id: 'fld-contact-is_primary', object_api_name: 'contact', api_name: 'is_primary', label: 'Primary', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 33, active: true },
   { id: 'fld-organization-name', object_api_name: 'organization', api_name: 'name', label: 'Name', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
-  { id: 'fld-organization-org_type', object_api_name: 'organization', api_name: 'org_type', label: 'Organization type', data_type: 'picklist', is_system: true, is_required: false, default_value: 'internal', value_set_api_name: 'org_type', lookup_object_api_name: null, sort_order: 20, active: true },
+  { id: 'fld-organization-org_type', object_api_name: 'organization', api_name: 'org_type', label: 'Organization type', data_type: 'picklist', is_system: true, is_required: false, default_value: 'internal', value_set_api_name: 'org_type', lookup_object_api_name: null, sort_order: 20, active: false, retired: { in: '1.0.53', use: 'Tick the lists the organization is in: Branch, Customer, Partner, Vendor (is_branch, is_customer, is_partner, is_vendor). One organization can be in several.' } },
+  // 1.0.53 (state_zone_erd.md statements 3 to 5): the four Collaboration lists an organization is in. Alphabetical.
+  { id: 'fld-organization-is_branch', object_api_name: 'organization', api_name: 'is_branch', label: 'Branch', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 21, active: true },
+  { id: 'fld-organization-is_customer', object_api_name: 'organization', api_name: 'is_customer', label: 'Customer', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 22, active: true },
+  { id: 'fld-organization-is_partner', object_api_name: 'organization', api_name: 'is_partner', label: 'Partner', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 23, active: true },
+  { id: 'fld-organization-is_vendor', object_api_name: 'organization', api_name: 'is_vendor', label: 'Vendor', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 24, active: true },
   { id: 'fld-organization-is_person', object_api_name: 'organization', api_name: 'is_person', label: 'Person organization', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 30, active: true },
   { id: 'fld-organization-parent_organization_id', object_api_name: 'organization', api_name: 'parent_organization_id', label: 'Parent organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 40, active: true },
   { id: 'fld-organization-slug', object_api_name: 'organization', api_name: 'slug', label: 'Slug', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 50, active: true },
@@ -2727,6 +2804,15 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-organization-phone', object_api_name: 'organization', api_name: 'phone', label: 'Phone', data_type: 'phone', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 82, active: true },
   { id: 'fld-organization-email', object_api_name: 'organization', api_name: 'email', label: 'Email', data_type: 'email', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 84, active: true },
   { id: 'fld-organization-external_id', object_api_name: 'organization', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: true },
+  // 1.0.47 (state_payee_payments_project_costs.md §4.2, B1 and B6): what is kept about a person or
+  // organization paid for work. The signed tax form goes in Documents & Photos.
+  { id: 'fld-organization-payee_kind', object_api_name: 'organization', api_name: 'payee_kind', label: 'Payee kind', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'payee_kind', lookup_object_api_name: null, sort_order: 100, active: true },
+  { id: 'fld-organization-tax_form', object_api_name: 'organization', api_name: 'tax_form', label: 'Tax form', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 102, active: true },
+  { id: 'fld-organization-tax_form_status', object_api_name: 'organization', api_name: 'tax_form_status', label: 'Tax form status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'tax_form_status', lookup_object_api_name: null, sort_order: 104, active: true },
+  { id: 'fld-organization-pay_rate', object_api_name: 'organization', api_name: 'pay_rate', label: 'Rate', data_type: 'currency', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 106, active: true },
+  { id: 'fld-organization-pay_rate_per', object_api_name: 'organization', api_name: 'pay_rate_per', label: 'Rate per', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'pay_rate_per', lookup_object_api_name: null, sort_order: 108, active: true },
+  { id: 'fld-organization-paid_by', object_api_name: 'organization', api_name: 'paid_by', label: 'Paid by', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'paid_by', lookup_object_api_name: null, sort_order: 110, active: true },
+  { id: 'fld-organization-withhold_pct', object_api_name: 'organization', api_name: 'withhold_pct', label: 'Withhold %', data_type: 'number', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 112, active: true },
   { id: 'fld-contact-notes', object_api_name: 'contact', api_name: 'notes', label: 'Notes', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true },
   { id: 'fld-location-name', object_api_name: 'location', api_name: 'name', label: 'Label', data_type: 'text', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 10, active: true },
   { id: 'fld-location-address', object_api_name: 'location', api_name: 'address', label: 'Address', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 20, active: true },
@@ -2740,8 +2826,9 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-location-postal_code', object_api_name: 'location', api_name: 'postal_code', label: 'Postal code', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 29, active: true },
   { id: 'fld-location-phone', object_api_name: 'location', api_name: 'phone', label: 'Phone', data_type: 'phone', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 31, active: true },
   { id: 'fld-location-email', object_api_name: 'location', api_name: 'email', label: 'Email', data_type: 'email', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 33, active: true },
-  { id: 'fld-location-is_primary', object_api_name: 'location', api_name: 'is_primary', label: 'Primary address', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 32, active: true },
-  { id: 'fld-location-organization_id', object_api_name: 'location', api_name: 'organization_id', label: 'Organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 35, active: true },
+  // 1.0.51: a Location is bridged to each organization that uses it (relations/kinds.ts, location_organization), and the bridge says whether it is that organization's Primary address. The two fields below are retired; the upgrade step location-organizations-1-0-51 made the bridges from what they held.
+  { id: 'fld-location-is_primary', object_api_name: 'location', api_name: 'is_primary', label: 'Primary address', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 32, active: false, retired: { in: '1.0.51', use: 'The Primary address tick on the organization in the Location\'s Related box (Organizations here): one per organization. Over the API: the bridge\'s data { "primary": true }, kind location_organization.' } },
+  { id: 'fld-location-organization_id', object_api_name: 'location', api_name: 'organization_id', label: 'Organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 35, active: false, retired: { in: '1.0.51', use: 'Organizations here in the Location\'s Related box: a Location is joined to each organization that uses it. Over the API: "relations": [{ "organization_id", "relation_kind": "location_organization", "data": { "primary": true } }] on the Location, or POST /api/records/{id}/relations.' } },
   { id: 'fld-location-external_id', object_api_name: 'location', api_name: 'external_id', label: 'External id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 60, active: true },
   // 1.0.29: a Location stock is kept at (state_stock.md §3).
   { id: 'fld-location-holds_stock', object_api_name: 'location', api_name: 'holds_stock', label: 'Holds stock', data_type: 'boolean', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 34, active: true },
@@ -2798,7 +2885,7 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-environment_stat-source_filter_value', object_api_name: 'statistics', api_name: 'source_filter_value', label: 'equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 87, active: true, zone_role: 'header' },
   // 1.0.32: a second filter (both must hold).
   { id: 'fld-environment_stat-source_filter_field_2', object_api_name: 'statistics', api_name: 'source_filter_field_2', label: 'And only where', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 88, active: true, zone_role: 'header' },
-  { id: 'fld-environment_stat-source_filter_value_2', object_api_name: 'statistics', api_name: 'source_filter_value_2', label: 'equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 89, active: true, zone_role: 'header' },
+  { id: 'fld-environment_stat-source_filter_value_2', object_api_name: 'statistics', api_name: 'source_filter_value_2', label: 'also equals', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 89, active: true, zone_role: 'header' },
   { id: 'fld-environment_stat-status', object_api_name: 'statistics', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: 'active', value_set_api_name: 'record_status', lookup_object_api_name: null, sort_order: 90, active: false, zone_role: 'header', internal: 'The record\'s own Status is stored under this name.' },
   { id: 'fld-environment_stat-line_value', object_api_name: 'statistics', api_name: 'line_value', label: 'Line value', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: true, zone_role: 'list', show_in_column: true },
   { id: 'fld-environment_stat-line_slot', object_api_name: 'statistics', api_name: 'line_slot', label: 'Line slot', data_type: 'number', is_system: true, is_required: true, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true, zone_role: 'list', show_in_column: true },
@@ -2841,12 +2928,12 @@ const facultyRecordFieldSeedBase: FieldDefinition[] = [
   { id: 'fld-vendor_exchange-origin', object_api_name: 'vendor_exchange', api_name: 'origin', label: 'Origin', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'exchange_origin', lookup_object_api_name: null, sort_order: 20, active: true },
   { id: 'fld-vendor_exchange-status', object_api_name: 'vendor_exchange', api_name: 'status', label: 'Status', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'exchange_status', lookup_object_api_name: null, sort_order: 30, active: true },
   { id: 'fld-vendor_exchange-integration_id', object_api_name: 'vendor_exchange', api_name: 'integration_id', label: 'Integration', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'vendor_integration', sort_order: 40, active: true },
-  { id: 'fld-vendor_exchange-source_organization_id', object_api_name: 'vendor_exchange', api_name: 'source_organization_id', label: 'Source organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 50, active: true },
-  { id: 'fld-vendor_exchange-target_organization_id', object_api_name: 'vendor_exchange', api_name: 'target_organization_id', label: 'Target organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 60, active: true },
+  { id: 'fld-vendor_exchange-source_organization_id', object_api_name: 'vendor_exchange', api_name: 'source_organization_id', label: 'Source organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 50, active: false, retired: { in: '1.0.49', use: 'Nothing: the integration engine never read or wrote it. An Exchange row says what went across in Integration, Source table and Source id.' } },
+  { id: 'fld-vendor_exchange-target_organization_id', object_api_name: 'vendor_exchange', api_name: 'target_organization_id', label: 'Target organization', data_type: 'lookup', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: 'organization', sort_order: 60, active: false, retired: { in: '1.0.49', use: 'Nothing: the integration engine never read or wrote it. An Exchange row says what went across in Integration, Source table and Source id.' } },
   { id: 'fld-vendor_exchange-source_table', object_api_name: 'vendor_exchange', api_name: 'source_table', label: 'Source table', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 70, active: true },
   { id: 'fld-vendor_exchange-source_id', object_api_name: 'vendor_exchange', api_name: 'source_id', label: 'Source id', data_type: 'text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 80, active: true },
   { id: 'fld-vendor_exchange-payload', object_api_name: 'vendor_exchange', api_name: 'payload', label: 'Payload', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 90, active: true },
-  { id: 'fld-vendor_exchange-replicate', object_api_name: 'vendor_exchange', api_name: 'replicate', label: 'Replicate', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: true },
+  { id: 'fld-vendor_exchange-replicate', object_api_name: 'vendor_exchange', api_name: 'replicate', label: 'Replicate', data_type: 'boolean', is_system: true, is_required: false, default_value: 'false', value_set_api_name: null, lookup_object_api_name: null, sort_order: 100, active: false, retired: { in: '1.0.49', use: 'Nothing: the integration engine never read or wrote it. An Exchange row says what went across in Integration, Source table and Source id.' } },
   { id: 'fld-vendor_exchange-error_message', object_api_name: 'vendor_exchange', api_name: 'error_message', label: 'Error message', data_type: 'long_text', is_system: true, is_required: false, default_value: null, value_set_api_name: null, lookup_object_api_name: null, sort_order: 110, active: true },
   { id: 'fld-vendor_exchange-action', object_api_name: 'vendor_exchange', api_name: 'action', label: 'Action', data_type: 'picklist', is_system: true, is_required: false, default_value: null, value_set_api_name: 'exchange_action', lookup_object_api_name: null, sort_order: 35, active: true },
   { id: 'fld-vendor_exchange-attempts', object_api_name: 'vendor_exchange', api_name: 'attempts', label: 'Attempts', data_type: 'number', is_system: true, is_required: false, default_value: '0', value_set_api_name: null, lookup_object_api_name: null, sort_order: 115, active: true },
@@ -3049,6 +3136,15 @@ export function exportCatalogLive(): {
   };
 }
 
+/**
+ * What an install may change on a shipped field and keep through a new release (1.0.55, OI-30):
+ * how the field reads and shows. Its rules (formula, summary, filters, numbering) follow the release.
+ */
+const KEPT_FIELD_ATTRIBUTES = ['label', 'is_required', 'default_value', 'sort_order', 'active', 'show_in_column'] as const;
+
+type KeptFieldAttribute = (typeof KEPT_FIELD_ATTRIBUTES)[number];
+const sameKept = (a: FieldDefinition, b: FieldDefinition, key: KeptFieldAttribute) => (a[key] ?? null) === (b[key] ?? null);
+
 export function applyCatalogOverlay(overlay: {
   fields?: FieldDefinition[];
   valueSets?: ValueSet[];
@@ -3090,6 +3186,7 @@ export function applyCatalogOverlay(overlay: {
   const systemSeedWins = Boolean(overlay.systemSeedWins);
   // 1.0.36: what a release removed (catalog/removed.ts) does not come back out of the stored copy.
   const storedFields = (overlay.fields ?? []).filter((row) => !isRemovedField(row.object_api_name, row.api_name));
+  const storedByKey = new Map(storedFields.map((row) => [fieldKey(row), row]));
   catalogLive().fields = merge(
     seedFields,
     storedFields,
@@ -3097,8 +3194,15 @@ export function applyCatalogOverlay(overlay: {
     (row) => systemSeedWins && row.is_system,
   ).map((row) => {
     const seed = seedFields.find((s) => fieldKey(s) === fieldKey(row));
+    if (!seed) return row;
+    // 1.0.55 (OI-30): on a new release the field is the release's, except the attributes this
+    // install changed. A field the release retires is hidden whatever the install chose.
+    const stored = systemSeedWins && seed.is_system ? storedByKey.get(fieldKey(row)) : undefined;
+    const kept = stored ? KEPT_FIELD_ATTRIBUTES.filter((key) => stored.edited?.includes(key) && !sameKept(stored, seed, key) && !(key === 'active' && seed.retired)) : [];
+    const mine = Object.fromEntries(kept.map((key) => [key, (stored as FieldDefinition)[key]]));
+    const next = kept.length ? { ...row, ...mine, edited: [...kept] } : row;
     // Whether a shipped field is retired or internal is the release's to say, never the stored copy's.
-    return seed ? { ...row, is_system: seed.is_system, id: seed.id, retired: seed.retired ?? null, internal: seed.internal ?? null } : row;
+    return { ...next, is_system: seed.is_system, id: seed.id, retired: seed.retired ?? null, internal: seed.internal ?? null };
   });
   // A removed picklist goes with its values, unless a field made on this install still uses it.
   const setsInUse = new Set(catalogLive().fields.map((f) => f.value_set_api_name).filter(Boolean));
@@ -3336,6 +3440,8 @@ export interface ExtendFieldInput {
   formula?: string | null;
   default_formula?: string | null;
   lookup_filter?: LookupFilter | null;
+  /** 1.0.53: lookups to an organization only. */
+  organization_list?: OrganizationListUse | null;
   /** 1.0.26: text fields only. */
   auto_number?: AutoNumber | null;
   /** 1.0.29: lines fields - the lines group (line-groups.ts). */
@@ -3344,6 +3450,8 @@ export interface ExtendFieldInput {
   unit_of?: UnitOf | null;
   /** 1.0.32: a Formula field that is an amount of money. */
   is_money?: boolean;
+  /** 1.0.47: the field takes its value from the record a lookup names. */
+  taken_from?: TakenFrom | null;
 }
 
 export type ExtendFieldResult =
@@ -3467,8 +3575,10 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
     });
     if (problem) return { ok: false, code: 'INVALID_FORMULA', message: problem };
   }
-  const filterProblem = lookupFilterFieldProblem(input.object_api_name, cleanLookupFilter(input.lookup_filter));
+  const filterProblem = lookupFilterFieldProblem(input.object_api_name, cleanLookupFilter(input.lookup_filter), input.lookup_object_api_name);
   if (filterProblem) return { ok: false, code: 'INVALID_LOOKUP_FILTER', message: filterProblem };
+  const listProblem = organizationListFieldProblem(input.object_api_name, input.organization_list, input.lookup_object_api_name);
+  if (listProblem) return { ok: false, code: 'INVALID_ORGANIZATION_LIST', message: listProblem };
   const autoNumber = cleanAutoNumber(input.auto_number);
   const autoProblem = autoNumberFieldProblem(input.data_type, placement, autoNumber);
   if (autoProblem) return { ok: false, code: 'INVALID_AUTO_NUMBER', message: autoProblem };
@@ -3477,6 +3587,9 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
   const unitOf = cleanUnitOf(input.unit_of);
   const unitProblem = unitOfFieldProblem(input.object_api_name, input.data_type, placement, unitOf);
   if (unitProblem) return { ok: false, code: 'INVALID_UNIT_OF', message: unitProblem };
+  const takenFrom = cleanTakenFrom(input.taken_from);
+  const takenProblem = takenFromFieldProblem(input.object_api_name, input.data_type, placement, takenFrom, !!input.default_formula?.trim());
+  if (takenProblem) return { ok: false, code: 'INVALID_TAKEN_FROM', message: takenProblem };
   const labelProblem = labelTakenProblem(input.object_api_name, {
     api_name: apiName,
     label: (input.label || apiName).trim(),
@@ -3505,10 +3618,12 @@ export function extendFieldDefinition(input: ExtendFieldInput): ExtendFieldResul
     ...(input.data_type === 'formula' ? { formula: (input.formula ?? '').trim() } : {}),
     ...(input.default_formula?.trim() ? { default_formula: input.default_formula.trim() } : {}),
     ...(cleanLookupFilter(input.lookup_filter) ? { lookup_filter: cleanLookupFilter(input.lookup_filter)! } : {}),
+    ...(cleanOrganizationListUse(input.organization_list) ? { organization_list: cleanOrganizationListUse(input.organization_list)! } : {}),
     ...(autoNumber ? { auto_number: autoNumber } : {}),
     ...(input.line_group?.trim() ? { line_group: input.line_group.trim() } : {}),
     ...(unitOf ? { unit_of: unitOf } : {}),
     ...(input.data_type === 'formula' && input.is_money === true ? { is_money: true } : {}),
+    ...(takenFrom ? { taken_from: takenFrom } : {}),
     active: true,
   };
   catalogLive().fields.push(field);
@@ -3583,14 +3698,41 @@ function checkSummaryField(
 // Field lifecycle mutations (nested Record Type ownership) — I5.6.32c
 // ---------------------------------------------------------------------------
 
-/** 1.0.25: a filter that reads another field of this record must name a field the record has. */
-function lookupFilterFieldProblem(objectApiName: string, filter: LookupFilter | null): string | null {
-  if (!filter?.from_field) return null;
+/**
+ * 1.0.25: a filter that reads another field of this record must name a field the record has.
+ * 1.0.51: a filter by bridge names a kind there is, whose source type is the type the lookup offers
+ * (only that end carries the bridge on its records).
+ */
+function lookupFilterFieldProblem(objectApiName: string, filter: LookupFilter | null, lookupType?: string | null): string | null {
+  if (!filter) return null;
+  if (filter.bridge) {
+    const kind = getRelationKind(filter.bridge);
+    if (!kind) return `Lookup filter: there is no bridge kind "${filter.bridge}". The kinds: ${RELATION_KINDS.map((k) => k.api_name).join(", ")}.`;
+    if (kind.source_type !== (lookupType ?? "")) {
+      return `Lookup filter: the bridge kind "${filter.bridge}" joins ${kind.source_type} records to ${kind.target_type}; this lookup offers ${lookupType || "no record type"}. A filter by bridge needs a lookup to ${kind.source_type}.`;
+    }
+    if (!filter.from_field && !filter.value.trim()) return 'Lookup filter: a filter by bridge names "from_field" (a field of this record) or "value" (the id at the other end).';
+  }
+  if (!filter.from_field) return null;
   const has = catalogLive().fields.some((f) => f.object_api_name === objectApiName && f.api_name === filter.from_field);
   return has ? null : `Lookup filter: this record type has no field "${filter.from_field}" to compare with.`;
 }
 
-/** 1.0.26: Number automatically applies to header text fields. */
+/**
+ * 1.0.53: `organization_list` belongs on a lookup to an organization, names one of the four lists
+ * (or one per value of another field of this record type), and nothing else.
+ */
+function organizationListFieldProblem(objectApiName: string, raw: unknown, lookupType?: string | null): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const use = cleanOrganizationListUse(raw);
+  const lists = ORG_LISTS.map((l) => l.key).join(', ');
+  if (!use) return `organization_list: send one of the four lists (${lists}), or { "by_field": "<a field of this record type>", "lists": { "<its value>": "<a list>" } }.`;
+  if ((lookupType ?? '') !== 'organization') return 'organization_list applies only to a lookup to an organization: it says which list the field uses the organization in.';
+  if (typeof use === 'string') return null;
+  const has = catalogLive().fields.some((f) => f.object_api_name === objectApiName && f.api_name === use.by_field);
+  return has ? null : `organization_list: this record type has no field "${use.by_field}" to choose the list by.`;
+}
+
 /** 1.0.29: a lines group name: lines fields only, lower-case letters, digits and _. */
 function lineGroupFieldProblem(group: string | null | undefined, placement: string | null | undefined): string | null {
   const g = (group ?? '').trim();
@@ -3627,6 +3769,38 @@ function unitOfFieldProblem(objectApiName: string, dataType: string, placement: 
   return null;
 }
 
+/** The data types a field must have to take its value from a linked record: typed, single values. */
+/**
+ * 1.0.47: a Taken from rule names a lookup in the same place (header or lines), a field the
+ * linked record type has, and optionally a field of this row for its condition.
+ */
+function takenFromFieldProblem(
+  objectApiName: string,
+  dataType: string,
+  placement: string | null | undefined,
+  rule: TakenFrom | null,
+  hasDefaultFormula: boolean,
+): string | null {
+  if (!rule) return null;
+  if (!TAKING_TYPES.includes(dataType)) return 'Taken from applies only to fields that hold one typed value (text, number, currency, date, picklist, tick).';
+  if (hasDefaultFormula) return 'Taken from: the field already has a calculated default. A field follows one or the other.';
+  const fields = catalogLive().fields.filter((f) => f.object_api_name === objectApiName && f.active !== false);
+  const same = (f: FieldDefinition) => (f.zone_role === 'list') === (placement === 'list');
+  const lookup = fields.find((f) => f.api_name === rule.lookup_field);
+  if (!lookup || !same(lookup) || lookup.data_type !== 'lookup' || !lookup.lookup_object_api_name) {
+    return `Taken from: "${rule.lookup_field}" must be a lookup field in the same place (header or lines).`;
+  }
+  if (!canTakeFromLookup(lookup)) return `Taken from: "${lookup.label}" does not point at a record or an organization, so no field can be taken from it.`;
+  const targetObject = getRecordType(lookup.lookup_object_api_name)?.object_api_name || lookup.lookup_object_api_name;
+  const source = catalogLive().fields.find((f) => f.object_api_name === targetObject && f.api_name === rule.field && f.active !== false && f.zone_role !== 'list');
+  if (!source) return `Taken from: ${getObject(targetObject)?.label ?? targetObject} has no header field "${rule.field}".`;
+  if (rule.when) {
+    const when = fields.find((f) => f.api_name === rule.when!.field);
+    if (!when || !same(when)) return `Taken from: "${rule.when.field}" (only when) must be a field in the same place.`;
+  }
+  return null;
+}
+
 /**
  * 1.0.44 (OI-60): a label another active field has in the same list of the type (its header, or
  * one table of its lines) is refused: `src/lib/catalog/field-labels.ts`.
@@ -3649,8 +3823,8 @@ function autoNumberFieldProblem(dataType: string, placement: string | null | und
 export type UpdateFieldInput = Partial<Pick<FieldDefinition,
   'label' | 'is_required' | 'default_value' | 'value_set_api_name' |
   'lookup_object_api_name' | 'lookup_delete_rule' | 'sort_order' | 'active' | 'zone_role' |
-  'show_in_column' | 'summary' | 'formula' | 'default_formula' | 'lookup_filter' | 'auto_number' |
-  'line_group' | 'unit_of' | 'is_money'
+  'show_in_column' | 'summary' | 'formula' | 'default_formula' | 'lookup_filter' | 'organization_list' | 'auto_number' |
+  'line_group' | 'unit_of' | 'is_money' | 'taken_from'
 >>;
 
 export type FieldMutationResult =
@@ -3702,9 +3876,15 @@ export function updateFieldDefinition(
   let filterPatch: { lookup_filter?: LookupFilter | null } = {};
   if (input.lookup_filter !== undefined) {
     const filter = cleanLookupFilter(input.lookup_filter);
-    const filterProblem = lookupFilterFieldProblem(objectApiName, filter);
+    const filterProblem = lookupFilterFieldProblem(objectApiName, filter, current.lookup_object_api_name);
     if (filterProblem) return { ok: false, code: 'INVALID_LOOKUP_FILTER', message: filterProblem };
     filterPatch = { lookup_filter: filter };
+  }
+  let listPatch: { organization_list?: OrganizationListUse | null } = {};
+  if (input.organization_list !== undefined) {
+    const problem = organizationListFieldProblem(objectApiName, input.organization_list, input.lookup_object_api_name ?? current.lookup_object_api_name);
+    if (problem) return { ok: false, code: 'INVALID_ORGANIZATION_LIST', message: problem };
+    listPatch = { organization_list: cleanOrganizationListUse(input.organization_list) };
   }
   let autoPatch: { auto_number?: AutoNumber | null } = {};
   if (input.auto_number !== undefined) {
@@ -3724,13 +3904,23 @@ export function updateFieldDefinition(
     if (problem) return { ok: false, code: 'INVALID_UNIT_OF', message: problem };
     unitPatch = { unit_of: rule };
   }
+  let takenPatch: { taken_from?: TakenFrom | null } = {};
+  if (input.taken_from !== undefined) {
+    const rule = cleanTakenFrom(input.taken_from);
+    const formulaNow = input.default_formula !== undefined ? input.default_formula : current.default_formula;
+    const problem = takenFromFieldProblem(objectApiName, current.data_type, input.zone_role ?? current.zone_role ?? null, rule, !!formulaNow?.trim());
+    if (problem) return { ok: false, code: 'INVALID_TAKEN_FROM', message: problem };
+    takenPatch = { taken_from: rule };
+  }
   const next: FieldDefinition = {
     ...current,
     ...input,
     ...summaryPatch,
     ...filterPatch,
+    ...listPatch,
     ...autoPatch,
     ...unitPatch,
+    ...takenPatch,
     ...(input.line_group !== undefined ? { line_group: input.line_group?.trim() || null } : {}),
     ...(input.is_money !== undefined ? { is_money: current.data_type === 'formula' && input.is_money === true } : {}),
     label: input.label !== undefined ? input.label.trim() : current.label,
@@ -3743,6 +3933,13 @@ export function updateFieldDefinition(
       const labelProblem = labelTakenProblem(objectApiName, next);
       if (labelProblem) return { ok: false, code: 'LABEL_TAKEN', message: labelProblem };
     }
+  }
+  if (current.is_system) {
+    // 1.0.55 (OI-30): what this install changed away from the release's outlasts a new release.
+    const shipped = listSeedFieldDefinitions().find((f) => f.object_api_name === objectApiName && f.api_name === apiName);
+    const edited = shipped ? KEPT_FIELD_ATTRIBUTES.filter((key) => !sameKept(next, shipped, key)) : [];
+    if (edited.length) next.edited = edited;
+    else delete next.edited;
   }
   catalogLive().fields[index] = next;
   persistCatalog();

@@ -497,11 +497,11 @@ export const collaborationZone: ZoneConfig = {
     {
       id: "vendor",
       label: "Vendor",
-      summary: "Organizations of type Vendor — external suppliers. Credentials, Integrations, and Exchange nest here.",
+      summary: "Organizations ticked Vendor: external suppliers. Credentials, Integrations, and Exchange nest here.",
       presentation: "listing",
       listColumns: ["Name", "Person organization"],
-      // #248 Slice D (C6): renders organizations WHERE org_type=vendor via OrgTypeListingPanel (TabPanel special-case below). sampleRows removed - the live organizations list replaces the mock.
-      orgTypePanel: "vendor",
+      // #248 Slice D (C6), 1.0.53: renders the organizations ticked vendor via OrgListPanel (TabPanel special-case below). sampleRows removed - the live organizations list replaces the mock.
+      orgListPanel: "vendor",
       fields: [
         { label: "Legal name", placeholder: "Vendor Co." },
         { label: "Category", placeholder: "Cloud, materials, freelancers..." },
@@ -601,11 +601,11 @@ export const collaborationZone: ZoneConfig = {
     {
       id: "customer",
       label: "Customer",
-      summary: "Organizations of type Customer — they receive products or services.",
+      summary: "Organizations ticked Customer: they receive products or services.",
       presentation: "listing",
       listColumns: ["Name", "Person organization"],
-      // #248 Slice D (C6): renders organizations WHERE org_type=customer.
-      orgTypePanel: "customer",
+      // #248 Slice D (C6), 1.0.53: renders the organizations ticked customer.
+      orgListPanel: "customer",
       fields: [
         { label: "Name", placeholder: "Acme Ltd" },
         {
@@ -628,11 +628,11 @@ export const collaborationZone: ZoneConfig = {
     {
       id: "partner",
       label: "Partner",
-      summary: "Organizations of type Partner — collaborative relationships and investors.",
+      summary: "Organizations ticked Partner: collaborative relationships and investors.",
       presentation: "listing",
       listColumns: ["Name", "Person organization"],
-      // #248 Slice D (C6): renders organizations WHERE org_type=partner.
-      orgTypePanel: "partner",
+      // #248 Slice D (C6), 1.0.53: renders the organizations ticked partner.
+      orgListPanel: "partner",
       fields: [
         { label: "Name", placeholder: "Partner name" },
         {
@@ -654,11 +654,11 @@ export const collaborationZone: ZoneConfig = {
     {
       id: "branch",
       label: "Branch",
-      summary: "Organizations of type Branch — children of the default organization.",
+      summary: "Organizations ticked Branch: children of the Primary Org.",
       presentation: "listing",
       listColumns: ["Name", "Person organization"],
-      // #248 Slice D (C6): renders organizations WHERE org_type=branch, filtered to parent_organization_id = user default organization.
-      orgTypePanel: "branch",
+      // #248 Slice D (C6), 1.0.53: renders the organizations ticked branch, filtered to parent_organization_id = user default organization.
+      orgListPanel: "branch",
       fields: [
         { label: "Branch name", placeholder: "Region / unit" },
         { label: "Code", placeholder: "BR-01" },

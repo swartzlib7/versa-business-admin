@@ -32,7 +32,9 @@ if (!url) {
 const sql = postgres(url, { max: 1 });
 
 // --- Primary Org (install bootstrap; rename in Settings after first login) ---
-const ORG = { id: "org-1", name: "Primary Org", data: {} };
+// 1.0.53: the flag is what says which organization is the Primary Org (until 1.0.52 an install
+// without it took its first organization of type "internal").
+const ORG = { id: "org-1", name: "Primary Org", data: { is_primary: true } };
 
 // --- Install admins (fixture password; see docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md) ---
 const ADMIN = {

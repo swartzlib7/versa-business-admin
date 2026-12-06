@@ -6,7 +6,7 @@
  * structured addresses) onto VBA zones. Invoices/estimates stay
  * proposed in the field inventory until tasked as record types.
  */
-import type { OrgType } from "@/lib/data/types";
+import type { OrgList } from "@/lib/organizations/lists";
 import {
   DEMO_ABOUT_HTML,
   DEMO_FACETS_HTML,
@@ -29,7 +29,8 @@ export function isSampleExternalId(value: unknown): boolean {
 
 export type SampleOrgSeed = {
   name: string;
-  org_type: OrgType;
+  /** The Collaboration lists it is in (1.0.53: ticks; one organization can be in several). */
+  lists: OrgList[];
   external_id: string;
   notes?: string;
   email?: string;
@@ -66,25 +67,27 @@ export type SampleRecordSeed = {
   files?: Record<string, Array<{ path: string; name: string; mime: string }>>;
   relations?: Array<{ relation_kind: string; target_external_id: string }>;
   org_external_id?: string;
+  /** 1.0.51, on a Location: it is the Primary address of the organization it is given to. */
+  primary_address?: boolean;
 };
 
 export const SAMPLE_ORGS: SampleOrgSeed[] = [
   {
     name: "Sample Customer",
-    org_type: "customer",
+    lists: ["customer"],
     external_id: sampleExternalId("org", "customer"),
     notes: "Owns the demo location. Phone and email paint on the location card.",
     email: "hq@example.com",
     phone: "+1 (512) 555-0140",
   },
-  { name: "Northwind Goods", org_type: "customer", external_id: sampleExternalId("org", "northwind"), email: "hello@northwind.example" },
-  { name: "Harbor Clinic", org_type: "customer", external_id: sampleExternalId("org", "harbor"), email: "desk@harbor.example" },
-  { name: "QuickBooks", org_type: "vendor", external_id: sampleExternalId("org", "quickbooks"), logo_url: "/seed/vendors/quickbooks.svg" },
-  { name: "Amazon FBA", org_type: "vendor", external_id: sampleExternalId("org", "amazon-fba"), logo_url: "/seed/vendors/amazon-fba.svg" },
-  { name: "Google Analytics", org_type: "vendor", external_id: sampleExternalId("org", "google-analytics"), logo_url: "/seed/vendors/google-analytics.svg" },
-  { name: "AWS", org_type: "vendor", external_id: sampleExternalId("org", "aws"), logo_url: "/seed/vendors/aws.svg" },
-  { name: "Buffer", org_type: "vendor", external_id: sampleExternalId("org", "buffer"), logo_url: "/seed/vendors/buffer.svg" },
-  { name: "Acme Metal Supply", org_type: "vendor", external_id: sampleExternalId("org", "acme-metal"), email: "orders@acme-metal.example" },
+  { name: "Northwind Goods", lists: ["customer"], external_id: sampleExternalId("org", "northwind"), email: "hello@northwind.example" },
+  { name: "Harbor Clinic", lists: ["customer"], external_id: sampleExternalId("org", "harbor"), email: "desk@harbor.example" },
+  { name: "QuickBooks", lists: ["vendor"], external_id: sampleExternalId("org", "quickbooks"), logo_url: "/seed/vendors/quickbooks.svg" },
+  { name: "Amazon FBA", lists: ["vendor"], external_id: sampleExternalId("org", "amazon-fba"), logo_url: "/seed/vendors/amazon-fba.svg" },
+  { name: "Google Analytics", lists: ["vendor"], external_id: sampleExternalId("org", "google-analytics"), logo_url: "/seed/vendors/google-analytics.svg" },
+  { name: "AWS", lists: ["vendor"], external_id: sampleExternalId("org", "aws"), logo_url: "/seed/vendors/aws.svg" },
+  { name: "Buffer", lists: ["vendor"], external_id: sampleExternalId("org", "buffer"), logo_url: "/seed/vendors/buffer.svg" },
+  { name: "Acme Metal Supply", lists: ["vendor"], external_id: sampleExternalId("org", "acme-metal"), email: "orders@acme-metal.example" },
 ];
 
 const PAGE = {
@@ -180,13 +183,13 @@ export const SAMPLE_RECORDS: SampleRecordSeed[] = [
       state: "TX",
       postal_code: "78701",
       country: "US",
-      is_primary: "true",
       address: "100 Mission Way, Austin, TX 78701",
       phone: "+1 (555) 010-2000",
       email: "hq@example.com",
       external_id: sampleExternalId("location", "hq"),
     },
     org_external_id: sampleExternalId("org", "customer"),
+    primary_address: true,
   },
 ];
 

@@ -9,7 +9,6 @@ import type {
   Product,
   User,
   Organization,
-  OrgType,
   CreateOrganizationInput,
   UpdateOrganizationInput,
 } from "../data/types";
@@ -36,13 +35,12 @@ import {
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 import {
-  assertCanCreateOrg,
   assertCanDeleteOrg,
-  assertCanUpdateOrg,
   isPrimaryOrganization,
   primaryOrganization,
 } from "../organizations/primary-org";
 import { assertOrganizationFields, mergeOrganizationData } from "../organizations/field-validate";
+import { inList, listsOf, storedTicks, type OrgList } from "../organizations/lists";
 
 function mapUserRow(row: typeof usersTable.$inferSelect): User {
   const data = (row.data ?? {}) as Record<string, unknown>;
@@ -64,7 +62,6 @@ function mapOrganizationRow(row: typeof organizationsTable.$inferSelect): Organi
     id: row.id,
     name: row.name,
     is_person: row.isPerson,
-    org_type: row.orgType as OrgType,
     parent_organization_id: row.parentOrganizationId ?? null,
     is_primary: data.is_primary === true,
     data,
@@ -310,11 +307,11 @@ export const postgresAdapter: DataAdapter = {
   },
 
   // --- Organizations (#248 Slice D, rev E section 4.3) ---
-  async listOrganizations(orgType?: string): Promise<Organization[]> {
+  async listOrganizations(list?: OrgList): Promise<Organization[]> {
     const db = getDb();
     const rows = await db.select().from(organizationsTable);
     let mapped = rows.map(mapOrganizationRow);
-    if (orgType) mapped = mapped.filter((o) => o.org_type === orgType);
+    if (list) mapped = mapped.filter((o) => inList(o, list));
     return mapped;
   },
   async getOrganization(id: string): Promise<Organization | null> {
@@ -326,12 +323,7 @@ export const postgresAdapter: DataAdapter = {
     const db = getDb();
     const name = input.name.trim();
     if (!name) throw new Error("VALIDATION: name cannot be empty");
-    const orgType = input.org_type ?? "internal";
-    if (!["vendor", "customer", "partner", "branch", "internal"].includes(orgType)) {
-      throw new Error("VALIDATION: invalid org_type");
-    }
     const existingOrgs = (await db.select().from(organizationsTable)).map(mapOrganizationRow);
-    assertCanCreateOrg(existingOrgs, orgType);
     if (input.parent_organization_id) {
       const parent = await db
         .select({ id: organizationsTable.id })
@@ -341,8 +333,11 @@ export const postgresAdapter: DataAdapter = {
       if (!parent.length) throw new Error("VALIDATION: parent_organization_id does not reference an existing organization");
     }
     assertOrganizationFields({ name, data: input.data });
-    const data = { ...(input.data ?? {}) };
-    if (orgType === "internal" && !existingOrgs.some(isPrimaryOrganization)) {
+    // 1.0.53: the first organization made with none of the four ticks is the Primary Org.
+    const ticks = storedTicks(input.data, false);
+    if (ticks.problem) throw new Error(`VALIDATION: ${ticks.problem}`);
+    const data = ticks.data;
+    if (!listsOf({ data }).length && !existingOrgs.some(isPrimaryOrganization)) {
       data.is_primary = true;
     }
     const inserted = await db
@@ -350,7 +345,6 @@ export const postgresAdapter: DataAdapter = {
       .values({
         name,
         isPerson: input.is_person ?? false,
-        orgType,
         parentOrganizationId: input.parent_organization_id ?? null,
         data,
       })
@@ -363,7 +357,6 @@ export const postgresAdapter: DataAdapter = {
     if (!existing.length) return null;
     const row = existing[0];
     const current = mapOrganizationRow(row);
-    assertCanUpdateOrg(current, input.org_type);
     const patch: Partial<typeof organizationsTable.$inferInsert> = { updatedAt: new Date() };
     if (input.name !== undefined) {
       const name = input.name.trim();
@@ -371,12 +364,6 @@ export const postgresAdapter: DataAdapter = {
       patch.name = name;
     }
     if (input.is_person !== undefined) patch.isPerson = input.is_person;
-    if (input.org_type !== undefined) {
-      if (!["vendor", "customer", "partner", "branch", "internal"].includes(input.org_type)) {
-        throw new Error("VALIDATION: invalid org_type");
-      }
-      patch.orgType = input.org_type;
-    }
     if (input.parent_organization_id !== undefined) {
       if (input.parent_organization_id !== null) {
         if (input.parent_organization_id === id) throw new Error("VALIDATION: organization cannot be its own parent");
@@ -391,7 +378,9 @@ export const postgresAdapter: DataAdapter = {
     }
     if (input.data) {
       assertOrganizationFields({ name: input.name ?? current.name, data: input.data });
-      const data = mergeOrganizationData((row.data ?? {}) as Record<string, unknown>, input.data);
+      const ticks = storedTicks(input.data, current.is_primary === true);
+      if (ticks.problem) throw new Error(`VALIDATION: ${ticks.problem}`);
+      const data = mergeOrganizationData((row.data ?? {}) as Record<string, unknown>, ticks.data);
       if (current.is_primary) data.is_primary = true;
       patch.data = data;
     }

@@ -4,6 +4,7 @@
  * pass their own fetchers; the record choice and the paint are the same.
  */
 import type { DriverPairingFields } from "@/lib/public/driver-pairings";
+import { inList } from "@/lib/organizations/lists";
 import { parsePairingFilter, recordMatchesFilter, selectPairedRecords } from "@/lib/public/pairing-filter";
 import {
   assetPaint,
@@ -34,7 +35,7 @@ type Rec = {
   lines?: Array<{ id?: string; line_group?: string; sort_order?: number; data?: Record<string, unknown> }>;
 };
 
-type Org = { id: string; name: string; org_type?: string; data?: Record<string, unknown> };
+type Org = { id: string; name: string; data?: Record<string, unknown> };
 
 export type BoardFetchers = {
   /** Records of one type, or every record when `type` is omitted. */
@@ -87,7 +88,8 @@ export async function resolveBoardPaint(
   const conditions = fields.selection_mode === "filter" ? parsePairingFilter(fields.filter_json) : [];
   const records = (await f.listRecords()).filter((r) => recordMatchesFilter(r, conditions));
   const customers = (await f.listOrganizations()).filter(
-    (o) => o.org_type === "customer" && recordMatchesFilter({ name: o.name, data: o.data }, conditions),
+    // 1.0.53: the organizations ticked Customer (an organization can be in other lists too).
+    (o) => inList(o, "customer") && recordMatchesFilter({ name: o.name, data: o.data }, conditions),
   );
   return { orgBoard: orgBoardPaint(ORG_DIVISIONS, records, customers, f.typeLabel) };
 }

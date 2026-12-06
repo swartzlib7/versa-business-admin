@@ -11,13 +11,12 @@ import type {
   UpdateInstanceResult,
 } from '@/lib/fixtures/record-instances';
 import {
-  assertCanCreateOrg,
   assertCanDeleteOrg,
-  assertCanUpdateOrg,
   isPrimaryOrganization,
   markPrimary,
 } from '@/lib/organizations/primary-org';
 import { assertOrganizationFields, mergeOrganizationData } from '@/lib/organizations/field-validate';
+import { inList, listsOf, storedTicks, type OrgList } from '@/lib/organizations/lists';
 
 export interface RecordFilters {
   type_api_name?: string;
@@ -172,7 +171,8 @@ export interface DataAdapter {
   deleteUser?(id: string): Promise<boolean>;
   // #248 Slice D (rev E section 4.3): organizations CRUD for the Executive
   // organizations list + Collaboration zone rendering (C6).
-  listOrganizations?(orgType?: string): Promise<Organization[]>;
+  /** 1.0.53: `list` keeps the organizations ticked for that Collaboration list. */
+  listOrganizations?(list?: OrgList): Promise<Organization[]>;
   getOrganization?(id: string): Promise<Organization | null>;
   createOrganization?(input: CreateOrganizationInput): Promise<Organization>;
   updateOrganization?(id: string, input: UpdateOrganizationInput): Promise<Organization | null>;
@@ -191,6 +191,8 @@ export interface DataAdapter {
   // until the postgres path implements it; fixture routes fall back to the
   // in-process record-instances fixture when absent.
   listRecords?(filters?: RecordFilters): Promise<RecordInstance[]>;
+  /** 1.0.49: the records of one type holding only the named fields, on the record and its lines; no relations. */
+  listRecordFields?(typeApiName: string, fields: string[]): Promise<RecordInstance[]>;
   getRecord?(id: string): Promise<RecordInstance | null>;
   createRecord?(
     input: CreateInstanceInput,
@@ -238,16 +240,15 @@ let orgSeq = 0;
 // are not preloaded — they come from the ba_sample: pack via
 // Settings -> Modes -> Insert Sample Data, tagged so Delete removes exactly them.
 const mutableOrganizations: Organization[] = [
-  { id: "org-fixture-1", name: "Primary Org", is_person: false, org_type: "internal", parent_organization_id: null, is_primary: true, data: { is_primary: true } },
+  { id: "org-fixture-1", name: "Primary Org", is_person: false, parent_organization_id: null, is_primary: true, data: { is_primary: true } },
 ];
-const ORG_TYPES = ["vendor", "customer", "partner", "branch", "internal"];
 
 
 export const fixtureAdapter: DataAdapter = {
   // --- Organizations (Slice F latent-bug repair, rev E section 4.3) ---
-  async listOrganizations(orgType?: string): Promise<Organization[]> {
+  async listOrganizations(list?: OrgList): Promise<Organization[]> {
     let result = [...mutableOrganizations];
-    if (orgType) result = result.filter((o) => o.org_type === orgType);
+    if (list) result = result.filter((o) => inList(o, list));
     return result;
   },
 
@@ -258,14 +259,13 @@ export const fixtureAdapter: DataAdapter = {
   async createOrganization(input: CreateOrganizationInput): Promise<Organization> {
     const name = (input.name ?? "").trim();
     if (!name) throw new Error("VALIDATION: name cannot be empty");
-    const orgType = input.org_type ?? "internal";
-    if (!ORG_TYPES.includes(orgType)) throw new Error("VALIDATION: invalid org_type");
-    assertCanCreateOrg(mutableOrganizations, orgType);
     if (input.parent_organization_id) {
       const parent = mutableOrganizations.find((o) => o.id === input.parent_organization_id);
       if (!parent) throw new Error("VALIDATION: parent_organization_id does not reference an existing organization");
     }
     assertOrganizationFields({ name, data: input.data });
+    const ticks = storedTicks(input.data, false);
+    if (ticks.problem) throw new Error(`VALIDATION: ${ticks.problem}`);
     orgSeq += 1;
     let id = "org-fixture-" + String(orgSeq);
     while (mutableOrganizations.some((o) => o.id === id)) {
@@ -276,11 +276,10 @@ export const fixtureAdapter: DataAdapter = {
       id,
       name,
       is_person: input.is_person ?? false,
-      org_type: orgType,
       parent_organization_id: input.parent_organization_id ?? null,
-      data: input.data ?? {},
+      data: ticks.data,
     };
-    if (orgType === "internal" && !mutableOrganizations.some(isPrimaryOrganization)) {
+    if (!listsOf(org).length && !mutableOrganizations.some(isPrimaryOrganization)) {
       org = markPrimary(org);
     }
     mutableOrganizations.push(org);
@@ -290,17 +289,12 @@ export const fixtureAdapter: DataAdapter = {
   async updateOrganization(id: string, input: UpdateOrganizationInput): Promise<Organization | null> {
     const org = mutableOrganizations.find((o) => o.id === id);
     if (!org) return null;
-    assertCanUpdateOrg(org, input.org_type);
     if (input.name !== undefined) {
       const name = input.name.trim();
       if (!name) throw new Error("VALIDATION: name cannot be empty");
       org.name = name;
     }
     if (input.is_person !== undefined) org.is_person = input.is_person;
-    if (input.org_type !== undefined) {
-      if (!ORG_TYPES.includes(input.org_type)) throw new Error("VALIDATION: invalid org_type");
-      org.org_type = input.org_type;
-    }
     if (input.parent_organization_id !== undefined) {
       if (input.parent_organization_id !== null) {
         if (input.parent_organization_id === id) throw new Error("VALIDATION: organization cannot be its own parent");
@@ -311,7 +305,9 @@ export const fixtureAdapter: DataAdapter = {
     }
     if (input.data) {
       assertOrganizationFields({ name: input.name ?? org.name, data: input.data });
-      const data = mergeOrganizationData(org.data, input.data);
+      const ticks = storedTicks(input.data, isPrimaryOrganization(org));
+      if (ticks.problem) throw new Error(`VALIDATION: ${ticks.problem}`);
+      const data = mergeOrganizationData(org.data, ticks.data);
       if (org.is_primary || org.data?.is_primary === true) data.is_primary = true;
       org.data = data;
     }
@@ -540,6 +536,7 @@ import {
   getRecordDb,
   deleteOrgLineDb,
   listOrgLinesDb,
+  listRecordFieldsDb,
   listRecordsDb,
   updateOrgLineDb,
   updateRecordDb,
@@ -586,9 +583,9 @@ function createAdapter(): DataAdapter {
       if (!postgresAdapter.updateProduct) throw new Error('updateProduct not available');
       return postgresAdapter.updateProduct(id, input);
     },
-    listOrganizations: (orgType?: string) => {
+    listOrganizations: (list?: OrgList) => {
       if (!postgresAdapter.listOrganizations) throw new Error("listOrganizations not available");
-      return postgresAdapter.listOrganizations(orgType);
+      return postgresAdapter.listOrganizations(list);
     },
     getOrganization: (id: string) => {
       if (!postgresAdapter.getOrganization) throw new Error("getOrganization not available");
@@ -639,6 +636,7 @@ function createAdapter(): DataAdapter {
     },
     deleteOrgLine: (organizationId: string, lineId: string, lineGroup: string) => deleteOrgLineDb(organizationId, lineId, lineGroup),
     listRecords: (filters?: RecordFilters) => listRecordsDb(filters ?? {}),
+    listRecordFields: (typeApiName: string, fields: string[]) => listRecordFieldsDb(typeApiName, fields),
     getRecord: (id: string) => getRecordDb(id),
     createRecord: (input, opts) => createRecordDb(input, opts),
     updateRecord: (id, input) => updateRecordDb(id, input),

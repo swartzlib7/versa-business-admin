@@ -1,4 +1,5 @@
 "use client";
+import type { OrganizationListUse } from "@/lib/organizations/lists";
 import { sortByLabel } from "@/lib/ui/sort-options";
 import { fieldWithSameLabel } from "@/lib/catalog/field-labels";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
@@ -21,6 +22,7 @@ import { BooleanSwitch } from "@/components/ui/boolean-switch";
 import { cn } from "@/lib/utils";
 import { SummaryConfigEditor, summaryFieldOptions } from "@/components/settings/summary-config-editor";
 import { FieldCalcEditor, type UnitOfRule } from "@/components/settings/field-calc-editor";
+import type { TakenFrom } from "@/lib/records/taken-from";
 import { TypeEngineEditor, type EngineDraft } from "@/components/settings/type-engine-editor";
 import { PicklistEditor } from "@/components/settings/picklist-editor";
 import { SUMMARY_AGGREGATES, type SummaryConfig } from "@/lib/records/summary-fields";
@@ -37,7 +39,7 @@ import {
 type Parent = { parent_kind: string; parent_api_name: string; label: string; group?: string; baked_in_tabs: string[] };
 type SelectOption = string | { value: string; label: string; group?: string };
 type RT = { id?: string; api_name: string; label: string; description?: string; parent_kind: string; parent_api_name: string; structure: string; object_api_name: string; is_system?: boolean; active?: boolean; show_as_tab?: boolean; sort_order?: number } & EngineDraft;
-type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null; is_money?: boolean };
+type FD = { id?: string; api_name: string; label: string; data_type: string; value_set_api_name: string | null; lookup_object_api_name?: string | null; lookup_delete_rule?: string | null; object_api_name?: string; is_system?: boolean; active?: boolean; is_required?: boolean; zone_role?: "header" | "list" | null; show_in_column?: boolean; summary?: SummaryConfig | null; formula?: string | null; default_formula?: string | null; organization_list?: OrganizationListUse | null; lookup_filter?: LookupFilter | null; auto_number?: AutoNumber | null; line_group?: string | null; unit_of?: UnitOfRule | null; taken_from?: TakenFrom | null; is_money?: boolean };
 type VS = { id?: string; api_name: string; label: string; description?: string; is_system?: boolean; keeps_order?: boolean };
 type VSI = { id: string; api_value: string; label: string; sort_order: number; active: boolean };
 
@@ -599,10 +601,12 @@ export function RecordsEditor() {
           formula: patch.formula,
           default_formula: patch.default_formula,
           lookup_filter: patch.lookup_filter,
+          organization_list: patch.organization_list,
           auto_number: patch.auto_number,
           line_group: patch.line_group,
           unit_of: patch.unit_of,
           is_money: patch.is_money,
+          taken_from: patch.taken_from,
         }),
       });
       setStatus("Updated field " + apiName);
@@ -1481,7 +1485,9 @@ export function RecordsEditor() {
                           { key: "zone_role", label: "Placement", type: "select" as const, options: [{ value: "header", label: "Header" }, { value: "list", label: "Lines" }], showWhen: (vals: Record<string, string>) => vals.data_type !== "summary" },
                           { key: "show_in_column", label: "Show as column in lines table", type: "checkbox" as const, showWhen: (vals: Record<string, string>) => vals.zone_role === "list" },
                         ]
-                      : []),
+                      : selectedTypeForFields && types.find((t) => t.api_name === selectedTypeForFields)?.structure === "list"
+                        ? [{ key: "show_in_column", label: "Show as column in the records list", type: "checkbox" as const }]
+                        : []),
                     // I5.6.33 round-2 item 6 - Value set only for picklist/multipicklist;
                     // Lookup object only for lookup (same showWhen pattern as delete rule).
                     { key: "value_set_api_name", label: "Value set", type: "select", options: labeledSorted(valueSets.map((v) => ({ value: v.api_name, label: v.label || v.api_name }))), showWhen: (vals: Record<string, string>) => vals.data_type === "picklist" || vals.data_type === "multipicklist" },
@@ -1498,7 +1504,7 @@ export function RecordsEditor() {
                         { key: "auto_number", label: "Number automatically", type: "checkbox" as const, showWhen: (vals: Record<string, string>) => vals.data_type === "text" && vals.zone_role !== "list" },
                         { key: "auto_number_prefix", label: "Prefix", placeholder: "e.g. SH-", showWhen: (vals: Record<string, string>) => vals.data_type === "text" && vals.zone_role !== "list" && (vals.auto_number === "true" || vals.auto_number === "on") },
                         { key: "auto_number_digits", label: "Digits", placeholder: "4", showWhen: (vals: Record<string, string>) => vals.data_type === "text" && vals.zone_role !== "list" && (vals.auto_number === "true" || vals.auto_number === "on") },
-                        { key: "lookup_filter_field", label: "Only offer records where (optional)", placeholder: "field API name, e.g. org_type", showWhen: (vals: Record<string, string>) => vals.data_type === "lookup" },
+                        { key: "lookup_filter_field", label: "Only offer records where (optional)", placeholder: "field API name, e.g. kind", showWhen: (vals: Record<string, string>) => vals.data_type === "lookup" },
                         { key: "lookup_filter_value", label: "equals", placeholder: "e.g. vendor", showWhen: (vals: Record<string, string>) => vals.data_type === "lookup" && !!vals.lookup_filter_field && !vals.lookup_filter_from_field },
                         { key: "lookup_filter_from_field", label: "or equals this record's field", placeholder: "field API name, e.g. customer_org_id", showWhen: (vals: Record<string, string>) => vals.data_type === "lookup" && !!vals.lookup_filter_field && !vals.lookup_filter_value },
                         { key: "summary_aggregate", label: "Total", type: "select" as const, options: SUMMARY_AGGREGATES.map((a) => ({ value: a.value, label: a.label })), showWhen: isSummary },
@@ -1672,6 +1678,19 @@ export function RecordsEditor() {
                                   </div>
                                   {(() => {
                                     const rt = types.find((t) => t.object_api_name === objectApi);
+                                    // 1.0.50 (OI-61): a list type has the same switch; before, only Header-and-lines types did.
+                                    if (rt?.structure === "list") {
+                                      return (
+                                        <div className="space-y-1.5 pt-6">
+                                          <BooleanSwitch
+                                            checked={draft.show_in_column ?? f.show_in_column ?? false}
+                                            label="Show as column in the records list"
+                                            onChange={(next) => setEditingField((s) => ({ ...s, [fid]: { ...s[fid], show_in_column: next } }))}
+                                          />
+                                          <p className="text-[10px] italic text-muted-foreground">When any field has this on, the list opens with those fields, Name first. With none on it opens with the first four. Each person can still change their own view with Columns.</p>
+                                        </div>
+                                      );
+                                    }
                                     if (!rt || rt.structure !== "header_lines") return null;
                                     const role = draft.zone_role ?? f.zone_role ?? "header";
                                     return (
@@ -1702,14 +1721,17 @@ export function RecordsEditor() {
                                       formula: draft.formula ?? f.formula ?? "",
                                       default_formula: draft.default_formula ?? f.default_formula ?? "",
                                       lookup_filter: draft.lookup_filter ?? f.lookup_filter ?? null,
+                                      organization_list: draft.organization_list !== undefined ? draft.organization_list : f.organization_list ?? null,
                                       auto_number: draft.auto_number !== undefined ? draft.auto_number : f.auto_number ?? null,
                                       line_group: draft.line_group !== undefined ? draft.line_group : f.line_group ?? null,
                                       unit_of: draft.unit_of !== undefined ? draft.unit_of : f.unit_of ?? null,
                                       is_money: draft.is_money !== undefined ? draft.is_money : f.is_money ?? false,
+                                      taken_from: draft.taken_from !== undefined ? draft.taken_from : f.taken_from ?? null,
                                     }}
                                     lineGroups={types.find((t) => t.object_api_name === objectApi)?.line_groups ?? []}
                                     typeFields={allFields.filter((x) => x.object_api_name === objectApi && x.active !== false)}
                                     placement={draft.zone_role ?? f.zone_role ?? null}
+                                    lookupType={f.lookup_object_api_name ?? null}
                                     onChange={(patch) => setEditingField((s) => ({ ...s, [fid]: { ...s[fid], ...patch } }))}
                                   />
                                   {f.data_type === "summary" ? (
@@ -1748,12 +1770,14 @@ export function RecordsEditor() {
                                       ...(draft.formula !== undefined ? { formula: draft.formula } : {}),
                                       ...(draft.default_formula !== undefined ? { default_formula: draft.default_formula } : {}),
                                       ...(draft.lookup_filter !== undefined
-                                        ? { lookup_filter: draft.lookup_filter?.field?.trim() ? draft.lookup_filter : null }
+                                        ? { lookup_filter: draft.lookup_filter?.field?.trim() || draft.lookup_filter?.bridge ? draft.lookup_filter : null }
                                         : {}),
+                                      ...(draft.organization_list !== undefined ? { organization_list: draft.organization_list } : {}),
                                       ...(draft.auto_number !== undefined ? { auto_number: draft.auto_number } : {}),
                                       ...(draft.line_group !== undefined ? { line_group: draft.line_group } : {}),
                                       ...(draft.unit_of !== undefined ? { unit_of: draft.unit_of } : {}),
                                       ...(draft.is_money !== undefined ? { is_money: draft.is_money } : {}),
+                                      ...(draft.taken_from !== undefined ? { taken_from: draft.taken_from?.lookup_field && draft.taken_from.field.trim() ? draft.taken_from : null } : {}),
                                     })}
                                     style={{ backgroundColor: theme.colors.brand }}
                                     className="text-white"

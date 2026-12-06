@@ -50,7 +50,7 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/health",
     auth: "open",
-    summary: "Process health, package version, database connectivity, the install time_zone and the process_time_zone (1.0.21).",
+    summary: "Process health, package version, database connectivity, the install time_zone and the process_time_zone (1.0.21). 1.0.49: ?probe=<code> is how an install checks its own address; the answer holds probe: \"ok\" only for a code that install made in the last minute.",
   },
   {
     group: "Auth",
@@ -113,14 +113,14 @@ export const API_RESOURCES: ApiResource[] = [
     method: "POST",
     path: "/api/catalog/fields",
     auth: "admin",
-    summary: "Extend an object with a custom field (c_ namespace). 1.0.44: 400 LABEL_TAKEN when another active field in the same list of the type (its header, or one table of its lines) already has the label.",
+    summary: "Extend an object with a custom field (c_ namespace). 1.0.44: 400 LABEL_TAKEN when another active field in the same list of the type (its header, or one table of its lines) already has the label. 1.0.47: `taken_from: { lookup_field, field, when?: { field, value } }` on a field that holds one typed value (text, number, currency, date, pick list, tick) makes it take its value from the record a lookup on the same row names (400 INVALID_TAKEN_FROM).",
   },
   {
     group: "Catalog",
     method: "PATCH",
     path: "/api/catalog/fields/{object_api_name}/{api_name}",
     auth: "admin",
-    summary: "Update a field definition. 1.0.44: 400 LABEL_TAKEN when a new label, a new place (header or lines) or bringing a hidden field back would give two active fields one label in the same list.",
+    summary: "Update a field definition. 1.0.44: 400 LABEL_TAKEN when a new label, a new place (header or lines) or bringing a hidden field back would give two active fields one label in the same list. 1.0.47: `taken_from` sets the rule of a field that takes its value from a linked record, null takes it off (400 INVALID_TAKEN_FROM).",
   },
   {
     group: "Catalog",
@@ -190,7 +190,7 @@ export const API_RESOURCES: ApiResource[] = [
     method: "POST",
     path: "/api/catalog/record-types",
     auth: "admin",
-    summary: "Create a record type.",
+    summary: "Create a record type. `parent_kind` and `parent_api_name` must name one of the `parents` that GET lists; another is refused with 400 `INVALID_PARENT` (1.0.50).",
   },
   {
     group: "Catalog",
@@ -428,14 +428,21 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/records/{id}/linked",
     auth: "session",
-    summary: "Records whose lookup fields point at this record, grouped by type and field, with amounts and a total per group. The amount is the header field the pointing type names as its amount (1.0.46: `money.amount_field` on the record type); a type that names none has no total.",
+    summary: "Records whose lookup fields point at this record, grouped by type and field, with amounts and a total per group. The amount is the header field the pointing type names as its amount (1.0.46: `money.amount_field` on the record type); a type that names none has no total. 1.0.50: a record has `currency` (the field its type names as `money.currency_field`; an empty one counts as the field's default), and a group whose records are in more than one currency has one total per kind and currency (`totals[].currency`, \"\" while there is one).",
   },
   {
     group: "Records",
     method: "GET",
     path: "/api/records/{id}/money",
     auth: "session",
-    summary: "Money on a record (1.0.46), for a type that shows it (Projects): { in, out, made, net, counted, sources, left_out } read from the records that name it. In = invoices, Out = bills, Made = production runs' Total cost, Net = In less Out less Made. A bill a Stock Receipt names is left out and listed in left_out. `data` is null when the type does not show Money.",
+    summary: "Money on a record (1.0.46), for a type that shows it (Projects): { in, out, made, net, counted, sources, left_out } read from the records that name it. In = invoices, Out = bills, Made = production runs' Total cost, Net = In less Out less Made. A bill a Stock Receipt names is left out and listed in left_out. 1.0.50: a bill is left out only once its Stock Receipt is Received; `records` lists what each figure adds up (`{ in, out, made }`, each `[{ id, name, type_label, amount, currency }]`, largest first); `currencies` names the currencies counted and `by_currency` holds one set of figures per currency: with more than one, read `by_currency`, because `in`, `out`, `made` and `net` then add different currencies as they stand. `data` is null when the type does not show Money.",
+  },
+  {
+    group: "Records",
+    method: "GET",
+    path: "/api/records/totals",
+    auth: "session",
+    summary: "Totals on a record list (1.0.47). `type` names the record type; `group_by` a lookup, pick list, tick or date field (a date takes `per=year|month|day`); `total=a,b` the number, currency or money fields to add up (none gives a count); `where=field:value`, repeatable, all must hold (a date takes 2026, 2026-03, 2026-03-15 or A..B; `field:` means empty); `show=f1,f2` fields of the group's record shown beside it when the group is a lookup. Answers { groups: [{ key, name, count, totals, shown }], all: { count, totals } }. With no `group_by`, `data` is null and `meta.choices` lists the fields that can group, be totalled, be a condition or be shown. A bad request is 400 INVALID_TOTALS.",
   },
   {
     group: "Records",
@@ -568,14 +575,49 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/records/{id}/relations",
     auth: "session",
-    summary: "The record's bridges from both ends: `groups` (one per kind its type takes part in, with the bridge's own fields and a note such as when an integration next runs), plus outbound and inbound lists (1.0.35). 1.0.42: used_by, what follows this record so a change to it can be weighed first: total, parts (the bridged records that use it, counted per type) and settings (a setting that names it, such as Backups on a Schedule); null for a type nothing can use.",
+    summary: "The record's bridges from both ends: `groups` (one per kind its type takes part in, with the bridge's own fields and a note such as when an integration next runs), plus outbound and inbound lists (1.0.35). 1.0.42: used_by, what follows this record so a change to it can be weighed first: total, parts (the bridged records that use it, counted per type) and settings (a setting that names it, such as Backups on a Schedule); null for a type nothing can use. 1.0.49: used_by also counts the records that point at this one through a lookup field, one part per pointing type and field.",
+  },
+  {
+    group: "Records",
+    method: "GET",
+    path: "/api/records/{id}/occurrences",
+    auth: "session",
+    summary: "The times an Event happens (1.0.52), earliest first: its own Occurs at, and each time of every Active Schedule it is on (a bridge of kind event_schedule), moved by the bridge's Timing. `from` (default now, inclusive), `to` (default 90 days later, exclusive), `limit` (1 to 500, default 100; `meta.more` says the window holds more). Each time: { at, schedule_id, schedule_name } (both null for Occurs at). Nothing is stored per time. 400 NOT_AN_EVENT for a record of another type.",
+  },
+  {
+    group: "Records",
+    method: "GET",
+    path: "/api/records/used-by",
+    auth: "session",
+    summary: "The Used by number of every record of a type (1.0.49), for a column of its list: `type` names the record type; answers { \"<record id>\": n }. The number an open record's Related box shows: settings that name the record, bridges whose other end uses it, and records that point at it through a lookup field. `data` is null and `meta.counted` false for a type nothing can use.",
+  },
+  {
+    group: "Records",
+    method: "GET",
+    path: "/api/records/next-times",
+    auth: "session",
+    summary: "The next time of every record of a type that happens at times (1.0.54), for a column of its list: `type` is event or schedule; answers { \"<record id>\": { at, text, local, schedule_name? } }. An Event: its own Occurs at or a time of an Active Schedule it is on, whichever comes first. A Schedule: its own next time when Active. A record with no time to come is left out; `text` and `local` (year first: \"2026-12-08 06:00\") are `at` in the install's time zone (`meta.time_zone`). `data` is null and `meta.timed` false for any other type. For every time of one Event use GET /api/records/{id}/occurrences.",
   },
   {
     group: "Records",
     method: "POST",
     path: "/api/records/{id}/relations",
     auth: "admin",
-    summary: 'Add one bridge from either end: { "kind", "record_id" (or "organization_id"), "data" }. An integration on a Schedule: kind schedule_integration, data { "offset_minutes": 0 } (1.0.35).',
+    summary: 'Add one bridge from either end: { "kind", "record_id" (or "organization_id"), "data" }. An integration on a Schedule: kind schedule_integration, data { "offset_minutes": 0 } (1.0.35). 1.0.51: a Location joined to an organization that uses it: kind location_organization, "organization_id", data { "primary": true } for that organization\'s Primary address (one per organization: turning it on takes it off the organization\'s other Locations).',
+  },
+  {
+    group: "Organizations",
+    method: "GET",
+    path: "/api/organizations/{id}/relations",
+    auth: "session",
+    summary: "The organization's bridges (1.0.51): `groups`, one per kind that joins a record type to an organization (its Locations, kind location_organization), each with the bridge's own fields (Primary address) and its rows. 404 when there is no such organization.",
+  },
+  {
+    group: "Organizations",
+    method: "POST",
+    path: "/api/organizations/{id}/relations",
+    auth: "admin",
+    summary: 'Add one bridge from the organization\'s end (1.0.51): { "kind": "location_organization", "record_id": "<the Location>", "data": { "primary": true } }. Changed and removed at /api/relations/{id}.',
   },
   {
     group: "Records",
@@ -603,7 +645,7 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/catalog/relation-kinds",
     auth: "session",
-    summary: "The kinds of bridge: the two types each joins, its heading from each end, the fields a bridge carries (1.0.35). 1.0.42: user, the end (source or target) that uses the other.",
+    summary: "The kinds of bridge: the two types each joins, its heading from each end, the fields a bridge carries (1.0.35). 1.0.42: user, the end (source or target) that uses the other. 1.0.51: a field of type tick (true or false) may say single: one bridge per organization or record at that end has it on; list_column: the list of the source type shows the names at the other end under this heading.",
   },
   {
     group: "Catalog",
@@ -617,14 +659,14 @@ export const API_RESOURCES: ApiResource[] = [
     method: "GET",
     path: "/api/organizations",
     auth: "session",
-    summary: "List organizations. Filter: org_type.",
+    summary: "List organizations. 1.0.53: each carries its four ticks in `data` (is_branch, is_customer, is_partner, is_vendor); `list=branch|customer|partner|vendor` keeps the organizations ticked for that Collaboration list. The org_type filter is retired (400 RETIRED_FIELD).",
   },
   {
     group: "Organizations",
     method: "POST",
     path: "/api/organizations",
     auth: "admin",
-    summary: "Create an organization.",
+    summary: 'Create an organization: { "name", "is_person", "parent_organization_id", "data" }. 1.0.53: tick its Collaboration lists in data, e.g. "data": { "is_customer": true, "is_vendor": true } (is_branch, is_customer, is_partner, is_vendor; any combination, none for one of your own). org_type is retired: 400 RETIRED_FIELD. The first organization made with no tick is the Primary Org, which takes no tick.',
   },
   {
     group: "Organizations",
@@ -815,7 +857,15 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/settings/system",
     auth: "admin",
     summary:
-      "Update modes, time_zone (an IANA zone name; new statistics take it, existing ones keep their own), install_address (1.0.43: scheme and host only, such as https://admin.example.com, or \"\" for none; mail VBA sends by itself links there; 400 INVALID_INSTALL_ADDRESS says what is wrong), sky_enabled, menus, and page_builder. Margins are pixels. Width unit is pct or px. The first custom canvas is kept if a payload omits it.",
+      "Update modes, time_zone (an IANA zone name; new statistics take it, existing ones keep their own), install_address (1.0.43: scheme and host only, such as https://admin.example.com, or \"\" for none; every link in mail starts with it once it is set (1.0.49: a welcome, a password reset and an e-mail confirmation too); 400 INVALID_INSTALL_ADDRESS says what is wrong; the save never calls the address, POST /api/settings/install-address/check does), sky_enabled, menus, and page_builder. Margins are pixels. Width unit is pct or px. The first custom canvas is kept if a payload omits it.",
+  },
+  {
+    group: "Settings",
+    method: "POST",
+    path: "/api/settings/install-address/check",
+    auth: "admin",
+    summary:
+      "VBA calls the address of this install and says what answered (1.0.49). Body { address } tries an address before it is saved; with no body the stored one is tried (400 NO_INSTALL_ADDRESS when none is set). Answers { address, result, detail }: this_install (this server answered), other (something else answered: another install, another site, a proxy's page) or no_answer (the server could not reach it, which many servers cannot do for their own public address; open it in a browser to be sure). Nothing is stored.",
   },
   {
     group: "Settings",
@@ -879,7 +929,7 @@ export const API_RESOURCES: ApiResource[] = [
     path: "/api/logs/requests",
     auth: "admin",
     summary:
-      "The request log (1.0.40): every call to an /api address except /api/health, newest first, 100 a page (?before=<id of the last row>): method, path (no query), caller_kind (user, token, none), caller_id, caller_name, address. Noted as the call arrives: the answer's status is not logged.",
+      "The request log (1.0.40): every call to an /api address except /api/health, newest first, 100 a page (?before=<id of the last row>): method, path (no query), status (1.0.49: the HTTP status of the answer; 0 when the caller went away before an answer; null on a row from before 1.0.49), caller_kind (user, token, none), caller_id, caller_name, address. A call is noted when its answer has gone, so a call still being answered is not in the list yet.",
   },
   {
     group: "Settings",

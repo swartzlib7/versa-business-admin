@@ -14,7 +14,7 @@ import {
 export type { PublicContactCard };
 export { contactCardFromSeed };
 
-async function orgFor(record: { data?: Record<string, unknown> } | undefined): Promise<Organization | null> {
+async function orgFor(record: Parameters<typeof organizationIdOf>[0]): Promise<Organization | null> {
   const id = organizationIdOf(record);
   if (!id || !adapter.getOrganization) return null;
   try {

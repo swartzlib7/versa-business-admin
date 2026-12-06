@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addUpMoney, amountOf, figureOf } from "@/lib/records/money";
+import { addUpMoney, amountOf, currencyOf, defaultCurrencyOf, figureOf, receiptHasPosted } from "@/lib/records/money";
 import { recordTypes, renameKindInMoney, type TypeMoney } from "@/lib/fixtures/record-types";
 
-const transactions: TypeMoney = { amount_field: "amount", kind_field: "document_kind", in: "invoice", out: "bill" };
+const transactions: TypeMoney = { amount_field: "amount", kind_field: "document_kind", currency_field: "currency", in: "invoice", out: "bill" };
 const runs: TypeMoney = { amount_field: "total_cost", made: "*" };
 
 test("1.0.46: a record counts in the figure its type's rule names for its kind, or in none", () => {
@@ -67,4 +67,52 @@ test("1.0.46: a renamed kind is renamed in the rule; merged into a kind of anoth
   assert.deepEqual(renameKindInMoney(rule, "fine", "grant").money, { ...rule, out: "fee" });
   // Every record (*) names no kind.
   assert.deepEqual(renameKindInMoney({ amount_field: "total_cost", made: "*" }, "*", "x"), { money: { amount_field: "total_cost", made: "*" }, hits: 0 });
+});
+
+test("1.0.50: only a receipt that has put its stock in leaves a bill out; a Draft receipt does not", () => {
+  const posting = { status_field: "status", post_values: ["received"] };
+  assert.equal(receiptHasPosted(posting, { status: "draft", data: { status: "draft" } }), false);
+  assert.equal(receiptHasPosted(posting, { status: "received", data: { status: "received" } }), true);
+  assert.equal(receiptHasPosted(posting, { status: "received", data: {} }), true, "the record's status when the field is not in its data");
+  assert.equal(receiptHasPosted(posting, { data: { status: " Received " } }), true);
+  assert.equal(receiptHasPosted(posting, { data: {} }), false);
+});
+
+test("1.0.50: amounts in different currencies are not added together: one set of figures per currency", () => {
+  const row = (id: string, figure: "in" | "out" | "made", amount: number, currency?: string) => ({ id, name: id, type_label: "T", figure, amount, currency });
+  const one = addUpMoney([row("inv", "in", 1000, "USD"), row("bill", "out", 250, "USD")]);
+  assert.deepEqual(one.currencies, ["USD"]);
+  assert.deepEqual(one.by_currency, [{ currency: "USD", in: "1000", out: "250", made: "0", net: "750", counted: { in: 1, out: 1, made: 0 } }]);
+  const two = addUpMoney([row("inv", "in", 1000, "USD"), row("bill", "out", 250, "USD"), row("rechnung", "out", 400, "EUR"), row("run", "made", 100)]);
+  assert.deepEqual(two.currencies, ["EUR", "USD", ""], "A to Z, amounts with no named currency last");
+  assert.deepEqual(two.by_currency.map((c) => [c.currency, c.in, c.out, c.made, c.net]), [["EUR", "0", "400", "0", "-400"], ["USD", "1000", "250", "0", "750"], ["", "0", "0", "100", "-100"]]);
+  assert.equal(two.out, "650", "the one figure above still adds them as they stand; by_currency is what to read");
+  const usual = addUpMoney([row("inv", "in", 1000, "USD"), row("run", "made", 100)]);
+  assert.deepEqual(usual.currencies, ["USD"], "a run's cost names no currency: it is in the one currency the invoices name");
+  assert.deepEqual(usual.by_currency.map((c) => [c.currency, c.in, c.made, c.net]), [["USD", "1000", "100", "900"]]);
+  assert.equal(usual.records.made[0].currency, "USD");
+  assert.deepEqual(addUpMoney([row("run", "made", 100)]).currencies, [""], "nothing names a currency: one set, unnamed");
+  assert.deepEqual(addUpMoney([]).currencies, []);
+});
+
+test("1.0.50: each figure lists the records it adds up, largest first; a record left out is in none", () => {
+  const row = (id: string, figure: "in" | "out" | "made", amount: number, named_by?: string) => ({ id, name: id, type_label: "Transactions", figure, amount, named_by, currency: "USD" });
+  const money = addUpMoney([row("small", "out", 60), row("big", "out", 900), row("stock", "out", 300, "Stock Receipts: SR-1"), row("inv", "in", 2000)]);
+  assert.deepEqual(money.records.out, [
+    { id: "big", name: "big", type_label: "Transactions", amount: "900", currency: "USD" },
+    { id: "small", name: "small", type_label: "Transactions", amount: "60", currency: "USD" },
+  ]);
+  assert.deepEqual(money.records.in.map((r) => r.id), ["inv"]);
+  assert.deepEqual(money.records.made, []);
+});
+
+test("1.0.50: a record's currency is its type's currency field in capitals; an empty one counts as the field's default", () => {
+  assert.equal(currencyOf(transactions, { currency: " eur " }), "EUR");
+  assert.equal(currencyOf(transactions, { currency: "" }, "USD"), "USD");
+  assert.equal(currencyOf(transactions, {}, "usd"), "USD");
+  assert.equal(currencyOf(transactions, {}), "");
+  assert.equal(currencyOf(runs, { currency: "EUR" }, "USD"), "", "a type that names no currency field has none");
+  assert.equal(defaultCurrencyOf(transactions, [{ api_name: "currency", default_value: "USD" }]), "USD");
+  assert.equal(defaultCurrencyOf(runs, [{ api_name: "currency", default_value: "USD" }]), "");
+  assert.equal(defaultCurrencyOf(transactions, []), "");
 });

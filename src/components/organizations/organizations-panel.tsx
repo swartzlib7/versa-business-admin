@@ -2,28 +2,22 @@
 
 // #248 Slice D (rev E section 4.3 / section 2.7 / C6, 2026-08-31):
 // - OrganizationsPanel: the Executive organizations list. Full CRUD on the
-//   typed core platform table. One Primary Org (is_primary). Additional Orgs
-//   (org_type=internal) are other businesses you operate, not Collaboration parties.
-// - OrgTypeListingPanel: Collaboration zone rendering (C6) - one organization
-//   type per tab (vendor/customer/partner/branch). Branch filters by the
-//   Primary Org (parent_organization_id).
+//   typed core platform table. One Primary Org (is_primary). Every organization is listed
+//   here, with the four ticks that say which Collaboration lists it is in (1.0.53).
+// - OrgListPanel: Collaboration zone rendering (C6) - one list per tab (Vendor, Customer,
+//   Partner, Branch): the organizations ticked for it. One organization can be in several.
+//   Branch also filters by the Primary Org (parent_organization_id).
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EntityListing, type ListingField } from '@/components/listing/entity-listing';
+import { RelatedBox } from '@/components/zones/related-box';
 import { theme } from '@/lib/theme';
-import type { Organization, OrgType } from '@/lib/data/types';
+import type { Organization } from '@/lib/data/types';
+import { inList, ORG_LIST_FIELDS, orgListOf, type OrgList } from '@/lib/organizations/lists';
 import { primaryOrganization } from '@/lib/organizations/primary-org';
 import { listingFieldsFromCatalog, resolvePicklistLabel } from '@/lib/catalog/layout-to-fields';
 import { organizationFieldError } from '@/lib/organizations/field-validate';
-
-const ORG_TYPE_LABELS: Record<OrgType, string> = {
-  internal: 'Org',
-  vendor: 'Vendor',
-  customer: 'Customer',
-  partner: 'Partner',
-  branch: 'Branch',
-};
 
 /** Load all organizations (typed core table, /api/organizations). */
 function useOrganizations() {
@@ -113,13 +107,13 @@ export function PrimaryOrgPanel({
   );
 }
 
-/** Collaboration tabs list only orgs of that type. Branch also filters to the Primary Org's children. */
-function filterByOrgType(orgs: Organization[], orgType: OrgType, defaultOrgId: string): Organization[] {
-  const ofType = orgs.filter((o) => o.org_type === orgType);
-  if (orgType === 'branch' && defaultOrgId) {
-    return ofType.filter((o) => o.parent_organization_id === defaultOrgId);
+/** A Collaboration tab lists the organizations ticked for it. Branch also filters to the Primary Org's children. */
+function filterByList(orgs: Organization[], list: OrgList, defaultOrgId: string): Organization[] {
+  const ticked = orgs.filter((o) => inList(o, list));
+  if (list === 'branch' && defaultOrgId) {
+    return ticked.filter((o) => o.parent_organization_id === defaultOrgId);
   }
-  return ofType;
+  return ticked;
 }
 
 function LoadingCard({ label }: { label: string }) {
@@ -143,14 +137,16 @@ function ErrorCard({ message }: { message: string }) {
   );
 }
 
-const ORG_CORE_KEYS = new Set(["name", "org_type", "is_person", "parent_organization_id"]);
+const ORG_CORE_KEYS = new Set(["name", "is_person", "parent_organization_id"]);
+/** Ticks: a form holds the texts "true" and "false"; they are stored as true and false. */
+const ORG_TICK_KEYS = new Set(["is_active", ...ORG_LIST_FIELDS]);
 const ORG_READONLY_KEYS = new Set(["created_by", "last_modified_by"]);
 
 function extraOrgData(draft: Record<string, string>): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(draft)) {
     if (ORG_CORE_KEYS.has(k) || ORG_READONLY_KEYS.has(k)) continue;
-    if (k === "is_active") data[k] = v === "" ? "" : v === "true";
+    if (ORG_TICK_KEYS.has(k)) data[k] = v === "" ? "" : v === "true";
     else data[k] = v;
   }
   return data;
@@ -158,12 +154,13 @@ function extraOrgData(draft: Record<string, string>): Record<string, unknown> {
 
 function orgFields(
   _orgs: Organization[],
-  opts: { includeType?: boolean; includeParent?: boolean },
+  opts: { includeLists?: boolean; includeParent?: boolean },
 ): ListingField[] {
   const visible = new Set(
     [
       'name',
-      opts.includeType ? 'org_type' : null,
+      // 1.0.53: the list of every organization shows which Collaboration lists each is in.
+      ...(opts.includeLists ? ORG_LIST_FIELDS : []),
       'is_person',
       opts.includeParent ? 'parent_organization_id' : null,
     ].filter((k): k is string => Boolean(k)),
@@ -186,8 +183,6 @@ function orgCell(row: Organization, key: string, orgs: Organization[]): string {
   switch (key) {
     case 'name':
       return row.name;
-    case 'org_type':
-      return row.org_type;
     case 'is_person':
       return row.is_person ? 'true' : 'false';
     case 'parent_organization_id': {
@@ -206,8 +201,7 @@ function orgCell(row: Organization, key: string, orgs: Organization[]): string {
 }
 
 function orgFormat(row: Organization, key: string, raw: string, orgs: Organization[]): string {
-  if (key === 'org_type' && raw) return ORG_TYPE_LABELS[raw as OrgType] ?? raw;
-  if (key === 'is_person' || key === 'is_active') return raw === 'true' ? 'Yes' : 'No';
+  if (key === 'is_person' || ORG_TICK_KEYS.has(key)) return raw === 'true' ? 'Yes' : 'No';
   if (key === 'parent_organization_id' && raw) {
     const parent = orgs.find((o) => o.id === raw);
     return parent ? parent.name : raw;
@@ -223,8 +217,7 @@ export function OrganizationsPanel({ accent }: { accent?: string }) {
   const panelAccent = accent ?? theme.colors.brand;
   const { orgs, loading, error, reload } = useOrganizations();
   const [note, setNote] = useState('');
-  const hasPrimary = orgs.some((o) => o.org_type === 'internal');
-  const fields = useMemo(() => orgFields(orgs, { includeType: true, includeParent: true }), [orgs]);
+  const fields = useMemo(() => orgFields(orgs, { includeLists: true, includeParent: true }), [orgs]);
 
   const onAdd = async (draft: Record<string, string>) => {
     const invalid = organizationFieldError(draft);
@@ -239,7 +232,6 @@ export function OrganizationsPanel({ accent }: { accent?: string }) {
       credentials: 'include',
       body: JSON.stringify({
         name,
-        org_type: draft.org_type || (hasPrimary ? 'vendor' : 'internal'),
         is_person: draft.is_person === 'true',
         parent_organization_id: draft.parent_organization_id || null,
         data: extraOrgData(draft),
@@ -267,7 +259,6 @@ export function OrganizationsPanel({ accent }: { accent?: string }) {
       credentials: 'include',
       body: JSON.stringify({
         name: (draft.name ?? '').trim() || undefined,
-        org_type: draft.org_type || undefined,
         is_person: draft.is_person === 'true',
         parent_organization_id: draft.parent_organization_id || null,
         data: extraOrgData(draft),
@@ -289,8 +280,10 @@ export function OrganizationsPanel({ accent }: { accent?: string }) {
   return (
     <div className='space-y-3'>
       <EntityListing<Organization & Record<string, unknown>>
-        summary='Organization records. The Primary Org is the selected enterprise. Additional Orgs are other businesses you operate. Vendors, customers, partners, and branches are Collaboration parties.'
+        summary='Every organization. The Primary Org is the selected enterprise. Tick Branch, Customer, Partner or Vendor on an organization to put it in that Collaboration list; one organization can be in several.'
         accent={panelAccent}
+        // 1.0.51: an organization's bridges (its Locations, each with Primary address) under its form.
+        renderEditExtra={(row) => <RelatedBox key={'related-' + row.id} organizationId={row.id} accent={panelAccent} />}
         columnStorageKey="mc.listing.orgs"
         fields={fields}
         rows={orgs as unknown as (Organization & Record<string, unknown>)[]}
@@ -324,27 +317,30 @@ export function OrganizationsPanel({ accent }: { accent?: string }) {
   );
 }
 
-/** Collaboration zone rendering (C6): one organization type per tab. */
-export function OrgTypeListingPanel({
-  orgType,
+/** Collaboration zone rendering (C6): one list per tab, the organizations ticked for it (1.0.53). */
+export function OrgListPanel({
+  list,
   accent,
   summary,
 }: {
-  orgType: 'vendor' | 'customer' | 'partner' | 'branch';
+  list: OrgList;
   accent?: string;
   summary?: string;
 }) {
+  const listLabel = orgListOf(list).label;
+  const tick = orgListOf(list).field;
   const panelAccent = accent ?? theme.scene.collaborationColor ?? theme.colors.brand;
   const { orgs, loading, error, reload } = useOrganizations();
   const primaryOrgId = usePrimaryOrgId();
   const [note, setNote] = useState('');
   const fields = useMemo(
-    () => orgFields(orgs, { includeParent: orgType === 'branch' }),
-    [orgs, orgType],
+    // A new organization made from this list starts ticked for it, and the form shows that.
+    () => orgFields(orgs, { includeParent: list === 'branch' }).map((f) => (f.key === tick ? { ...f, defaultValue: 'true' } : f)),
+    [orgs, list, tick],
   );
   const rows = useMemo(
-    () => filterByOrgType(orgs, orgType, primaryOrgId),
-    [orgs, orgType, primaryOrgId],
+    () => filterByList(orgs, list, primaryOrgId),
+    [orgs, list, primaryOrgId],
   );
 
   const onAdd = async (draft: Record<string, string>) => {
@@ -355,10 +351,10 @@ export function OrgTypeListingPanel({
     }
     const name = (draft.name ?? '').trim();
     const parentId =
-      orgType === 'branch'
+      list === 'branch'
         ? draft.parent_organization_id || primaryOrgId || null
         : draft.parent_organization_id || null;
-    if (orgType === 'branch' && !parentId) {
+    if (list === 'branch' && !parentId) {
       setNote('Parent Org is required for a Branch. The Primary Org is used when no parent is chosen.');
       return false;
     }
@@ -368,9 +364,9 @@ export function OrgTypeListingPanel({
       credentials: 'include',
       body: JSON.stringify({
         name,
-        org_type: orgType,
         is_person: draft.is_person === 'true',
         parent_organization_id: parentId,
+        // The form starts ticked for this list (`fields` above); what it holds is what is saved.
         data: extraOrgData(draft),
       }),
     });
@@ -379,7 +375,7 @@ export function OrgTypeListingPanel({
       setNote(j?.error?.message ?? 'Failed to create organization.');
       return false;
     }
-    setNote(ORG_TYPE_LABELS[orgType] + ' organization created.');
+    setNote(listLabel + ' organization created.');
     reload();
     return true;
   };
@@ -397,7 +393,7 @@ export function OrgTypeListingPanel({
       body: JSON.stringify({
         name: (draft.name ?? '').trim() || undefined,
         is_person: draft.is_person === 'true',
-        ...(orgType === 'branch'
+        ...(list === 'branch'
           ? { parent_organization_id: draft.parent_organization_id || primaryOrgId || null }
           : {}),
         data: extraOrgData(draft),
@@ -424,19 +420,21 @@ export function OrgTypeListingPanel({
         setNote(j?.error?.message ?? 'Failed to delete organization.');
         return;
       }
-      setNote(ORG_TYPE_LABELS[orgType] + ' organization deleted.');
+      setNote(listLabel + ' organization deleted.');
       reload();
     })();
   };
 
-  if (loading) return <LoadingCard label={'Loading ' + ORG_TYPE_LABELS[orgType].toLowerCase() + ' organizations...'} />;
+  if (loading) return <LoadingCard label={'Loading ' + listLabel.toLowerCase() + ' organizations...'} />;
   if (error) return <ErrorCard message={error} />;
 
   return (
     <div className='space-y-3'>
       <EntityListing<Organization & Record<string, unknown>>
-        summary={summary ?? 'Organizations of this type.'}
+        summary={summary ?? 'Organizations in this list.'}
         accent={panelAccent}
+        // 1.0.51: an organization's bridges (its Locations, each with Primary address) under its form.
+        renderEditExtra={(row) => <RelatedBox key={'related-' + row.id} organizationId={row.id} accent={panelAccent} />}
         fields={fields}
         rows={rows as unknown as (Organization & Record<string, unknown>)[]}
         getRowId={(o) => o.id}
@@ -445,14 +443,15 @@ export function OrgTypeListingPanel({
         onAdd={onAdd}
         onUpdate={onUpdate}
         onDelete={onDelete}
-        deleteTitle={'Delete this ' + ORG_TYPE_LABELS[orgType].toLowerCase() + '?'}
+        deleteTitle={'Delete this ' + listLabel.toLowerCase() + '?'}
         deleteDescription={
-          orgType === 'branch'
+          (list === 'branch'
             ? 'This permanently deletes the branch. Attached integration lines are also removed. This cannot be undone.'
-            : 'This permanently deletes the organization and any child branches. Attached integration lines are also removed. This cannot be undone.'
+            : 'This permanently deletes the organization and any child branches. Attached integration lines are also removed. This cannot be undone.') +
+          ' It is deleted from every list it is in. To take it off this list only, open it and untick ' + listLabel + '.'
         }
-        emptyLabel={'No ' + ORG_TYPE_LABELS[orgType].toLowerCase() + ' organizations yet.'}
-        columnStorageKey={`mc.listing.orgs.${orgType}`}
+        emptyLabel={'No ' + listLabel.toLowerCase() + ' organizations yet.'}
+        columnStorageKey={`mc.listing.orgs.${list}`}
       />
       {note && <p className='pt-2 text-xs text-muted-foreground'>{note}</p>}
     </div>

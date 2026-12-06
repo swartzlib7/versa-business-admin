@@ -12,7 +12,7 @@ import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/
 import { getRecordType } from "@/lib/fixtures/record-types";
 import { objectFor } from "@/lib/records/pipeline";
 import { lineGroupKey, mainGroupKey } from "@/lib/records/line-groups";
-import { isPrimaryAddress } from "@/lib/records/location-primary";
+import { mainLocationOf, organizationsOfLocation } from "@/lib/relations/location-organizations";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
 import { parseRecordFiles } from "@/lib/records/record-file-refs";
 import { recordImageFile } from "@/lib/records/record-images";
@@ -212,8 +212,8 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
     let loc: RecordInstance | undefined;
     if (locationId && locationId !== "primary") loc = locById.get(locationId);
     if (!loc && org) {
-      const mine = locations.filter((l) => text(l.data?.organization_id) === org.id || (own && !text(l.data?.organization_id) && l.org_id === org.id));
-      loc = mine.find((l) => isPrimaryAddress(l.data?.is_primary)) ?? (mine.length === 1 ? mine[0] : undefined);
+      // 1.0.51: the organization's Primary address, else its only Location (its bridges).
+      loc = mainLocationOf(locations, org.id);
     }
     const data = (org?.data ?? {}) as Record<string, unknown>;
     return {
@@ -251,8 +251,11 @@ export async function loadPrintContext(record: RecordInstance): Promise<PrintCon
       // 1.0.30: "Your organization" with a Location of another organization prints that one (an
       // install that works for several businesses ships from the one the Location belongs to).
       const own = () => {
-        const owner = loc ? orgById.get(text(locById.get(loc)?.data?.organization_id)) : undefined;
-        return owner && owner.id !== ownOrg?.id ? orgView(owner, loc, false) : orgView(ownOrg, loc, true);
+        // 1.0.51: a Location may be used by several organizations. The Primary Org when it is one
+        // of them; otherwise the first organization the Location was given.
+        const users = loc && locById.has(loc) ? organizationsOfLocation(locById.get(loc)!) : [];
+        const owner = users.some((o) => o.organization_id === ownOrg?.id) ? undefined : orgById.get(users[0]?.organization_id ?? "");
+        return owner ? orgView(owner, loc, false) : orgView(ownOrg, loc, true);
       };
       if (source === "own") return own();
       const id = text(record.data?.[source]);

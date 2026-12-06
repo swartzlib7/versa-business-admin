@@ -1,6 +1,6 @@
 /**
  * The print templates a release ships (1.0.27, state_printing.md §4): Invoice, Estimate, Quote,
- * Packing Slip, and from 1.0.31 Production Run and Stock Receipt, with the content hash used to tell a shipped template from an edited one.
+ * Packing Slip, from 1.0.31 Production Run and Stock Receipt, and from 1.0.47 Payment Voucher, with the content hash used to tell a shipped template from an edited one.
  * Pure (no I/O); pack.ts installs and updates them.
  */
 import { createHash } from "node:crypto";
@@ -366,6 +366,76 @@ export const PRINT_PACK: PackTemplate[] = [
             { field: "line_cost", label: "Cost", width: 1.4 },
           ],
           totals: [{ field: "total_cost", label: "Total cost", bold: true }],
+        },
+        { type: "fields", fields: ["notes"], columns: 1 },
+      ],
+    },
+  },
+  // 1.0.47 (state_payee_payments_project_costs.md §4.2, B4): what was paid to a person or contractor
+  // who sent no invoice: the payee, the period, the work, and how it was paid.
+  {
+    key: "payment-voucher",
+    name: "Payment Voucher",
+    target_record_type: "treasury_transaction",
+    sort_order: "40",
+    use_when_field: "document_kind",
+    use_when_value: "bill",
+    page_size: "letter",
+    orientation: "portrait",
+    margin_mm: "15",
+    font: "helvetica",
+    layout: {
+      bands: [
+        {
+          id: "letterhead",
+          area: "header",
+          shows_on: "first",
+          blocks: [
+            {
+              type: "columns",
+              widths: [3, 2],
+              columns: [
+                [{ type: "organization", source: "issuer_organization_id", or_own: true }],
+                [
+                  { type: "text", text: "PAYMENT VOUCHER", size: 20, bold: true, align: "right" },
+                  { type: "fields", fields: ["document_number", "transaction_date"], columns: 1 },
+                ],
+              ],
+            },
+            { type: "divider" },
+          ],
+        },
+        {
+          id: "continued",
+          area: "header",
+          shows_on: "after_first",
+          blocks: [{ type: "text", text: "Payment voucher {document_number} (continued)", muted: true }, { type: "divider" }],
+        },
+        { id: "page-number", area: "footer", shows_on: "every", blocks: [pageNumber] },
+        { id: "received-by", area: "footer", shows_on: "last", blocks: [{ type: "signature", label: "Received by", lines: ["Name", "Date"] }] },
+      ],
+      body: [
+        {
+          type: "columns",
+          columns: [
+            [{ type: "organization", source: "counterparty_organization_id", location: "primary", title: "Paid to", show: ["name", "address", "phone", "email"] }],
+            [{ type: "fields", fields: ["project_id", "period_from", "period_to", "paid_date", "payment_reference"], columns: 1 }],
+          ],
+        },
+        {
+          type: "lines",
+          columns: [
+            { field: "line_description", label: "Work", width: 4 },
+            { field: "line_quantity", label: "Qty", width: 1 },
+            { field: "line_uom", label: "Unit", width: 1 },
+            { field: "line_unit_price", label: "Rate", width: 1.4 },
+            { field: "line_total", label: "Amount", width: 1.4 },
+          ],
+          totals: [
+            { field: "amount", label: "Total", bold: true },
+            { field: "withheld", label: "Withheld" },
+            { field: "paid_out", label: "Paid out", bold: true },
+          ],
         },
         { type: "fields", fields: ["notes"], columns: 1 },
       ],

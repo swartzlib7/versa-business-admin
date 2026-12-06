@@ -16,7 +16,7 @@ import {
 } from "@/lib/catalog/overlay-scope";
 
 /** D4 v1 — stamp of the product seed pack last merged into this overlay. */
-export const CATALOG_SEED_PACK = "1.0.46-r1";
+export const CATALOG_SEED_PACK = "1.0.55-r1";
 
 export type InstalledAgentPackage = {
   id: string;
@@ -137,6 +137,26 @@ async function readOverlayRow(
   const rows = await db.select().from(catalogOverlay).where(eq(catalogOverlay.id, id)).limit(1);
   if (!rows.length) return null;
   return parseOverlayBody(rows[0].body as Partial<CatalogOverlay>);
+}
+
+/**
+ * 1.0.53: a catalog is stored, and no organization carries the Primary Org flag, so the catalog
+ * cannot be found. An install upgraded without `npm run db:migrate` is in that state: until
+ * 1.0.52 its Primary Org was told by its type, and migration 0036 gives that organization the flag.
+ * Returns that catalog's stamp (the release the install last ran), or null when the install is not
+ * in that state.
+ */
+export async function catalogWithNoOwner(): Promise<{ stamp: string | null } | null> {
+  try {
+    if ((await resolveCatalogOverlayId()) !== NO_ORG_OVERLAY_ID) return null;
+    const { getDb } = await import("@/lib/db/client");
+    const { catalogOverlay } = await import("@/lib/db/schema");
+    const rows = await getDb().select().from(catalogOverlay).limit(1);
+    if (!rows.length) return null;
+    return { stamp: (rows[0].body as Partial<CatalogOverlay> | null)?.seed_pack ?? null };
+  } catch {
+    return null;
+  }
 }
 
 export async function readOverlayPostgres(): Promise<CatalogOverlay | null> {

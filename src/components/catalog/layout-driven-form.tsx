@@ -19,6 +19,8 @@ import { RenderDriverLookupField } from "@/components/catalog/render-driver-look
 import { RecordInstanceLookupField } from "@/components/catalog/record-instance-lookup-field";
 import {
   PairingFilterField,
+  isElementField,
+  isSelectionField,
   isSelectionFollowup,
   pairingFieldVisible,
   pairingOptionOffered,
@@ -45,7 +47,7 @@ import {
 } from "@/lib/catalog/layout-grid";
 import { HtmlEditor, normalizePageBodyFormat } from "@/components/public/html-editor";
 import { CustomSlotsField } from "@/components/catalog/custom-slots-field";
-import { intervalIso, scheduleFieldHidden } from "@/lib/public/schedule-times";
+import { intervalIso, isScheduleField, scheduleFieldHidden } from "@/lib/public/schedule-times";
 
 function FieldInput({
   field,
@@ -67,11 +69,11 @@ function FieldInput({
     "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
   const kind = field.kind ?? "text";
   const isChecked = value === "true" || value === "1";
-  const pairingEntry = useDriverCatalog(allValues?.driver_id);
-  if (!pairingFieldVisible(field.key, pairingEntry, allValues)) return null;
+  const pairingEntry = useDriverCatalog(isElementField(field) ? allValues?.driver_id : undefined);
+  if (!pairingFieldVisible(field, pairingEntry, allValues)) return null;
 
-  if (scheduleFieldHidden(field.key, allValues?.kind)) return null;
-  if (field.key === "custom_slots") {
+  if (scheduleFieldHidden(field, allValues?.kind)) return null;
+  if (isScheduleField(field) && field.key === "custom_slots") {
     return (
       <CustomSlotsField
         label={field.label}
@@ -310,6 +312,7 @@ function FieldInput({
       <OrganizationLookupField
         label={field.label}
         filter={field.lookupFilter}
+        listUse={field.organizationList}
         values={allValues}
         value={value}
         onChange={readOnly ? undefined : onChange}
@@ -414,7 +417,7 @@ function FieldInput({
           value={value}
           onChange={(e) => {
             onChange?.(e.target.value);
-            if (field.key === "interval_unit") {
+            if (isScheduleField(field) && field.key === "interval_unit") {
               onFieldChange?.("interval_iso", intervalIso(allValues?.interval_count, e.target.value));
             }
           }}
@@ -466,7 +469,7 @@ function FieldInput({
           value={value}
           onChange={(e) => {
             onChange?.(e.target.value);
-            if (field.key === "interval_count") {
+            if (isScheduleField(field) && field.key === "interval_count") {
               onFieldChange?.("interval_iso", intervalIso(e.target.value, allValues?.interval_unit));
             }
           }}
@@ -524,10 +527,10 @@ export function LayoutDrivenForm({
           </h3>
           <div className={sectionGridClass(normalizeLayoutColumns(sec.columns))}>
             {sec.fields.map((f) => {
-              if (f.key === "body_format" || isSelectionFollowup(f.key)) return null;
+              if (f.key === "body_format" || isSelectionFollowup(f)) return null;
               const columns = normalizeLayoutColumns(sec.columns);
-              if (f.key === "selection_mode") {
-                const extras = sec.fields.filter((row) => isSelectionFollowup(row.key));
+              if (isSelectionField(f)) {
+                const extras = sec.fields.filter((row) => isSelectionFollowup(row));
                 return (
                   <div key={f.key} className={fieldSpanClass(columns, columns)}>
                     <div className="space-y-3">

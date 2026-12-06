@@ -1,3 +1,4 @@
+import { FUNCTION_ENTRIES, FUNCTION_SECTIONS_AFTER_MONEY, FUNCTION_SECTIONS_BEFORE_MONEY } from "@/lib/fixtures/glossary-functions";
 import { BOARD_DIVISIONS, glossaryProseFor } from "@/lib/fixtures/org-board";
 import {
   PAGE_BUILDER_GLOSSARY_ENTRIES,
@@ -50,12 +51,15 @@ export const INITIAL_SECTIONS: GlossarySection[] = [
     name: "UI pattern",
     description: "Shared VBA configuration patterns.",
   },
+  // 1.0.48 (OI-67): the functions since 1.0.14, in glossary-functions.ts.
+  ...FUNCTION_SECTIONS_BEFORE_MONEY,
   {
     // 1.0.46 (state_payee_payments_project_costs.md §4.1, A5).
     id: "money",
     name: "Money on a project",
     description: "The four figures an open project shows: what came in, what it cost, and what is left.",
   },
+  ...FUNCTION_SECTIONS_AFTER_MONEY,
   PAGE_BUILDER_GLOSSARY_SECTION,
 ].map((row) => withGlossaryAudit(row));
 
@@ -251,7 +255,7 @@ export const INITIAL_ENTRIES: GlossaryEntry[] = [
     sectionId: "money",
     name: "Out",
     definition:
-      "What others charged us for this project (postage, boxes, a contractor, labour): the total of the Amount of the project's bills. A bill counts from the day it is written, paid or not. A bill that a Stock Receipt names bought stock and is left out whole: its cost comes back as Made when a production run uses that stock. A bill is one or the other, so materials for stock and postage for the job are written as two bills.",
+      "What others charged us for this project (postage, boxes, a contractor, labour): the total of the Amount of the project's bills. A bill counts from the day it is written, paid or not. A bill that a Received Stock Receipt names bought stock and is left out whole: its cost comes back as Made when a production run uses that stock. A bill is one or the other, so materials for stock and postage for the job are written as two bills.",
   },
   {
     id: "e-money-made",
@@ -267,6 +271,7 @@ export const INITIAL_ENTRIES: GlossaryEntry[] = [
     definition:
       "What is left: In less Out less Made. It is the project's own result, not the profit an accountant reports: it holds no rent, no software and no tax, nothing that is not on a record naming the project.",
   },
+  ...FUNCTION_ENTRIES,
   ...BOARD_DIVISIONS.flatMap((d) =>
     d.departments.map((dept) => ({
       id: `e-dept-${dept.number}`,

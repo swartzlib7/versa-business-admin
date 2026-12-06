@@ -10,12 +10,16 @@
  * The box knows no kind by name: headings, fields and the note under a heading (when a Schedule's
  * next time is, which timer an Integration runs on) all come from GET /api/records/<id>/relations.
  *
+ * 1.0.51: the same box on an organization's form (`organizationId`): its Locations, each with
+ * the Primary address tick, from GET /api/organizations/<id>/relations. A tick field of a bridge
+ * is a checkbox.
+ *
  * 1.0.42: "Used by", first in the box: how many things follow this record (the bridged records
  * that use it, per type, and the settings that name it), so a change to it can be weighed first.
  */
 import { useCallback, useEffect, useState } from "react";
 import { sortByLabel } from "@/lib/ui/sort-options";
-import type { RelationField } from "@/lib/relations/kinds";
+import { isTicked, type RelationField } from "@/lib/relations/kinds";
 
 type Row = { id: string; record_id?: string; organization_id?: string; name: string; status?: string; data: Record<string, unknown>; summary?: string };
 type Group = {
@@ -112,6 +116,32 @@ function BridgeFields({ fields, data, disabled, onChange, name }: { fields: Rela
           <span>{field.label}</span>
           {field.data_type === "offset_minutes" ? (
             <TimingField key={String(Math.round(Number(data[field.api_name]) || 0))} name={`${name}, ${field.label}`} value={Math.round(Number(data[field.api_name]) || 0)} disabled={disabled} onChange={(v) => onChange(field.api_name, v)} />
+          ) : field.data_type === "choice" ? (
+            <select
+              className={input}
+              aria-label={`${name}, ${field.label}`}
+              data-related-choice={field.api_name}
+              value={String(data[field.api_name] ?? "")}
+              disabled={disabled}
+              onChange={(e) => onChange(field.api_name, e.target.value)}
+            >
+              <option value="">Not said</option>
+              {(field.options ?? []).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : field.data_type === "tick" ? (
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-input"
+              aria-label={`${name}, ${field.label}`}
+              data-related-tick={field.api_name}
+              checked={isTicked(data[field.api_name])}
+              disabled={disabled}
+              onChange={(e) => onChange(field.api_name, e.target.checked)}
+            />
           ) : (
             <input
               className={input}
@@ -129,7 +159,7 @@ function BridgeFields({ fields, data, disabled, onChange, name }: { fields: Rela
   );
 }
 
-function AddRow({ group, recordId, onDone }: { group: Group; recordId: string; onDone: (error: string | null) => void }) {
+function AddRow({ group, base, onDone }: { group: Group; base: string; onDone: (error: string | null) => void }) {
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [picked, setPicked] = useState("");
   const [data, setData] = useState<Record<string, unknown>>({});
@@ -152,7 +182,7 @@ function AddRow({ group, recordId, onDone }: { group: Group; recordId: string; o
   const add = async () => {
     if (!picked) return;
     setBusy(true);
-    const error = await call(`/api/records/${encodeURIComponent(recordId)}/relations`, "POST", {
+    const error = await call(base, "POST", {
       kind: group.kind,
       ...(organization ? { organization_id: picked } : { record_id: picked }),
       data,
@@ -190,7 +220,9 @@ function AddRow({ group, recordId, onDone }: { group: Group; recordId: string; o
   );
 }
 
-export function RelatedBox({ recordId, accent }: { recordId: string; accent: string }) {
+export function RelatedBox({ recordId, organizationId, accent }: { recordId?: string; organizationId?: string; accent: string }) {
+  // The open record's bridges, or the open organization's.
+  const base = organizationId ? `/api/organizations/${encodeURIComponent(organizationId)}/relations` : `/api/records/${encodeURIComponent(recordId ?? "")}/relations`;
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [other, setOther] = useState<OtherRow[]>([]);
   const [usedBy, setUsedBy] = useState<UsedBy | null>(null);
@@ -201,7 +233,7 @@ export function RelatedBox({ recordId, accent }: { recordId: string; accent: str
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/records/${encodeURIComponent(recordId)}/relations`, { credentials: "include", signal: controller.signal })
+    void fetch(base, { credentials: "include", signal: controller.signal })
       .then((r) => (r.ok ? r.json() : { data: {} }))
       .then((json: { data?: { groups?: Group[]; other?: OtherRow[]; used_by?: UsedBy | null } }) => {
         setGroups(json.data?.groups ?? []);
@@ -210,7 +242,7 @@ export function RelatedBox({ recordId, accent }: { recordId: string; accent: str
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [recordId, epoch]);
+  }, [base, epoch]);
 
   const act = useCallback(async (key: string, run: () => Promise<string | null>) => {
     setBusy(key);
@@ -307,7 +339,7 @@ export function RelatedBox({ recordId, accent }: { recordId: string; accent: str
                 {adding === key ? (
                   <AddRow
                     group={group}
-                    recordId={recordId}
+                    base={base}
                     onDone={(problem) => {
                       setAdding("");
                       setError(problem ?? "");

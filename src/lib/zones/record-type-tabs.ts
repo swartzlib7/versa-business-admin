@@ -6,6 +6,7 @@ import type { ZoneTab } from "@/components/zones/zone-config-view";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
 import { listInstances } from "@/lib/fixtures/record-instances";
 import { isLiveStatField } from "@/lib/statistics/fields";
+import { defaultListColumns } from "@/lib/zones/list-columns";
 
 /** Page Builder infrastructure — listed on Page Builder → Canvas, not Custom. */
 const CUSTOM_INFRA_TYPES = new Set(["driver_pairing", "render_driver"]);
@@ -238,7 +239,9 @@ function recordTypeTab(
 ): ZoneTab {
     const fieldDefs = listFieldDefinitions(t.object_api_name);
     // O1: header_lines types show only list-zone fields explicitly flagged as
-    // columns (show_in_column). Other structures keep the legacy first-four.
+    // columns (show_in_column). 1.0.50 (OI-61): a list type shows the fields flagged
+    // as columns, Name first; with none flagged, its first four.
+    const listColumnKeys = defaultListColumns(fieldDefs);
     const columnDefs =
       t.structure === "header_lines"
         ? fieldDefs.filter(
@@ -246,7 +249,7 @@ function recordTypeTab(
               (f as { zone_role?: "header" | "list" | null }).zone_role === "list" &&
               (f as { show_in_column?: boolean }).show_in_column === true,
           )
-        : fieldDefs.slice(0, 4);
+        : listColumnKeys.map((key) => fieldDefs.find((f) => f.api_name === key)!);
     const listColumns = (columnDefs.length ? columnDefs : fieldDefs.slice(0, 4)).map((f) => f.label);
     const fields = fieldsFromCatalog(t.object_api_name);
 

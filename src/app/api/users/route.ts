@@ -6,7 +6,7 @@ import { removedUserFieldProblem } from "@/lib/catalog/removed";
 import { generatePassword, passwordProblem } from "@/lib/password-policy";
 import { mailIsActive, sendSystemMail } from "@/lib/mail/system-mail";
 import { welcomeMessage } from "@/lib/mail/branded-message";
-import { requestOrigin } from "@/lib/public/request-origin";
+import { mailLinkOrigin } from "@/lib/public/request-origin";
 
 export async function GET(request: Request) {
   const session = getSessionFromRequest(request);
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
     });
     if (mailOn) {
       try {
-        const origin = await requestOrigin();
+        const origin = await mailLinkOrigin();
         const message = welcomeMessage({
           to: user.email,
           password: createdPassword,

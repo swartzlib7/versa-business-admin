@@ -1,6 +1,7 @@
 "use client";
 
 // 1.0.43: the names a lookup column shows, for the sort (src/lib/listing/sort-key.ts).
+// 1.0.50: and for the Filter, which matches what a cell shows (OI-63).
 
 import { useEffect, useState } from "react";
 import { loadOrgNames } from "@/components/catalog/organization-lookup-field";
@@ -34,4 +35,26 @@ export function useSortNames(field: SortField | undefined): Map<string, string> 
     };
   }, [source]);
   return source && loaded?.source === source ? loaded.names : null;
+}
+
+/**
+ * The names of several lookup columns at once, by where each takes its names (`nameSource`): the
+ * columns the Filter has a condition on. Null for a source until it is loaded.
+ */
+export function useNamesBySource(fields: Array<SortField | undefined>): Map<string, Map<string, string>> {
+  const sources = [...new Set(fields.map((field) => nameSource(field)).filter((s): s is string => !!s))].sort().join("|");
+  const [loaded, setLoaded] = useState<Map<string, Map<string, string>>>(new Map());
+  useEffect(() => {
+    if (!sources) return;
+    let live = true;
+    for (const source of sources.split("|")) {
+      void loadNames(source).then((names) => {
+        if (live) setLoaded((was) => (was.get(source) === names ? was : new Map(was).set(source, names)));
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [sources]);
+  return loaded;
 }

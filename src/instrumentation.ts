@@ -14,6 +14,10 @@ export async function register() {
         siteSettingsHydrated() ? normalizeDataRetention(getSiteSettingsFixture().data_retention).server_log_mb : INITIAL_DATA_RETENTION.server_log_mb,
       );
     }
+    // 1.0.49: every API call is noted with how it was answered (the request log).
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      (await import("./lib/logs/answer-watch")).watchAnswers();
+    }
     const { hydrateSiteSettings } = await import("./lib/fixtures/site-settings");
     const { fresh } = await hydrateSiteSettings();
     if (fresh) {

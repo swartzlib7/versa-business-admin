@@ -1,7 +1,7 @@
 import type { TwinPreview } from "@/components/zones/twin-slot-context";
 import type { Organization } from "@/lib/data/types";
 import { codeKeyFromDriverRecord } from "@/lib/public/driver-pairings";
-import { contactCardFromSeed } from "@/lib/public/resolve-contact-card";
+import { contactCardFromSeed, organizationIdOf } from "@/lib/public/resolve-contact-card";
 import { defaultOutputId, isKnownOutput, paintKind } from "@/lib/public/render-drivers";
 import { pairingFromRecord } from "@/lib/public/driver-pairings";
 import { selectPairedRecords } from "@/lib/public/pairing-filter";
@@ -120,7 +120,8 @@ async function loadPreview(args: PreviewArgs): Promise<TwinPreview> {
       : {};
     const seed = recJson.data;
     let org: Organization | null = null;
-    const orgId = typeof seed?.data?.organization_id === "string" ? seed.data.organization_id.trim() : "";
+    // 1.0.51: a Location's organization is the first one it was given (its bridges).
+    const orgId = organizationIdOf(seed ? { ...seed, type_api_name: "location" } : undefined);
     if (orgId) {
       const orgRes = await fetch(`/api/organizations/${encodeURIComponent(orgId)}`, {
         credentials: "include",

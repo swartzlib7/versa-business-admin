@@ -75,4 +75,6 @@ The save is checked: a type that doesn't exist, a Use when field the type lacks,
 
 Read a shipped template (`GET /api/records?type=print_template`, then its `layout`) for complete examples.
 
+**Payment Voucher (1.0.47):** a bill prints as a Payment Voucher (the payee, the period, the work, Total, Withheld and Paid out when something was withheld, a Received by line). See [paying-people.md](paying-people.md).
+
 **Who the document is from (1.0.30):** the shipped Invoice, Estimate and Quote templates print the transaction's Issuer (`issuer_organization_id`) at the top, and your Primary Org when it has none. Set `issuer_organization_id` on the transaction when it is issued by another of your businesses. The Packing Slip prints the organization its `ship_from_location_id` belongs to.

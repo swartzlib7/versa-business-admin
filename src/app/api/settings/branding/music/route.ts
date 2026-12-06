@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionFromRequest, isAuthenticated, isAdmin } from "@/lib/auth";
-import { upsertSiteSettingsFixture } from "@/lib/fixtures/site-settings";
+import { flushSiteSettings, upsertSiteSettingsFixture } from "@/lib/fixtures/site-settings";
 import { BRAND_MUSIC_HREF, MUSIC_MAX_BYTES } from "@/lib/public/brand-music";
 import {
   assertMusicSize,
@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     brand_music_url: BRAND_MUSIC_HREF,
     brand_music_name: name,
   });
+  await flushSiteSettings();
   return NextResponse.json({
     data: {
       brand_music_url: settings.brand_music_url ?? BRAND_MUSIC_HREF,

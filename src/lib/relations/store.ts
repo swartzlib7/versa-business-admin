@@ -25,6 +25,7 @@ import {
   type RelationField,
   type RelationKind,
 } from "@/lib/relations/kinds";
+import { releaseOtherSingles } from "@/lib/relations/single";
 
 export type RecordRef = {
   id: string;
@@ -139,6 +140,16 @@ export async function loadRecordRefs(ids: string[]): Promise<Map<string, RecordR
   return out;
 }
 
+/** Every record of one type (1.0.54: a list column worked out for each record, such as an Event's next time). */
+export async function recordRefsOfType(typeApiName: string): Promise<RecordRef[]> {
+  const rows = await getDb()
+    .select({ id: recordTable.id })
+    .from(recordTable)
+    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
+    .where(eq(recordTypeTable.apiName, typeApiName));
+  return [...(await loadRecordRefs(rows.map((row) => row.id))).values()];
+}
+
 /** Every bridge of one kind (the integration engine reads `schedule_integration` this way). */
 export async function bridgesOfKind(kind: string): Promise<BridgeRow[]> {
   const rows = await getDb().select().from(relationsTable).where(eq(relationsTable.relationKind, kind)).orderBy(relationsTable.createdAt);
@@ -183,7 +194,8 @@ export function registerSettingUses(typeApiName: string, key: string, make: Sett
 /**
  * The record's bridges, one group per kind its type takes part in (empty groups included, so the
  * screen can offer Add), plus `other`: bridges of a kind that is not in the list of kinds, and
- * `used_by`: what uses the record (null for a type nothing can use).
+ * `used_by`: what uses the record (null for a type nothing can use). 1.0.49 (OI-56): it also
+ * counts the records that point at this one through a lookup field.
  */
 export async function relatedGroups(recordId: string): Promise<{ record: RecordRef; groups: RelatedGroup[]; other: BridgeRow[]; used_by: UsedBy | null } | null> {
   const record = (await loadRecordRefs([recordId])).get(recordId);
@@ -237,10 +249,58 @@ export async function relatedGroups(recordId: string): Promise<{ record: RecordR
   let usedBy: UsedBy | null = null;
   if (usable) {
     const settings = (await Promise.all(makers.map((make) => make(record)))).flat().sort((a, b) => a.label.localeCompare(b.label));
-    const parts = [...users.values()].filter((part) => part.count > 0).sort((a, b) => a.label.localeCompare(b.label));
+    const { pointedAt } = await import("@/lib/records/linked-from");
+    const pointing = (await pointedAt(record.type)).get(recordId) ?? [];
+    const parts = [...[...users.values()].filter((part) => part.count > 0), ...pointing].sort((a, b) => a.label.localeCompare(b.label));
     usedBy = { total: settings.length + parts.reduce((sum, part) => sum + part.count, 0), parts, settings };
   }
   return { record, groups, other: bridges.filter((b) => !used.has(b.id)), used_by: usedBy };
+}
+
+/** Can anything follow a record of this type: a bridge whose other end uses it, or a setting that names one? */
+export function typeCanBeUsed(typeApiName: string): boolean {
+  return (settingUses.get(typeApiName)?.size ?? 0) > 0 || kindsForType(typeApiName).some(({ kind, side }) => kind.user !== side);
+}
+
+/**
+ * 1.0.49 (OI-56): the "Used by" number of every record of a type, for a column of its list: the
+ * same count an open record shows (settings that name it, bridges whose other end uses it, records
+ * that point at it through a lookup). Null for a type nothing can use. A record nothing uses is 0.
+ */
+export async function usedByCounts(typeApiName: string): Promise<Map<string, number> | null> {
+  if (!typeCanBeUsed(typeApiName)) return null;
+  const rows = await getDb()
+    .select({ id: recordTable.id, header: recordTable.header, orgId: recordTable.orgId, createdAt: recordTable.createdAt })
+    .from(recordTable)
+    .innerJoin(recordTypeTable, eq(recordTable.recordTypeId, recordTypeTable.id))
+    .where(eq(recordTypeTable.apiName, typeApiName));
+  const counts = new Map<string, number>(rows.map((row) => [row.id, 0]));
+  const add = (id: string | null, n: number) => {
+    if (id && counts.has(id)) counts.set(id, (counts.get(id) ?? 0) + n);
+  };
+  for (const { kind, side } of kindsForType(typeApiName)) {
+    if (kind.user === side) continue;
+    for (const bridge of await bridgesOfKind(kind.api_name)) add(side === "source" ? bridge.source_record_id : bridge.target_record_id, 1);
+  }
+  const makers = [...(settingUses.get(typeApiName)?.values() ?? [])];
+  if (makers.length) {
+    for (const row of rows) {
+      const header = (row.header ?? {}) as Record<string, unknown>;
+      const ref: RecordRef = {
+        id: row.id,
+        type: typeApiName,
+        name: typeof header.name === "string" && header.name ? header.name : row.id,
+        status: typeof header.status === "string" ? header.status : "",
+        org_id: row.orgId,
+        data: header,
+        created_at: row.createdAt.toISOString(),
+      };
+      for (const make of makers) add(row.id, (await make(ref)).length);
+    }
+  }
+  const { pointedAt } = await import("@/lib/records/linked-from");
+  for (const [id, parts] of await pointedAt(typeApiName)) add(id, parts.reduce((sum, part) => sum + part.count, 0));
+  return counts;
 }
 
 export type AddBridgeInput = { kind?: unknown; record_id?: unknown; organization_id?: unknown; data?: unknown };
@@ -311,7 +371,45 @@ export async function addBridge(recordId: string, input: AddBridgeInput): Promis
       data: checked.data,
     })
     .returning();
+  // 1.0.51: a tick only one bridge may have on (a Primary address) is taken off the others.
+  await releaseOtherSingles(inserted[0].id);
   return { ok: true, bridge: toBridge(inserted[0]) };
+}
+
+/**
+ * 1.0.51: the bridges of an organization, for the Related box on its form: one group per kind
+ * that joins a record type to an organization (its Locations), empty ones included. Null when
+ * there is no such organization.
+ */
+export async function relatedGroupsOfOrganization(organizationId: string): Promise<{ groups: RelatedGroup[] } | null> {
+  const db = getDb();
+  const org = await db.select({ id: organizationsTable.id }).from(organizationsTable).where(eq(organizationsTable.id, organizationId)).limit(1);
+  if (!org.length) return null;
+  const bridges = (await db.select().from(relationsTable).where(eq(relationsTable.targetOrganizationId, organizationId)).orderBy(relationsTable.createdAt)).map(toBridge);
+  const others = await loadRecordRefs(bridges.map((b) => b.source_record_id));
+  const groups: RelatedGroup[] = kindsForType(ORGANIZATION_TARGET).map(({ kind }) => ({
+    kind: kind.api_name,
+    side: "target",
+    label: kind.target_label,
+    add_label: kind.target_add,
+    other_type: kind.source_type,
+    other_type_label: typeLabel(kind.source_type),
+    fields: kind.fields,
+    rows: bridges
+      .filter((bridge) => bridge.kind === kind.api_name)
+      .map((bridge) => {
+        const other = others.get(bridge.source_record_id);
+        return { id: bridge.id, record_id: bridge.source_record_id, name: other?.name ?? "(record not found)", status: other?.status, data: bridge.data, created_at: bridge.created_at };
+      }),
+  }));
+  return { groups };
+}
+
+/** 1.0.51: add one bridge from the organization's end: `record_id` is the record at the other end. */
+export async function addBridgeToOrganization(organizationId: string, input: AddBridgeInput): Promise<BridgeResult> {
+  const recordId = typeof input.record_id === "string" ? input.record_id.trim() : "";
+  if (!recordId) return fail(400, "VALIDATION", 'Send "record_id": the record to bridge to this organization.');
+  return addBridge(recordId, { kind: input.kind, organization_id: organizationId, data: input.data });
 }
 
 export async function getBridge(id: string): Promise<BridgeRow | null> {
@@ -328,6 +426,7 @@ export async function updateBridge(id: string, data: unknown): Promise<BridgeRes
   const checked = checkBridgeData(kind, data, bridge.data);
   if (!checked.ok) return fail(400, "VALIDATION", checked.message);
   const rows = await getDb().update(relationsTable).set({ data: checked.data, updatedAt: new Date() }).where(eq(relationsTable.id, id)).returning();
+  await releaseOtherSingles(id);
   return { ok: true, bridge: toBridge(rows[0]) };
 }
 
@@ -350,6 +449,9 @@ export async function checkRelationList(sourceType: string, list: RelationListIt
   const known = list.filter((item) => getRelationKind(item?.relation_kind ?? ""));
   if (!known.length) return { ok: true, relations: list };
   const refs = await loadRecordRefs(known.map((item) => item.record_id ?? ""));
+  // 1.0.51: an organization named in the list must exist (a Location's organizations are bridges now).
+  const orgIds = [...new Set(known.filter((item) => item.organization_id && !item.record_id).map((item) => item.organization_id as string))];
+  const orgs = new Set(orgIds.length ? (await getDb().select({ id: organizationsTable.id }).from(organizationsTable).where(inArray(organizationsTable.id, orgIds))).map((o) => o.id) : []);
   const out: RelationListItem[] = [];
   for (const item of list) {
     const kind = getRelationKind(item?.relation_kind ?? "");
@@ -357,6 +459,7 @@ export async function checkRelationList(sourceType: string, list: RelationListIt
       out.push(item);
       continue;
     }
+    if (item.organization_id && !item.record_id && !orgs.has(item.organization_id)) return fail(404, "OTHER_NOT_FOUND", `relations: organization '${item.organization_id}' not found.`);
     const targetType = item.organization_id && !item.record_id ? ORGANIZATION_TARGET : refs.get(item.record_id ?? "")?.type;
     if (!targetType) return fail(404, "OTHER_NOT_FOUND", `relations: record '${item.record_id ?? ""}' not found.`);
     if (kind.source_type !== sourceType || kind.target_type !== targetType) {

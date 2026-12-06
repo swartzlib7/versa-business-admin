@@ -9,6 +9,7 @@
  *   functions         SUM(a, b, …)  ROUND(x, places)  MIN(…)  MAX(…)
  *                     IF(condition, then, else)  FIRST(a, b, …)
  *
+ * IF(condition, then) with no else part gives an empty result when the condition is false (1.0.47).
  * Empty fields count as 0 in arithmetic. FIRST returns the first value that
  * is not empty. Division by zero gives an empty result. Comparisons give
  * 1 (true) or 0 (false). No disk or DB access here, so forms can use it for
@@ -149,7 +150,7 @@ function parse(text: string): FormulaNode {
           }
         }
         expect(")");
-        if (fn === "IF" && args.length !== 3) throw new Error("IF needs three parts: IF(condition, then, else).");
+        if (fn === "IF" && args.length !== 2 && args.length !== 3) throw new Error("IF needs two or three parts: IF(condition, then, else). With no else part the result is empty when the condition is false.");
         if (fn === "ROUND" && (args.length < 1 || args.length > 2)) throw new Error("ROUND takes a value and optional places: ROUND(x, 2).");
         if (args.length === 0) throw new Error(`${fn} needs at least one value.`);
         return { kind: "call", fn: fn as FormulaFunction, args };
@@ -237,7 +238,8 @@ export function evaluateFormula(node: FormulaNode, read: RowReader): number | nu
     case "call": {
       if (node.fn === "IF") {
         const cond = evaluateFormula(node.args[0], read);
-        return evaluateFormula(cond !== null && cond !== 0 ? node.args[1] : node.args[2], read);
+        const branch = cond !== null && cond !== 0 ? node.args[1] : node.args[2];
+        return branch ? evaluateFormula(branch, read) : null;
       }
       if (node.fn === "FIRST") {
         for (const arg of node.args) {

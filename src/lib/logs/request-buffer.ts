@@ -1,8 +1,8 @@
 /**
- * Where the proxy leaves a note of each API call (1.0.40). The proxy (src/proxy.ts) sees every
- * request before its route runs; it must stay light, so it only adds a line here, in memory.
- * The server writes the lines to the request log every few seconds (request-log.ts).
- * No database, no disk: this file is loaded by the proxy.
+ * Where a note of each API call waits (1.0.40). The watch on the server's answers
+ * (answer-watch.ts; until 1.0.49 the proxy) adds a line here when a call has been answered; it
+ * must stay light, so the line is kept in memory. The server writes the lines to the request log
+ * every few seconds (request-log.ts). No database, no disk.
  */
 
 export type RequestNote = {
@@ -13,6 +13,8 @@ export type RequestNote = {
   caller_kind: "user" | "token" | "none";
   caller_id: string;
   address: string;
+  /** The HTTP status of the answer (1.0.49). 0: the caller went away before an answer was sent. */
+  status: number;
 };
 
 const KEY = "__vbaRequestNotes__";

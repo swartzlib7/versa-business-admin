@@ -246,7 +246,7 @@ Agents implementing integrations start at `GET /api`. Agents are users: `GET /ap
 Script: `scripts/migrate_agi_org.mjs` (`npm run migrate:agi-org`).
 
 - Default **dry-run** — reads host `agictl organization`, lists source orgs, and inspects the VBA target for existing production data.
-- **`--primary-source-org-id`** (id, slug, `external_id`, or name) is **required to apply**. That source org is merged onto VBA’s existing Primary Org (`internal` + `is_primary`). Other own Wave businesses become additional **Orgs** (`org_type=internal`, not Primary, not Collaboration Branch). The script will not guess.
+- **`--primary-source-org-id`** (id, slug, `external_id`, or name) is **required to apply**. That source org is merged onto VBA’s existing Primary Org (the organization with `is_primary`). Other own Wave businesses become additional **Orgs** (no Collaboration tick, not Primary, not a Branch). The script will not guess.
 - `--apply --base http://localhost:3200` writes mapped orgs **and** catalog records (locations, contacts, staff, products, invoices/estimates + line items, **credential configuration**, Wave integration, exchange). Idempotent via `data.external_id` / `data.agi_org_id`. Fixture-mode rows are **in-memory** until restart.
 - Credential `configuration` is copied onto `vendor_credential` (needed after host Organization is turned off). The migrate report never prints it. Since 1.0.18 it is encrypted at rest and never returned by the API: secrets show as `••••••`.
 - If **both** systems already have production data, apply is not a blank-slate load. The script’s `post_process.check` tells the **agent team** whether a merge pass is required (match `external_id`, then reconcile VBA-only rows).
@@ -983,6 +983,130 @@ Same steps as §5.2.1. **No migration** when coming from 1.0.45 (from 1.0.43 or 
 
 Health reports `"version":"1.0.46"`.
 
+### 5.2.45 Existing install to 1.0.47 (paying people: payee facts, a voucher, withholding, totals on a list)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.45 or 1.0.46 (from 1.0.43 or 1.0.44: `0034`, see §5.2.43). **One upgrade step** (two when coming from before 1.0.46: `saved-layouts-1-0-46` runs first, §5.2.44). No new libraries. Catalog seed pack `1.0.47-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer**. An older install first upgrades to 1.0.43 and is started once, then upgrades to this release (§5.2.43, "An older install"); `npm run db:migrate` of this release refuses it and changes nothing.
+- **No record changes.** The release adds seven fields to Organizations (Payee kind, Tax form, Tax form status, Rate, Rate per, Paid by, Withhold %) and six to Transactions (Payment reference, Period from, Period to, Withhold %, Withheld, Paid out). All are empty on existing records, and stay empty until a payee is given a Withhold %: no bill you already have changes when it is next saved.
+- **Four pick lists are added** (Payee kind, Tax form status, Rate per, Paid by) and the units get **day**. They are yours to change in Records Editor → Picklist; a later release keeps your labels and what you turned off (1.0.34).
+- **Upgrade step `saved-layouts-1-0-47`** runs at the first start, once. A detail or edit layout this install saved for Transactions gets Payment reference, Period from and Period to after Paid date, and Withhold %, Withheld and Paid out after Amount (at the end of the first section when the layout does not hold that field). A field already placed, shown or hidden, is left alone. Log line when it changed any: "Upgrade step saved-layouts-1-0-47: N saved layout(s) now hold the fields 1.0.47 added to Transactions ...". An install with no saved Transactions layout logs nothing; the fields show by themselves there. Organizations need no step.
+- **A list of Transactions with no saved columns shows the six new fields as columns** (a list shows every header field until columns are chosen). Hide them with **Columns**, per person, or set the list's columns in Records Editor → Layouts.
+- **The Payment Voucher** print template is installed at the first start and offered in **Print** on every bill. A template you edited is never overwritten (1.0.27).
+- **Withholding takes effect only where you enter a percentage.** VBA ships no rate. Put the payee's **Withhold %** on the organization; each bill written for them from then on takes it. Bills already written are not changed, also not when they are saved again later (marked paid, a note added); to apply a percentage to one, type it in that bill's Withhold %.
+- **Totals** is a new button on every list of records, beside Filter. It reads the records each time; nothing is stored on the server (the last choice per list is kept in the browser).
+- **Scripts and agents:** `GET /api/records/totals` (new). `taken_from` on a field (`POST /api/catalog/fields`, `PATCH /api/catalog/fields/{object}/{api_name}`). `IF` in a formula may have two parts.
+- Check after the restart: health shows `"version":"1.0.47"`; an open vendor shows **Payee kind**; an open bill shows **Payment reference** and **Withheld**, and **Print** offers **Payment Voucher**; the Transactions list has a **Totals** button; Records Editor → Retired → "Upgrade steps" lists `saved-layouts-1-0-47` as **Done**.
+
+Health reports `"version":"1.0.47"`.
+
+### 5.2.46 Existing install to 1.0.48 (the Glossary covers what VBA does now)
+
+Same steps as §5.2.1. **No migration** when coming from 1.0.45 or newer (from 1.0.43 or 1.0.44: `0034`, see §5.2.43). **No upgrade step of its own** (an install coming from before 1.0.47 runs the steps of §5.2.44 and §5.2.45). No new libraries. Catalog seed pack `1.0.48-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **Nothing in the database changes.** The Glossary's sections and entries are part of the release: eleven new sections with 113 entries show under Glossary → Glossary of terms after the restart.
+- Check after the restart: health shows `"version":"1.0.48"`; Glossary → Glossary of terms has the sections **Records and fields**, **Stock** and **Keeping and upgrading**.
+
+Health reports `"version":"1.0.48"`.
+
+### 5.2.47 Existing install to 1.0.49 (pick lists checked, more alerts, the request log's answers, less work per read)
+
+Same steps as §5.2.1. **One migration:** `0035_request_log_status` (the request log gets a `status` column; rows already there keep none). From 1.0.43 or 1.0.44, `0034` runs too (§5.2.43). **One upgrade step:** `line-groups-1-0-49`. No new libraries. Catalog seed pack `1.0.49-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **The step, once, at the first start:** lines stored with no lines group get the first lines group of their record type. Every record read did this until 1.0.48; from 1.0.49 a save stores the group. The log says "Upgrade step line-groups-1-0-49: N stored line(s) got the lines group of their record type." when it changed any (most installs: none, because the reads already did it).
+- **Scripts that write pick list fields:** a save that sets a pick list field to a text its list does not have is now refused (`400 NOT_IN_PICK_LIST`, nothing saved). The message lists the values and, when a label was sent, the developer value to send. Before the upgrade, a script that sent labels ("Bill") or free text stored them; after it, it must send developer values (`bill`). Records that already hold such a value are not changed and still save; `GET /api/catalog/value-sets` lists every list's values. Status takes the type's own Status values and, on every type, `active` and `archived`.
+- **The request log** (Settings → Data retention → Request log) has an **Answer** column. A call is logged when its answer has gone: a call that is still being answered is not in the list yet. The log is written from one place in the server process (`src/lib/logs/answer-watch.ts`, started from `src/instrumentation.ts`), which listens on Node's HTTP server; a server put in front of VBA changes nothing about it.
+- **The top-of-page line** can now also say that an Integration stopped (Status Error) or that mail is not going. Both go by themselves: the first when the Integration's Status is set back to Active, the second when a message is sent or the failed rows pass the Mail log limit.
+- **Address of this install:** Settings → Modes → **Check** calls `<address>/api/health` from the server. `no_answer` from a server that cannot reach its own public address is normal behind some routers and proxies; open the address in a browser instead. Once the address is set, the welcome, password reset and e-mail confirmation mails use it too. Set it on every install that sends mail.
+- **Exchange:** the fields Replicate, Source organization and Target organization and five pick list values are hidden and listed under Records Editor → Retired. Stored values stay until a later release's clean-up step.
+- **Start-up and reads:** the record types are compared with their table rows once after a start and again only when a type is made or changed in Records Editor. Nothing to do.
+- Check after the restart: health shows `"version":"1.0.49"`; the log has no line starting "Upgrade step line-groups-1-0-49 failed"; Settings → Data retention → Request log shows an Answer for new calls; `curl -sS -X PATCH localhost:<port>/api/records/<id>` with a pick list field set to `"zzz"` answers 400 `NOT_IN_PICK_LIST`.
+
+### 5.2.48 Existing install to 1.0.50 (list columns, the Filter by name, money per currency, a draft receipt, "also equals")
+
+Same steps as §5.2.1. **One migration:** `0036_primary_org_flag` (it changes no table: it sets the Primary Org flag on an install that never had it); from 1.0.48 or older, `0035` runs too (§5.2.47). **One upgrade step:** `saved-layouts-1-0-50`. No new libraries. Catalog seed pack `1.0.50-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **The step, once, at the first start:** a layout saved for Statistics that still holds the label "equals" for the second condition's value gets "also equals". The log says "Upgrade step saved-layouts-1-0-50: N saved layout(s) of Statistics now say "also equals" …" when it changed any. A label typed over on the install is left.
+- **Money on a project can show more than it did.** (1) A bill whose Stock Receipt is still a **Draft** is now counted in **Out**; it leaves Out when the receipt is Received. A project with such a bill shows a higher Out and a lower Net after the upgrade: finish or delete the draft receipt. (2) A project whose records are in more than one currency shows one set of figures per currency. A transaction with an empty Currency counts in the Currency field's default.
+- **A stored statistic with no Time zone** is no longer read with the install's time zone standing in. None should exist (every save gives one, and a step gave one to all stored statistics in 1.0.21). If the server log says "The statistic has no Time zone. Open it and save it", do that: the statistic is not refreshed from records until then.
+- **The top-of-page line** can now also say that a record type has two fields of one label, one shipped and one of the install's own. It goes when one of the two is given another label (Settings → Records Editor → Field) or hidden.
+- **Scripts that make record types:** a parent that `GET /api/catalog/record-types` → `parents` does not list is refused (`400 INVALID_PARENT`). A type an older script made under such a parent stays; it shows on no screen. Delete it or make it again under a real division.
+- **List types:** nothing to do. A list opens as before until **Show as column in the records list** is ticked on one of its fields.
+- Check after the restart: health shows `"version":"1.0.50"`; the log has no line starting "Upgrade step saved-layouts-1-0-50 failed"; a project with records opens with its Money block and a click on **Out** lists the bills.
+
+Health reports `"version":"1.0.50"`.
+
+### 5.2.49 Existing install to 1.0.51 (a Location and its organizations)
+
+Same steps as §5.2.1. **One migration:** `0036_primary_org_flag` (it changes no table: it sets the Primary Org flag on an install that never had it); from 1.0.48 or older, `0035` runs too (§5.2.47). **One upgrade step:** `location-organizations-1-0-51`. No new libraries. Catalog seed pack `1.0.51-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **The step, once, at the first start:** every Location is joined to its organization (a bridge of kind `location_organization`): the one its **Organization** field named, or, with none chosen or one that no longer exists, the organization its record belongs to (the Primary Org unless it was set otherwise). The join has **Primary address** on where the Location had that tick. The log says "Upgrade step location-organizations-1-0-51: N Location(s) joined to their organization." A Location already joined to that organization is left alone, so the step is safe to run again after a failure.
+- **The footer Location is set up after the steps.** A new install gets its first Location ("Primary", the Primary Org's Primary address) at the first start. On an upgraded install this now waits until every upgrade step is done: if a step fails, no Location is made, and the next start tries the step again.
+- **The two fields are retired, not deleted.** `organization_id` and `is_primary` on a Location are hidden and listed in Settings → Records Editor → Retired. Their stored values stay until a later release removes them. A script that still sets one gets `400 RETIRED_FIELD` with what to send instead (the Location's `relations`).
+- **Check your shared buildings.** If one building was entered as two Locations (one per organization), keep one: open it, add the second organization under **Organizations here**, point any shipment or stock record at it, and delete the other. Nothing does this by itself.
+- **An integration between two installs** carries a Location's own fields, not its organizations (OI-83). A Location received from another install has none until one is added.
+- Check after the restart: health shows `"version":"1.0.51"`; the log has the step's line and none starting "Upgrade step location-organizations-1-0-51 failed"; Environment → Locations shows an **Organizations** column with a name on each of your Locations; the visitor footer still shows your address.
+
+Health reports `"version":"1.0.51"`.
+
+### 5.2.50 Existing install to 1.0.52 (an Event's organizations, and its times from a Schedule)
+
+Same steps as §5.2.1. **No migration** of its own; from 1.0.48 or older, `0035` runs too (§5.2.47). **No upgrade step** of its own; from 1.0.50 or older, the 1.0.51 step runs (§5.2.49). No new libraries. Catalog seed pack `1.0.52-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **Nothing stored changes.** The release adds a kind of bridge (`event_organization`, an Event to an organization, with a Role) and gives the existing kind `event_schedule` a Timing. An Event already joined to a Schedule has Timing 0 (at the Schedule's time).
+- **An Event already on a Schedule now takes that Schedule's times.** Until this release the join was a note only. After the upgrade the Event's Related box says when it next happens. If an Event was joined to a Schedule it should not follow, remove the join (Environment → Event → the Event → Related → Schedules → Remove).
+- **Nothing runs at those times.** No timer, no table and no log is added: the times are worked out when a screen or a script asks (`GET /api/records/{event id}/occurrences`), and an answer holds 500 times at most. There is nothing new under Settings → Data retention because nothing new is kept.
+- Check after the restart: health shows `"version":"1.0.52"`; open an Event: its Related box has **Organizations** and **Schedules**; open an organization: its Related box has **Events** under **Locations**.
+
+Health reports `"version":"1.0.52"`.
+
+### 5.2.51 Existing install to 1.0.53 (an organization's four ticks)
+
+Same steps as §5.2.1. **One migration:** `0036_primary_org_flag` (it changes no table: it sets the Primary Org flag on an install that never had it); from 1.0.48 or older, `0035` runs too (§5.2.47). **One upgrade step:** `organization-lists-1-0-53`; from 1.0.50 or older, the 1.0.51 step runs before it (§5.2.49). No new libraries. Catalog seed pack `1.0.53-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **`npm run db:migrate` is not optional for this release.** Until 1.0.52 an install whose Primary Org never carried the flag took its first organization of type Org as the Primary Org; every install made by `npm run db:seed` before 1.0.53 is one. From 1.0.53 only the flag says which organization is the Primary Org, and the stored catalog (your own record types, fields and saved layouts) is kept under it. Migration `0036` gives that organization the flag; an install that has a flagged organization is left alone. An install started on 1.0.53 without the migrate step says so in its log ("This install has a stored catalog and no organization that carries the Primary Org flag…"), uses none of its own catalog and runs no upgrade step: stop it, run `npm run db:migrate`, start it again.
+- **The step, once, at the first start:** every organization is ticked for the list its Organization type named (Vendor, Customer, Partner or Branch; an organization of type Org gets no tick). The log says "Upgrade step organization-lists-1-0-53: N organization(s) ticked for their list." An organization that has the tick stored already is left alone, so the step is safe to run again after a failure.
+- **Organization type is retired, not deleted.** The column `organizations.org_type` and its pick list stay until a later release removes them (OI-86); nothing reads them but this step and migration `0036`. A new organization gets the column's default there. Settings → Records Editor → Retired lists the field.
+- **Scripts that create or filter organizations must change.** `org_type` in a save answers `400 RETIRED_FIELD` with what to send (`"data": { "is_customer": true }`), and so does `GET /api/organizations?org_type=…` (send `list=customer`). The API no longer returns `org_type`; a script that looked for the organization of type `internal` reads `is_primary` instead.
+- **Three fields no longer refuse an organization for its type.** Customer on a Project, Vendor on a transaction line and Vendor on a stock receipt take any organization, and the save ticks the list on it. If you relied on the refusal to keep customers out of vendor fields, the Vendor list now shows what was used as a vendor.
+- **A settings save answers after the database holds it.** `PUT /api/settings/system`, `/api/settings/branding`, `/api/settings/public-content` and the brand music upload used to answer `200` while the write to `site_settings` was still queued; a script that read the table straight after could see the old value. They now wait for the write, as `/api/settings/retention` already did. A write that fails is still only logged ("Failed to persist site settings to Postgres"), not refused (OI-90).
+- **`npm run db:seed`** now gives a new install's first organization the Primary Org flag (migration `0036` then finds it flagged and changes nothing).
+- Check after the restart: health shows `"version":"1.0.53"`; the log has the step's line and none starting "Upgrade step organization-lists-1-0-53 failed"; Collaboration → Vendor, Customer, Partner and Branch list what they listed before; Organization → Configuration → Organizations shows the four tick columns; Settings → General still names your Primary Org.
+
+Health reports `"version":"1.0.53"`.
+
+### 5.2.52 Existing install to 1.0.54 (list columns from joins, and Next time)
+
+Same steps as §5.2.1. **No migration** of its own; from 1.0.52 or older, `0036` runs (§5.2.51, where `npm run db:migrate` is not optional). **No upgrade step** of its own; the steps of the releases between run as their sections say. No new libraries. Catalog seed pack `1.0.54-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **Nothing stored changes.** The release adds columns to three lists (Events, Schedules, Knowledge) from the joins the records already have, and one read-only API call (`GET /api/records/next-times?type=event|schedule`).
+- **Nothing runs and nothing is kept.** The next times are worked out when a list or a script asks; there is nothing new under Settings → Data retention.
+- **A choice of columns on these three lists starts again.** A browser remembers which columns a user chose for a list by the list's set of columns. Events, Schedules and Knowledge gain columns, so each shows all its columns once after the upgrade; choose again under **Columns**. Other lists keep their choice.
+- Check after the restart: health shows `"version":"1.0.54"`; Environment → Event lists **Schedules**, **Organizations**, **Locations** and **Next time**; an Event on an Active Schedule shows a time there.
+
+Health reports `"version":"1.0.54"`.
+
+### 5.2.53 Existing install to 1.0.55 (an install's changes to shipped types and fields are kept)
+
+Same steps as §5.2.1. **No migration** of its own; from 1.0.52 or older, `0036` runs (§5.2.51, where `npm run db:migrate` is not optional). **No upgrade step** of its own. No new libraries. Catalog seed pack `1.0.55-r1`.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **What changes at a new release's first start.** A shipped record type or field is taken from the release, except the attributes the install changed: a type's label, description, Show as tab, order and hidden; a field's label, Required, default value, order, hidden and list column. The stored catalog marks them (`edited` on the type or field, a list of attribute names), written when an admin saves the change in Records Editor or over the API.
+- **This upgrade itself still puts shipped types and fields back, once.** Changes made on 1.0.54 or older carry no mark, so the release cannot tell them from an older release's wording. Before the upgrade, note what was changed on shipped types and fields (tabs turned off, labels, hidden fields); after it, set them again. They then stay through every later release.
+- **A field a release retires is hidden whatever the install chose**, and a shipped field's rules (formula, summary, lookup filter, numbering) follow the release (OI-93).
+- **Request log:** reading it (the screen or `GET /api/logs/requests`) waits for a write of the last seconds' calls that is under way, so those calls are in the list.
+- **Nothing new is kept:** the marks are part of the stored catalog (`catalog_overlay`), one short list per changed type or field.
+- Check after the restart: health shows `"version":"1.0.55"`; turn a shipped type's **Show as tab** off in Records Editor, and `GET /api/catalog/record-types/<type>` shows `"edited":["show_as_tab"]`.
+
+Health reports `"version":"1.0.55"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1091,6 +1215,15 @@ npx next dev --port 3200
 | Date | Change |
 |------|--------|
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
+| 2026-12-05 | §5.2.49: upgrade to 1.0.51 (no migration; one upgrade step joins every Location to its organization; a Location is used by any number of organizations; Primary address is a tick on the join, one per organization; Organization and Primary address on a Location retired; the footer Location is set up after the steps; Ship to filters by the join) |
+| 2026-12-05 | §5.2.50: upgrade to 1.0.52 (no migration, no upgrade step; an Event has its organizations, each with a Role; an Event on a Schedule happens at the Schedule's times, moved by Timing on the join; the times are worked out on request and nothing is stored per time) |
+| 2026-12-05 | §5.2.53: upgrade to 1.0.55 (no migration, no upgrade step; an install's changes to a shipped type or field are marked and kept through a release; this upgrade still puts them back once) |
+| 2026-12-05 | §5.2.52: upgrade to 1.0.54 (no migration, no upgrade step; the Events, Schedules and Knowledge lists show what each record is joined to; Next time on Events and Schedules; `GET /api/records/next-times`) |
+| 2026-12-05 | §5.2.51: upgrade to 1.0.53 (migration `0036` sets the Primary Org flag on an install that never had it, so `npm run db:migrate` must run before the start; one upgrade step ticks every organization for the list its type named; an organization is in any of four lists by its ticks; Organization type retired; three fields no longer refuse an organization for its type and a save ticks the list instead; scripts send the ticks and `list=`) |
+| 2026-12-05 | §5.2.48: upgrade to 1.0.50 (no migration; one upgrade step renames the second "equals" on saved Statistics layouts; a list type's Show as column takes effect; the Filter matches linked names and shown dates; Money and Linked from keep currencies apart and a figure lists its records; a bill is left out only once its Stock Receipt is Received; a same-label line at the top of the page; `INVALID_PARENT`; two pre-1.0.43 allowances removed) |
+| 2026-12-05 | §5.2.47: upgrade to 1.0.49 (migration 0035: the request log's status; one upgrade step sets the lines group on stored lines; pick list values checked on save; alerts for a stopped Integration and unsent mail; Used by counts lookups; the install address can be checked and all mail links use it; Exchange leftovers retired; form rules scoped by record type) |
+| 2026-12-05 | §5.2.46: upgrade to 1.0.48 (no migration, no step; eleven Glossary sections for the functions since 1.0.14) |
+| 2026-12-05 | §5.2.45: upgrade to 1.0.47 (no migration; one upgrade step puts six new Transaction fields on saved layouts; payee facts on Organizations; Payment reference, Period, Withhold %, Withheld, Paid out on Transactions; Payment Voucher; Totals on a list; a field taken from a linked record) |
 | 2026-12-05 | §5.2.44: upgrade to 1.0.46 (no migration from 1.0.45; one upgrade step puts the two new fields on saved layouts; Money on a project: In, Out, Made, Net; Project on a Production Run; Cost of shipment on a Transaction; a record type names its amount field; `GET /api/records/{id}/money`). §5.2.44 and §5.2.30 say the install must be on 1.0.43 or newer; the opening of §5.2 says a new install takes the newest version directly |
 | 2026-12-04 | §5.2.43: upgrade to 1.0.45 (the oldest version to upgrade from is 1.0.43; `npm run db:migrate` refuses an older install and one with an unfinished upgrade step; migration 0034; no upgrade step is left; the Daily backup schedule is set-up of a new install). §5.2 opening: the rule restated for 1.0.43 |
 | 2026-12-04 | §5.2.42: upgrade to 1.0.44 (no migration, no step; a label another field of the same list has is refused; pairs from before are marked in Records Editor) |

@@ -27,7 +27,7 @@ type Posting = {
 };
 type Feed = { read_from: string; date_field: string; value_field: string; filter_field?: string; filter_value?: string };
 type SetAction = { key?: string; label: string; set?: { field: string; value: string }; when?: Array<{ field: string; value: string; not?: boolean }>; then?: string; message?: string };
-type Money = { amount_field: string; kind_field?: string; in?: string; out?: string; made?: string };
+type Money = { amount_field: string; kind_field?: string; currency_field?: string; in?: string; out?: string; made?: string };
 export type EngineDraft = { line_groups?: LineGroup[] | null; stock_posting?: Posting | null; statistic_feed?: Feed | null; actions?: SetAction[] | null; money?: Money | null; shows_money?: boolean | null };
 const MONEY_FIGURES = [
   { key: "in", label: "In" },
@@ -112,6 +112,7 @@ export function TypeEngineEditor({
           <p data-type-money="built-in">
             Money: the amount is {money.amount_field}
             {money.kind_field ? `, one total per ${money.kind_field}` : ""}
+            {money.currency_field ? `, each currency (${money.currency_field}) kept apart` : ""}
             {countsAs(money) ? `. Counts as ${countsAs(money)}` : ""}.
           </p>
         ) : null}
@@ -281,6 +282,7 @@ export function TypeEngineEditor({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Pick label="Amount field" value={money.amount_field} options={numeric(header)} onChange={(v) => setMoney({ amount_field: v })} />
             <Pick label="Kind field (optional: one total per kind)" value={money.kind_field ?? ""} options={header.filter((f) => ["picklist", "text"].includes(f.data_type))} onChange={(v) => setMoney({ kind_field: v || undefined })} optional />
+            <Pick label="Currency field (optional: each currency kept apart)" value={money.currency_field ?? ""} options={header.filter((f) => ["picklist", "text"].includes(f.data_type) && f.api_name !== money.kind_field)} onChange={(v) => setMoney({ currency_field: v || undefined })} optional />
             <p className="text-[11px] text-muted-foreground sm:col-span-2 lg:col-span-3">
               On a record that shows Money, a record of this type counts in one figure. Write the kinds that count (commas = any), or * for every record. Leave all three empty to count in none.
             </p>

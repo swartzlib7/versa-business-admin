@@ -6,7 +6,7 @@ import { selectPairedRecords } from "@/lib/public/pairing-filter";
 import { BOARD_PAINT_KINDS, browserBoardFetchers, resolveBoardPaint } from "@/lib/public/board-resolve";
 import type { PageBuilderCell } from "@/lib/public/page-builder";
 import type { ResolvedCellPaint } from "@/lib/public/resolve-cell-paint";
-import { contactCardFromSeed } from "@/lib/public/resolve-contact-card";
+import { contactCardFromSeed, organizationIdOf } from "@/lib/public/resolve-contact-card";
 import { statRowsToGraphPoints } from "@/lib/statistics/model";
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
 import type { Organization } from "@/lib/data/types";
@@ -152,7 +152,8 @@ export async function fetchCellPaint(cell: PageBuilderCell): Promise<ResolvedCel
     );
     const seed = recJson?.data;
     let org: Organization | null = null;
-    const orgId = typeof seed?.data?.organization_id === "string" ? seed.data.organization_id.trim() : "";
+    // 1.0.51: a Location's organization is the first one it was given (its bridges).
+    const orgId = organizationIdOf(seed ? { ...seed, type_api_name: "location" } : undefined);
     if (orgId) {
       const orgJson = await fetchJson<{ data?: Organization }>(
         `/api/organizations/${encodeURIComponent(orgId)}`,

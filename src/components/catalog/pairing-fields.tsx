@@ -229,17 +229,35 @@ export function pairingOptionOffered(key: string, entry: DriverCatalogEntry | un
   return (entry.elementModes as string[]).includes(option);
 }
 
-export const SELECTION_FOLLOWUPS = ["target_record_id", "filter_json"] as const;
+const SELECTION_FOLLOWUPS = ["target_record_id", "filter_json"];
 
-export function isSelectionFollowup(key: string): boolean {
-  return (SELECTION_FOLLOWUPS as readonly string[]).includes(key);
+/**
+ * A form field and the object it belongs to (1.0.49, OI-40). The rules below are an Element's
+ * (`driver_pairing`). Until 1.0.48 they went by the field's name alone, so a field called
+ * `target_record_type` or `filter_json` on any other record type was hidden in its form.
+ */
+type FormField = { key: string; object?: string };
+
+export function isElementField(field: FormField): boolean {
+  return field.object === "driver_pairing";
+}
+
+/** An Element's Selection Type: the form shows the fields that follow from it under it. */
+export function isSelectionField(field: FormField): boolean {
+  return isElementField(field) && field.key === "selection_mode";
+}
+
+export function isSelectionFollowup(field: FormField): boolean {
+  return isElementField(field) && SELECTION_FOLLOWUPS.includes(field.key);
 }
 
 export function pairingFieldVisible(
-  key: string,
+  field: FormField,
   entry: DriverCatalogEntry | undefined,
   values?: Record<string, string>,
 ): boolean {
+  if (!isElementField(field)) return true;
+  const key = field.key;
   const mode = values?.selection_mode || "one";
   // Record type is owned by the Driver. The Element stamps it; staff do not pick it again.
   if (key === "target_record_type") return false;

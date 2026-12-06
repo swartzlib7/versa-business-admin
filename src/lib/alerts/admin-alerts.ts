@@ -19,5 +19,9 @@ export type AdminAlert = {
 
 export async function adminAlerts(): Promise<AdminAlert[]> {
   const { backupAlerts } = await import("@/lib/retention/backup-alert");
-  return [...(await backupAlerts())];
+  // 1.0.49 (OI-54): an Integration that has stopped, and mail that did not go.
+  const { otherAlerts } = await import("@/lib/alerts/other-alerts");
+  // 1.0.50 (OI-65): a label a release brought that a field of this install already had.
+  const { labelAlerts } = await import("@/lib/alerts/label-alerts");
+  return [...(await backupAlerts()), ...(await otherAlerts()), ...(await labelAlerts())];
 }

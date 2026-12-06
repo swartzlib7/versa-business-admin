@@ -847,3 +847,10 @@ html[data-sky-off] .public-sky {
     max-height: 100svh;
   }
 }
+
+/* 1.0.55 (OI-23): the site header is see-through, which suits a dark theme. On a light theme a
+   dark slide passing under it turned its white grey, so there it is solid. Outside every layer,
+   so it wins over the header's own utility classes. */
+html:not(.dark):not(.architect):not(.slate) header[data-site-header] {
+  background-color: var(--background);
+}

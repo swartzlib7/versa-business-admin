@@ -45,8 +45,18 @@ function filledSlots(slots: string[]): string[] {
   return slots.map((row) => row.trim()).filter(Boolean);
 }
 
-/** Hide the repeating-rule box. Show Starts at, count and unit (recurring), one instant, or the custom list. */
-export function scheduleFieldHidden(key: string, kind: string | undefined): boolean {
+/** A field of a Schedule's own form (1.0.49, OI-40): the rules below are not another type's. */
+export function isScheduleField(field: { key: string; object?: string }): boolean {
+  return field.object === "schedule";
+}
+
+/**
+ * Hide the repeating-rule box. Show Starts at, count and unit (recurring), one instant, or the custom list.
+ * Only on a Schedule: a field called `starts_at` or `kind` on another record type is left alone.
+ */
+export function scheduleFieldHidden(field: { key: string; object?: string }, kind: string | undefined): boolean {
+  if (!isScheduleField(field)) return false;
+  const key = field.key;
   if (key === "interval_iso") return true;
   if (key === "interval_count" || key === "interval_unit") return kind === "one-time" || kind === "custom";
   if (key === "starts_at") return kind === "one-time" || kind === "custom";

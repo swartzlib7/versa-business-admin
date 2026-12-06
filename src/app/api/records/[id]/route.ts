@@ -218,6 +218,7 @@ export async function PATCH(
       data: input.data ?? { ...(current.data ?? {}) },
       lines: input.lines,
       current,
+      status: input.status,
     });
     if (!prepared.ok) {
       return NextResponse.json({ error: { code: prepared.code, message: prepared.message } }, { status: 400 });

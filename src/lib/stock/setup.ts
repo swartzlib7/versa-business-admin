@@ -6,7 +6,7 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
-import { isPrimaryAddress } from "@/lib/records/location-primary";
+import { mainLocationOf } from "@/lib/relations/location-organizations";
 
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
 
@@ -19,8 +19,7 @@ export async function ensureStockLocation(): Promise<string | null> {
   if (locations.some((l) => text(l.data?.holds_stock) !== "")) return null;
   const own = primaryOrganization(await adapter.listOrganizations())?.id ?? "";
   if (!own) return null;
-  const mine = locations.filter((l) => text(l.data?.organization_id) === own);
-  const chosen = mine.find((l) => isPrimaryAddress(l.data?.is_primary)) ?? (mine.length === 1 ? mine[0] : undefined);
+  const chosen = mainLocationOf(locations, own);
   if (!chosen) return null;
   const result = await adapter.updateRecord(chosen.id, { data: { ...(chosen.data ?? {}), holds_stock: "true" } });
   if (result.ok) console.log(`Stock: "${chosen.name}" holds stock (the Primary Org's main Location).`);

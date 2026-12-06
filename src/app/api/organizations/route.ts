@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 import { adapter } from '@/lib/data';
 import { getSessionFromRequest, isAuthenticated, isAdmin } from '@/lib/auth';
 import type { CreateOrganizationInput } from '@/lib/data/types';
+import { isOrgList, ORG_LISTS, type OrgList } from '@/lib/organizations/lists';
 
 export async function GET(request: Request) {
   const session = getSessionFromRequest(request);
@@ -24,9 +25,22 @@ export async function GET(request: Request) {
     );
   }
 
+  // 1.0.53: `list` keeps the organizations ticked for one Collaboration list.
   const { searchParams } = new URL(request.url);
-  const orgType = searchParams.get('org_type') ?? undefined;
-  const data = await adapter.listOrganizations(orgType);
+  if (searchParams.has('org_type')) {
+    return NextResponse.json(
+      { error: { code: 'RETIRED_FIELD', message: `The org_type filter is retired (1.0.53): an organization is in any of four lists now. Send list=${ORG_LISTS.map((l) => l.key).join(', list=')} for the organizations ticked for that list.` } },
+      { status: 400 },
+    );
+  }
+  const list = (searchParams.get('list') ?? '').trim();
+  if (list && !isOrgList(list)) {
+    return NextResponse.json(
+      { error: { code: 'VALIDATION_ERROR', message: `list "${list}" is not one of the four lists: ${ORG_LISTS.map((l) => l.key).join(', ')}.` } },
+      { status: 400 },
+    );
+  }
+  const data = await adapter.listOrganizations(list ? (list as OrgList) : undefined);
   return NextResponse.json({ data, count: data.length });
 }
 

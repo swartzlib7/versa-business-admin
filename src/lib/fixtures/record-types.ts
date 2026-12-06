@@ -28,6 +28,12 @@ export interface RecordTypeDefinition {
   is_system: boolean;
   object_api_name: string;
   /**
+   * 1.0.55 (OI-30): on a type that ships with VBA, the attributes this install changed away from
+   * the release's (`KEPT_TYPE_ATTRIBUTES`). A new release puts the type back to its own, except
+   * these: a tab turned off stays off, a new label stays. Everything else follows the release.
+   */
+  edited?: string[];
+  /**
    * 1.0.26: what a statistic fed from this type reads when its Date and Value fields are left
    * empty (Shipments: units shipped by Ship date, Shipped or Delivered only).
    */
@@ -63,6 +69,12 @@ export interface RecordTypeDefinition {
 export type TypeMoney = {
   amount_field: string;
   kind_field?: string;
+  /**
+   * 1.0.50 (OI-69): the header field that says which currency the amount is in. Amounts in
+   * different currencies are never added together: Money and Linked from keep one set of
+   * figures per currency. A type that names none has amounts in no named currency.
+   */
+  currency_field?: string;
   in?: string;
   out?: string;
   made?: string;
@@ -559,7 +571,7 @@ export const recordTypes: RecordTypeDefinition[] = [
     is_system: true,
     object_api_name: 'treasury_transaction',
     // 1.0.46: Amount is the amount, one total per Document kind; an invoice is In and a bill is Out.
-    money: { amount_field: 'amount', kind_field: 'document_kind', in: 'invoice', out: 'bill' },
+    money: { amount_field: 'amount', kind_field: 'document_kind', currency_field: 'currency', in: 'invoice', out: 'bill' },
     // 1.0.30: these buttons were written into the screen before (1.0.26, 1.0.29).
     actions: [
       {
@@ -1001,6 +1013,16 @@ export function exportRecordTypesLive(): { recordTypes: RecordTypeDefinition[] }
   return { recordTypes: recordTypeLive() };
 }
 
+/** What an install may change on a shipped type and keep through a new release (1.0.55, OI-30). */
+const KEPT_TYPE_ATTRIBUTES = ['label', 'description', 'show_as_tab', 'sort_order', 'active'] as const;
+
+/** The kept attributes of a shipped type that differ from the release's. */
+function editedTypeAttributes(next: RecordTypeDefinition): string[] {
+  const shipped = recordTypes.find((row) => row.api_name === next.api_name);
+  if (!shipped || !shipped.is_system) return [];
+  return KEPT_TYPE_ATTRIBUTES.filter((key) => next[key] !== shipped[key]);
+}
+
 export function applyRecordTypeOverlay(overlay: {
   recordTypes?: RecordTypeDefinition[];
   systemSeedWins?: boolean;
@@ -1016,11 +1038,14 @@ export function applyRecordTypeOverlay(overlay: {
   const systemSeedWins = Boolean(overlay.systemSeedWins);
   for (const row of recordTypes) {
     const patch = map.get(row.api_name);
-    out.push(
-      patch && !(systemSeedWins && row.is_system)
-        ? { ...row, ...patch, is_system: row.is_system, id: row.id }
-        : row,
-    );
+    if (patch && systemSeedWins && row.is_system) {
+      // 1.0.55 (OI-30): the release's type, except the attributes this install changed.
+      const kept = KEPT_TYPE_ATTRIBUTES.filter((key) => patch.edited?.includes(key) && patch[key] !== row[key]);
+      const mine = Object.fromEntries(kept.map((key) => [key, patch[key]]));
+      out.push(kept.length ? { ...row, ...mine, edited: [...kept] } : row);
+    } else {
+      out.push(patch ? { ...row, ...patch, is_system: row.is_system, id: row.id } : row);
+    }
     seen.add(row.api_name);
   }
   for (const row of over) {
@@ -1100,6 +1125,16 @@ export function createRecordType(input: CreateRecordTypeInput): CreateRecordType
   const parent = (input.parent_api_name || '').trim();
   if (!parent) {
     return { ok: false, code: 'PARENT_REQUIRED', message: 'parent_api_name is required.' };
+  }
+  // 1.0.50 (OI-62): a type under a division that does not exist was stored and showed on no screen.
+  const parents = listEditorParents();
+  if (!parents.some((p) => p.parent_kind === input.parent_kind && p.parent_api_name === parent)) {
+    const ofKind = parents.filter((p) => p.parent_kind === input.parent_kind).map((p) => `${p.parent_api_name} (${p.label})`);
+    return {
+      ok: false,
+      code: 'INVALID_PARENT',
+      message: `There is no "${parent}" under ${input.parent_kind}. A record type goes under one of: ${ofKind.join(', ')}. GET /api/catalog/record-types lists every parent under "parents". Nothing was saved.`,
+    };
   }
   const label = (input.label || apiName).trim();
   const siblings = recordTypeLive().filter(
@@ -1183,6 +1218,11 @@ export function updateRecordType(
     if (input[key] === undefined) continue;
     if (input[key] === null || input[key] === false) delete next[key];
     else (next as unknown as Record<string, unknown>)[key] = input[key];
+  }
+  if (cur.is_system) {
+    const edited = editedTypeAttributes(next);
+    if (edited.length) next.edited = edited;
+    else delete next.edited;
   }
   recordTypeLive()[idx] = next;
   persistRecordTypes();

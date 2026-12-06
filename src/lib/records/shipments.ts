@@ -18,7 +18,7 @@
  */
 import { adapter } from "@/lib/data/adapter";
 import { listInstances, getInstance, type RecordInstance } from "@/lib/fixtures/record-instances";
-import { isPrimaryAddress } from "@/lib/records/location-primary";
+import { mainLocationOf } from "@/lib/relations/location-organizations";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
 import type { WriteLine } from "@/lib/records/pipeline";
 
@@ -89,8 +89,8 @@ type Built =
 /** The Location to ship to or from: the organization's Primary address, else its only one. */
 async function locationFor(orgId: string): Promise<string> {
   if (!orgId) return "";
-  const mine = (await listRecords("location")).filter((row) => text(row.data?.organization_id) === orgId);
-  return (mine.find((row) => isPrimaryAddress(row.data?.is_primary)) ?? (mine.length === 1 ? mine[0] : undefined))?.id ?? "";
+  // 1.0.51: the organization's Locations are the ones bridged to it.
+  return mainLocationOf(await listRecords("location"), orgId)?.id ?? "";
 }
 
 /** SKU for a line: the product's own SKU, else its only variant's. */

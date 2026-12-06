@@ -145,7 +145,13 @@ test("kinds: both ends, the bridge's own fields, and Timing in words", () => {
   assert.deepEqual(checkBridgeData(kind, undefined, { offset_minutes: -5 }), { ok: true, data: { offset_minutes: -5 } });
   assert.equal(checkBridgeData(kind, { offset_minutes: "soon" }).ok, false);
   assert.equal(checkBridgeData(kind, { ofset_minutes: 5 }).ok, false);
-  assert.equal(checkBridgeData(getRelationKind("event_schedule")!, { offset_minutes: 5 }).ok, false);
+  // 1.0.52: an Event on a Schedule carries Timing too; a kind with no fields of its own takes none.
+  assert.deepEqual(checkBridgeData(getRelationKind("event_schedule")!, { offset_minutes: 5 }), { ok: true, data: { offset_minutes: 5 } });
+  assert.equal(checkBridgeData(getRelationKind("schedule_location")!, { offset_minutes: 5 }).ok, false);
+  const role = getRelationKind("event_organization")!;
+  assert.deepEqual(checkBridgeData(role, { role: "hosting" }), { ok: true, data: { role: "hosting" } });
+  assert.equal(checkBridgeData(role, { role: "Hosting" }).ok, false);
+  assert.equal(checkBridgeData(role, { role: "chairing" }).ok, false);
   assert.equal(offsetPhrase(0), "at the time");
   assert.equal(offsetPhrase(15), "15 minutes after");
   assert.equal(offsetPhrase(-1), "1 minute before");

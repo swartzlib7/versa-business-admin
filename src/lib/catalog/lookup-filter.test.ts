@@ -33,3 +33,17 @@ test("the placeholder names the field a filter waits for", () => {
   assert.equal(dependsOnLabel({ field: "organization_id", value: "", from_field: "counterparty_organization_id" }), "Counterparty");
   assert.equal(dependsOnLabel({ field: "project_id", value: "", from_field: "project" }), "Project");
 });
+
+test("1.0.51: a filter by bridge offers the records that bridge joins to the wanted organization or record", () => {
+  const filter = cleanLookupFilter({ bridge: " location_organization ", field: "ignored", value: "stale", from_field: " customer_org_id " });
+  assert.deepEqual(filter, { field: "", value: "", from_field: "customer_org_id", bridge: "location_organization" });
+  const dock = { id: "l1", data: {}, relations: [{ relation_kind: "location_organization", target_organization_id: "cust-1" }, { relation_kind: "schedule_location", target_record_id: "cust-2" }] };
+  assert.equal(lookupRowMatches(filter!, dock, "cust-1"), true);
+  assert.equal(lookupRowMatches(filter!, dock, "cust-2"), false, "another kind of bridge does not count");
+  assert.equal(lookupRowMatches(filter!, dock, ""), false, "nothing wanted, nothing offered");
+  assert.equal(lookupRowMatches(filter!, { id: "l2", data: { organization_id: "cust-1" } }, "cust-1"), false, "the retired field is not read");
+  assert.deepEqual(lookupFilterWant(filter!, { customer_org_id: "" }), { want: "", waiting: true });
+  // A fixed other end.
+  assert.deepEqual(cleanLookupFilter({ bridge: "location_organization", value: "org-9" }), { field: "", value: "org-9", bridge: "location_organization" });
+  assert.equal(cleanLookupFilter({ field: " ", bridge: " " }), null);
+});

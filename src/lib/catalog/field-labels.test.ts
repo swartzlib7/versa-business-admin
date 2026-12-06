@@ -85,6 +85,6 @@ test("what ships: no list of a shipped type has two active fields with one label
       if (other && other.api_name > f.api_name) shared.push(`${type}: ${f.api_name} and ${other.api_name} ("${f.label}")`);
     }
   }
-  // OI-64: the two "equals" of a statistic's two filters, read as a sentence on its form.
-  assert.deepEqual(shared, ['statistics: source_filter_value and source_filter_value_2 ("equals")']);
+  // 1.0.50 (OI-64): the second filter's value is "also equals"; until then Statistics shipped two "equals".
+  assert.deepEqual(shared, []);
 });

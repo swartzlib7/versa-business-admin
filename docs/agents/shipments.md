@@ -7,7 +7,7 @@ A shipment is a `production_shipment` record (parent `faculty` / `production`), 
 | `shipment_number` | Given by VBA on create: `SH-0001`, `SH-0002` … (Number automatically), taken in the insert itself, so parallel creates never share one. Don't send it: a create that sends one, or an update that changes it, answers `400 NUMBER_IS_AUTOMATIC`. Resending the stored value, or leaving it out of an update, is fine |
 | `status` | `draft` (the default) · `packed` · `shipped` · `delivered` |
 | `customer_org_id` | The customer organization |
-| `ship_to_location_id` | A Location whose `organization_id` is the Customer; anything else answers `400 LOOKUP_NOT_OFFERED` |
+| `ship_to_location_id` | A Location joined to the Customer (a `location_organization` bridge, 1.0.51; see capabilities.md, Locations); anything else answers `400 LOOKUP_NOT_OFFERED` |
 | `ship_from_location_id` | The Location it leaves from. From 1.0.30 the stock goes out of it, so it must hold stock (`holds_stock`) when the shipment has stocked products |
 | `source_invoice_id` | The invoice (`treasury_transaction` with `document_kind = invoice`) |
 | `project_id`, `ship_date`, `delivered_date`, `carrier`, `tracking_number`, `box_count`, `received_by`, `packing_notes`, `notes`, `documents` | As named. `documents` is Documents & Photos ([attachments.md](attachments.md)) |

@@ -120,12 +120,18 @@ export function MailLogPanel() {
   );
 }
 
-type RequestRow = { id: number; created_at: string; method: string; path: string; caller_kind: string; caller_id: string; caller_name: string; address: string };
+type RequestRow = { id: number; created_at: string; method: string; path: string; caller_kind: string; caller_id: string; caller_name: string; address: string; status: number | null };
 
 function caller(row: RequestRow): string {
   if (row.caller_kind === "user") return row.caller_name || "A signed-in user";
   if (row.caller_kind === "token") return row.caller_name ? `Access token of ${row.caller_name}` : "An access token";
   return "Not signed in";
+}
+
+/** The answer's status. 0: nothing was sent. Empty: a row from before 1.0.49, when it was not logged. */
+function answer(status: number | null): string {
+  if (status === null) return "";
+  return status === 0 ? "No answer" : String(status);
 }
 
 export function RequestLogPanel() {
@@ -134,7 +140,7 @@ export function RequestLogPanel() {
     <div role="tabpanel">
       <LogCard
         id="requests"
-        lead="Every call to an /api address (the health check is left out): when, which address, who called and from where. A call is written down as it arrives, so the list does not say how it was answered, and a token is named by the Credential it claims. Rows older than the Request log limit are deleted."
+        lead="Every call to an /api address (the health check is left out): when, which address, how it was answered (the HTTP status: 200 and the like are answers, 400 and above are refusals and errors; No answer means the caller went away first), who called and from where. A call is written down when its answer has gone. A token is named by the Credential it claims. Rows older than the Request log limit are deleted."
         log={log as ReturnType<typeof useLog<unknown>>}
         empty="No API call has been logged yet."
       >
@@ -144,6 +150,7 @@ export function RequestLogPanel() {
               <th className={th}>When</th>
               <th className={th}>Method</th>
               <th className={th}>Address</th>
+              <th className={th}>Answer</th>
               <th className={th}>Who</th>
               <th className={th}>From</th>
             </tr>
@@ -154,6 +161,9 @@ export function RequestLogPanel() {
                 <td className={td + " whitespace-nowrap tabular-nums"}>{when(row.created_at)}</td>
                 <td className={td + " font-mono text-xs"}>{row.method}</td>
                 <td className={td + " break-all font-mono text-xs"}>{row.path}</td>
+                <td className={td + " tabular-nums" + (row.status !== null && (row.status === 0 || row.status >= 400) ? " text-destructive" : "")} data-request-status={row.status ?? ""}>
+                  {answer(row.status)}
+                </td>
                 <td className={td}>{caller(row)}</td>
                 <td className={td + " font-mono text-xs"}>{row.address || "—"}</td>
               </tr>

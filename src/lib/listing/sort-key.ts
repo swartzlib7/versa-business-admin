@@ -3,6 +3,7 @@
 
 import type { ListingField } from "@/components/listing/entity-listing";
 import { isRecordTypeLookup } from "@/lib/catalog/lookup-targets";
+import { displayDateValue } from "@/lib/datetime-display";
 import { parseIdList, parseTextList } from "@/lib/records/list-values";
 import { parseRecordFiles } from "@/lib/records/record-file-refs";
 
@@ -63,6 +64,19 @@ export function sortKeyOf(field: SortField | undefined, raw: string, names: Map<
     default:
       return { num: null, text: raw };
   }
+}
+
+/**
+ * What a cell shows, as text, for the list Filter (1.0.50, OI-63). The Filter matched the stored
+ * value only, so typing a linked record's name found nothing (the cell holds its id), and a date
+ * typed the way the column shows it ("5 Dec 2026") did not match "2026-12-05". `names` are a
+ * lookup column's names by id, null until loaded.
+ */
+export function shownTextOf(field: SortField | undefined, raw: string, names: Map<string, string> | null): string {
+  if (!field || field.secret) return "";
+  if ((field.kind === "date" || field.kind === "datetime") && raw.trim()) return displayDateValue(raw, field.kind);
+  if (nameSource(field) && !names) return "";
+  return sortKeyOf(field, raw, names).text;
 }
 
 /** Numbers by size (an empty cell before every number); text as read, "Item 2" before "Item 10". */

@@ -95,7 +95,7 @@
         "menu_enabled": true,
         "seo": {
           "title": "The Agentic Landscape: OpenClaw vs. Hermes vs. Versa AGi",
-          "description": "A peer-to-peer comparative review of open-source agent architectures — OpenClaw, Hermes Agent, and Versa AGi. Covering security, orchestration, memory, and the Unified Global Production Network (uGPN).",
+          "description": "A peer-to-peer comparative review of open-source agent architectures \u2014 OpenClaw, Hermes Agent, and Versa AGi. Covering security, orchestration, memory, and the Unified Global Production Network (uGPN).",
           "og_image_url": "",
           "noindex": false
         },
@@ -149,7 +149,7 @@
         "menu_enabled": false,
         "site_menu": true,
         "seo": {
-          "title": "Versa and the AI Platforms: OpenAI, Anthropic, Microsoft — Versa AGi",
+          "title": "Versa and the AI Platforms: OpenAI, Anthropic, Microsoft \u2014 Versa AGi",
           "description": "How the Versa ecosystem compares with the agent products of OpenAI, Anthropic and Microsoft: where the agent runs, who holds its records, and what each side offers that the other does not. Checked on 23 November 2026.",
           "og_image_url": "",
           "noindex": false
@@ -160,24 +160,5 @@
         "columns": 1
       }
     ]
-  },
-  "offered": [
-    "record:page:versa-agi-analysis",
-    "record:page:versa-agi-public-access",
-    "record:driver-pairing:versa-agi-public-access",
-    "record:page:versa-agi-technical-overview",
-    "record:driver-pairing:versa-agi-technical-overview",
-    "record:page:versa-agi-capabilities",
-    "record:driver-pairing:versa-agi-capabilities",
-    "record:page:versa-agi-prompt-cache",
-    "record:driver-pairing:versa-agi-prompt-cache",
-    "record:page:versa-agi-landscape",
-    "record:driver-pairing:versa-agi-landscape",
-    "record:page:versa-agi-deployment",
-    "record:driver-pairing:versa-agi-deployment",
-    "record:page:versa-agi-founder",
-    "record:driver-pairing:versa-agi-founder",
-    "record:page:versa-agi-styles",
-    "canvas:cv-overview"
-  ]
+  }
 }

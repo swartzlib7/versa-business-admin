@@ -3,6 +3,7 @@ import { getSessionFromRequest, isAuthenticated, isAdmin } from "@/lib/auth";
 import {
   getSiteSettingsFixture,
   upsertSiteSettingsFixture,
+  flushSiteSettings,
 } from "@/lib/fixtures/site-settings";
 import {
   LOCKED_OPERATOR_HREFS,
@@ -284,5 +285,7 @@ export async function PUT(request: Request) {
     });
   }
   upsertSiteSettingsFixture(patch);
+  // The answer says saved, so the database holds it before the answer goes (1.0.53).
+  await flushSiteSettings();
   return NextResponse.json({ data: modesFromStore() });
 }

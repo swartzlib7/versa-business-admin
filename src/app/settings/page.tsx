@@ -53,6 +53,9 @@ function SystemPanel() {
   const [zoneDraft, setZoneDraft] = useState("");
   const [installAddress, setInstallAddress] = useState("");
   const [addressDraft, setAddressDraft] = useState("");
+  // 1.0.49: what answered when VBA called the address (POST /api/settings/install-address/check).
+  const [addressCheck, setAddressCheck] = useState<{ address: string; result: string; detail: string } | null>(null);
+  const [checking, setChecking] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -74,6 +77,26 @@ function SystemPanel() {
       .catch(() => setError("Could not load system modes."))
       .finally(() => setLoaded(true));
   }, []);
+
+  /** VBA calls the address and says what answered. Never stops a save: it only tells. */
+  const checkAddress = async (address: string) => {
+    setChecking(true);
+    setAddressCheck(null);
+    try {
+      const res = await fetch("/api/settings/install-address/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data) setAddressCheck(json.data);
+      else setAddressCheck({ address, result: "refused", detail: json?.error?.message ?? "The address could not be checked." });
+    } catch {
+      setAddressCheck({ address, result: "refused", detail: "The address could not be checked: network error." });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const persist = async (next: {
     demo_mode?: boolean;
@@ -103,6 +126,11 @@ function SystemPanel() {
       setZoneDraft(String(json.data.time_zone ?? ""));
       setInstallAddress(String(json.data.install_address ?? ""));
       setAddressDraft(String(json.data.install_address ?? ""));
+      // A newly saved address is tried at once, so a wrong one is seen now and not in a mail.
+      if (next.install_address !== undefined) {
+        if (json.data.install_address) void checkAddress(String(json.data.install_address));
+        else setAddressCheck(null);
+      }
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -195,10 +223,24 @@ function SystemPanel() {
           <div className="max-w-lg space-y-1">
             <p className="text-sm font-medium">Address of this install</p>
             <p className="text-sm text-muted-foreground">
-              Where people open this install, for example https://admin.example.com. Mail that VBA
-              sends by itself (a backup that failed) links here. VBA cannot know the address, so
-              it is empty until it is set; such mail then names the screen in words, with no link.
+              Where people open this install, for example https://admin.example.com. Every link in
+              mail starts with it: a welcome, a password reset, an e-mail confirmation, and mail VBA
+              sends by itself (a backup that failed). VBA cannot know the address, so it is empty
+              until it is set. While it is empty, a link in mail a person asked for starts with the
+              address their request came to, and mail VBA sends by itself names the screen in words.
+              Check has VBA call the address and say what answered.
             </p>
+            {checking ? (
+              <p className="text-sm text-muted-foreground" data-install-address-check="checking">Calling the address…</p>
+            ) : addressCheck ? (
+              <p
+                className={addressCheck.result === "this_install" ? "text-sm text-emerald-700 dark:text-emerald-400" : "text-sm text-amber-700 dark:text-amber-400"}
+                data-install-address-check={addressCheck.result}
+                role="status"
+              >
+                {addressCheck.address}: {addressCheck.detail}
+              </p>
+            ) : null}
           </div>
           <form
             className="flex flex-wrap items-center gap-2"
@@ -221,6 +263,16 @@ function SystemPanel() {
             />
             <Button type="button" size="sm" variant="outline" onClick={() => setAddressDraft(window.location.origin)} data-install-address-here>
               Use this address
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={checking || addressDraft.trim() === ""}
+              onClick={() => void checkAddress(addressDraft.trim())}
+              data-install-address-check-button
+            >
+              Check
             </Button>
             <Button type="submit" size="sm" disabled={saving || addressDraft.trim() === installAddress} data-install-address-save>
               Save

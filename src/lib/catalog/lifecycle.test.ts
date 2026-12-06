@@ -90,8 +90,25 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
     assert.ok(report.removed.some((r) => r.kind === "field" && r.object === object && r.api_name === api && r.removed_in === "1.0.39"), `${key} is in the removed list`);
   }
   assert.equal(report.removed.filter((r) => r.kind === "value_set" && r.removed_in === "1.0.39").length, 7);
-  // One thing stays retired: the Quote value, which saved transactions still show. No field is.
-  assert.deepEqual(report.retired.map((r) => `${r.object}.${r.api_name}`).sort(), ["document_kind.quote"]);
+  // Retired: the Quote value, which saved transactions still show; and (1.0.49, OI-48) what Exchange
+  // carried from the AGi Organization module that the integration engine never used; and (1.0.51)
+  // a Location's Organization and Primary address, now bridges to each organization that uses it.
+  assert.deepEqual(report.retired.map((r) => `${r.object}.${r.api_name}`).sort(), [
+    "document_kind.quote",
+    "exchange_origin.agent",
+    "exchange_origin.integration",
+    "exchange_origin.user",
+    "exchange_status.sync-done",
+    "exchange_status.sync-failed",
+    "location.is_primary",
+    "location.organization_id",
+    "organization.org_type",
+    "vendor_exchange.replicate",
+    "vendor_exchange.source_organization_id",
+    "vendor_exchange.target_organization_id",
+  ]);
+  assert.ok(!retired("vendor_exchange", "replicate")?.read_by, "nothing reads it: ready to remove");
+  assert.match(retired("location", "organization_id")?.use ?? "", /Related box/);
   assert.match(retired("document_kind", "quote")?.read_by ?? "", /Quote/);
   assert.equal(retired("document_kind", "quote")?.kind, "value");
   assert.deepEqual(report.internal.map((r) => `${r.object}.${r.api_name}`).sort(), ["print_template.shipped_hash", "statistics.status"]);
@@ -99,7 +116,7 @@ test("the report sorts what is hidden into retired, internal and hidden on this 
   assert.ok(report.removed.some((r) => r.kind === "record_type" && r.api_name === "cycle_strip"));
   assert.ok(report.removed.some((r) => r.kind === "field" && r.object === "render_driver" && r.api_name === "recipe_key"));
   // 1.0.45: every step there was is older than the oldest version (1.0.43) and deleted. 1.0.46 has the first since.
-  assert.deepEqual(report.steps.map((s) => `${s.key}:${s.since}:${s.done}`), ["saved-layouts-1-0-46:1.0.46:false"]);
+  assert.deepEqual(report.steps.map((s) => `${s.key}:${s.since}:${s.done}`), ["saved-layouts-1-0-46:1.0.46:false", "saved-layouts-1-0-47:1.0.47:false", "line-groups-1-0-49:1.0.49:false", "saved-layouts-1-0-50:1.0.50:false", "location-organizations-1-0-51:1.0.51:false", "organization-lists-1-0-53:1.0.53:false"]);
   assert.equal(report.oldest_upgrade_from, "1.0.43");
   // A shipped field an admin hides in Records Editor is the install's choice, not a leftover.
   assert.equal(retireFieldDefinition("location", "notes").ok, true);

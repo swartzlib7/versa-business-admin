@@ -18,7 +18,6 @@ type History = {
   about?: string;
   pages: Record<string, string[]>;
   canvases?: Record<string, Array<Record<string, unknown>>>;
-  offered?: string[];
 };
 
 // Audit stamps name users of the exporting instance; a pack never carries them.
@@ -144,11 +143,6 @@ async function main() {
       const list = (history.canvases[old.id] ??= []);
       if (!list.some((seen) => JSON.stringify(seen) === JSON.stringify(old))) list.push(old);
     }
-    // `offered` stays as 1.0.19 left it: the items of the packs before the ledger
-    // (site_pack_added). Only an install with no ledger reads it, and such an install is on
-    // 1.0.18 or older, so it has never had an item a later pack added. Growing the list would
-    // make an upgrade that skips versions skip those items too.
-    history.offered ??= sitePackItems(previous as never);
     fs.writeFileSync(historyPath, `${JSON.stringify(history, null, 2)}\n`);
   }
   fs.writeFileSync(out, `${JSON.stringify(pack, null, 2)}\n`);

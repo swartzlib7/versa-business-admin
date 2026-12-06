@@ -1,5 +1,6 @@
 import type { Organization } from "@/lib/data/types";
 import type { RecordInstance } from "@/lib/fixtures/record-instances";
+import { organizationsOfLocation } from "@/lib/relations/location-organizations";
 
 export type PublicContactCard = {
   name?: string;
@@ -40,6 +41,11 @@ export function contactCardFromSeed(
   return { name, orgName, email, phone, address };
 }
 
-export function organizationIdOf(record: { data?: Record<string, unknown> } | undefined): string {
+/**
+ * The organization a Contacts Cell names beside the record. A Contact: its Organization field.
+ * A Location (1.0.51): the first organization it was given (its bridges, in the order added).
+ */
+export function organizationIdOf(record: Pick<RecordInstance, "data" | "relations" | "type_api_name"> | undefined): string {
+  if (record?.type_api_name === "location") return organizationsOfLocation({ id: "", relations: record.relations })[0]?.organization_id ?? "";
   return str(record?.data, "organization_id");
 }

@@ -7,8 +7,6 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { AUTH_CONFIG } from '@/lib/auth';
 import { verifySessionToken } from '@/lib/session-token';
-import { isLoggedPath, noteRequest } from '@/lib/logs/request-buffer';
-import { bearerToken, tokenCredentialId } from '@/lib/integrations/token-format';
 
 // Routes that require authentication
 const PROTECTED_PAGE_PREFIXES = [
@@ -111,19 +109,8 @@ export function proxy(request: NextRequest) {
   const cookie = request.headers.get('cookie') || '';
   const session = readSession(cookie);
 
-  // 1.0.40: the request log. Every call to an /api address is noted here, whatever the answer
-  // will be; the server writes the notes to the log (logs/request-log.ts).
-  if (isLoggedPath(pathname)) {
-    const credentialId = session ? null : tokenCredentialId(bearerToken(request.headers.get('authorization')));
-    noteRequest({
-      at: Date.now(),
-      method: request.method,
-      path: pathname,
-      caller_kind: session ? 'user' : credentialId ? 'token' : 'none',
-      caller_id: session ? String(session.userId ?? '') : credentialId ?? '',
-      address: (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || (request.headers.get('x-real-ip') ?? '').trim(),
-    });
-  }
+  // The request log is not written here (1.0.49): a call is noted where its answer is known
+  // (logs/answer-watch.ts).
 
   if (
     session?.mustChangePassword &&

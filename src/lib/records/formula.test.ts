@@ -57,7 +57,15 @@ test("errors are plain sentences; loops are refused", () => {
   assert.equal(bad.ok, false);
   assert.match(bad.ok ? "" : bad.error, /ends too early/);
   assert.match((compileFormula("TOTAL(a)") as { error: string }).error, /Unknown function TOTAL/);
-  assert.match((compileFormula("IF(a, b)") as { error: string }).error, /three parts/);
+  assert.match((compileFormula("IF(a)") as { error: string }).error, /two or three parts/);
+  // 1.0.47: with no else part the result is empty when the condition is false.
+  const two = compileFormula("IF(a > 0, b - a)");
+  assert.ok(two.ok);
+  if (two.ok) {
+    assert.equal(evaluateFormula(two.ast, readRow({ a: "2", b: "10" })), 8);
+    assert.equal(evaluateFormula(two.ast, readRow({ a: "", b: "10" })), null);
+    assert.equal(evaluateFormula(two.ast, readRow({ a: "0", b: "10" })), null);
+  }
   assert.match((compileFormula("a $ b") as { error: string }).error, /Unexpected "\$"/);
   const loop = orderFormulas([
     { api_name: "a", formula: "b + 1" },

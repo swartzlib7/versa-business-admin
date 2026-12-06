@@ -7,7 +7,7 @@ import { passwordProblem } from "@/lib/password-policy";
 import { issueAccountToken } from "@/lib/auth/account-tokens";
 import { confirmEmailMessage, emailChangedNotice } from "@/lib/mail/branded-message";
 import { mailIsActive, sendSystemMail } from "@/lib/mail/system-mail";
-import { requestOrigin } from "@/lib/public/request-origin";
+import { mailLinkOrigin } from "@/lib/public/request-origin";
 
 function notFound(id: string) {
   return NextResponse.json(
@@ -118,7 +118,7 @@ export async function PATCH(
     }
     delete body.email;
     const token = await issueAccountToken(id, "email_change", { email: nextEmail });
-    const origin = await requestOrigin();
+    const origin = await mailLinkOrigin();
     const confirm = confirmEmailMessage({
       confirmUrl: `${origin}/login/confirm-email?token=${encodeURIComponent(token)}`,
       nextEmail,

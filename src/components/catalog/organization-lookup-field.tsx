@@ -3,17 +3,12 @@
 import { sortByLabel } from "@/lib/ui/sort-options";
 import { useEffect, useRef, useState } from "react";
 import { dependsOnLabel, lookupFilterWant, lookupRowMatches, type LookupFilter } from "@/lib/catalog/lookup-filter";
+import { inList, listsLabel, listUsed, orgListOf, type OrganizationListUse } from "@/lib/organizations/lists";
 import { cn } from "@/lib/utils";
 
-type OrgRow = { id: string; name?: string; org_type?: string };
+type OrgRow = { id: string; name?: string; data?: Record<string, unknown> };
 
-const ORG_TYPE_LABEL: Record<string, string> = {
-  vendor: "Vendor",
-  customer: "Customer",
-  partner: "Partner",
-  branch: "Branch",
-  internal: "Org",
-};
+const isPrimary = (o: OrgRow) => (o as { is_primary?: boolean }).is_primary === true || o.data?.is_primary === true;
 
 export function OrganizationLookupField({
   label,
@@ -22,6 +17,7 @@ export function OrganizationLookupField({
   required,
   readOnly,
   filter,
+  listUse,
   values,
 }: {
   label: string;
@@ -29,8 +25,14 @@ export function OrganizationLookupField({
   onChange?: (v: string) => void;
   required?: boolean;
   readOnly?: boolean;
-  /** 1.0.15 lookup filter, e.g. { field: "org_type", value: "vendor" }; 1.0.25: or this record's own field. */
+  /** 1.0.15 lookup filter: only organizations whose field equals a value; 1.0.25: or this record's own field. */
   filter?: LookupFilter | null;
+  /**
+   * 1.0.53: the Collaboration list this field uses the organization in (a Project's Customer, a
+   * bill's Counterparty). The organizations ticked for it are offered first; any other can still be
+   * picked, and saving the record ticks the list on it.
+   */
+  listUse?: OrganizationListUse | null;
   /** 1.0.25: this record's values, for a filter that compares with one of its fields. */
   values?: Record<string, unknown> | null;
 }) {
@@ -56,12 +58,21 @@ export function OrganizationLookupField({
   }, []);
 
   const selected = orgs.find((o) => o.id === value);
-  const typeLabel = selected?.org_type ? ORG_TYPE_LABEL[selected.org_type] ?? selected.org_type : "";
+  const lists = selected ? listsLabel(selected) : "";
   const display = selected?.name
-    ? typeLabel
-      ? `${selected.name} · ${typeLabel}`
+    ? lists
+      ? `${selected.name} · ${lists}`
       : selected.name
     : value || "—";
+  const list = listUsed(listUse, values);
+  const offered = sortByLabel(orgs, (o) => o.name ?? o.id).filter(
+    (o) => !filter || o.id === value || (!waiting && lookupRowMatches(filter, o as Record<string, unknown>, want)),
+  );
+  const option = (o: OrgRow) => (
+    <option key={o.id} value={o.id}>
+      {o.name ?? o.id}
+    </option>
+  );
 
   if (readOnly) {
     return (
@@ -81,15 +92,19 @@ export function OrganizationLookupField({
         {label}
         {required ? " *" : ""}
       </span>
-      <select className={cn(base)} value={value} onChange={(e) => onChange?.(e.target.value)}>
+      <select className={cn(base)} value={value} data-organization-list={list ?? undefined} onChange={(e) => onChange?.(e.target.value)}>
         <option value="">{waiting && filter ? `Pick ${dependsOnLabel(filter)} first` : "Select organization…"}</option>
-        {sortByLabel(orgs, (o) => o.name ?? o.id)
-          .filter((o) => !filter || o.id === value || (!waiting && lookupRowMatches(filter, o as Record<string, unknown>, want)))
-          .map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name ?? o.id}
-          </option>
-          ))}
+        {list ? (
+          <>
+            {/* The list the field uses first; the rest can be picked too, and the save ticks the list on it. */}
+            <optgroup label={orgListOf(list).plural}>{offered.filter((o) => inList(o, list)).map(option)}</optgroup>
+            <optgroup label={`Other organizations (picking one ticks ${orgListOf(list).label} on it)`}>{offered.filter((o) => !inList(o, list) && !isPrimary(o)).map(option)}</optgroup>
+            {/* The Primary Org is in no list and a save never ticks it, so it is not under that heading. */}
+            {offered.some(isPrimary) ? <optgroup label="The Primary Org (it takes no tick)">{offered.filter(isPrimary).map(option)}</optgroup> : null}
+          </>
+        ) : (
+          offered.map(option)
+        )}
       </select>
     </label>
   );

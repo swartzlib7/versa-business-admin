@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adapter } from "@/lib/data/adapter";
 import { verifyLoginChallenge } from "@/lib/auth-challenge";
 import { issueAccountToken } from "@/lib/auth/account-tokens";
-import { requestOrigin } from "@/lib/public/request-origin";
+import { mailLinkOrigin } from "@/lib/public/request-origin";
 import { mailIsActive, sendSystemMail } from "@/lib/mail/system-mail";
 import { resetMessage } from "@/lib/mail/branded-message";
 
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const user = users.find((row) => row.email.toLowerCase() === email && row.status === "active");
   if (user) {
     const token = await issueAccountToken(user.id, "password_reset");
-    const origin = await requestOrigin();
+    const origin = await mailLinkOrigin();
     const message = resetMessage({ resetUrl: `${origin}/login/reset-password?token=${encodeURIComponent(token)}` });
     await sendSystemMail({ to: user.email, ...message });
   }

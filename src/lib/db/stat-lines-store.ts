@@ -76,8 +76,7 @@ export async function loadStatHeaderConfig(
       : new Date(rows[0].createdAt)
     ).toISOString();
   }
-  const { installTimeZone } = await import('@/lib/settings/install-time-zone');
-  const parsed = statHeaderConfigFromData(raw, installTimeZone());
+  const parsed = statHeaderConfigFromData(raw);
   if (!parsed.ok) {
     return {
       ok: false,

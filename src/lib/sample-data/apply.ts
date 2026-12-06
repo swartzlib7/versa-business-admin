@@ -21,6 +21,8 @@ import {
 import type { Organization } from "@/lib/data/types";
 import { isInstallUserEmail } from "@/lib/fixtures/users";
 import { listFieldDefinitions } from "@/lib/fixtures/catalog";
+import { orgListOf } from "@/lib/organizations/lists";
+import { LOCATION_ORGANIZATION } from "@/lib/relations/kinds";
 import { afterRecordWrite, objectFor, prepareRecordWrite } from "@/lib/records/pipeline";
 import { deleteRecordFile, saveRecordFile } from "@/lib/records/record-files";
 import { parseRecordFiles, type RecordFileRef } from "@/lib/records/record-file-refs";
@@ -137,8 +139,9 @@ export async function insertSampleData(opts?: { keepCanvas?: boolean }): Promise
     }
     await adapter.createOrganization({
       name: seed.name,
-      org_type: seed.org_type,
       data: {
+        // 1.0.53: the Collaboration lists the sample organization is in are ticks.
+        ...Object.fromEntries(seed.lists.map((list) => [orgListOf(list).field, true])),
         external_id: seed.external_id,
         name: seed.name,
         notes: seed.notes ?? "",
@@ -185,7 +188,7 @@ export async function insertSampleData(opts?: { keepCanvas?: boolean }): Promise
       ...(line.line_group ? { line_group: line.line_group } : {}),
       data: resolve(line.data, line.refs),
     }));
-    const relations = (seed.relations ?? []).flatMap((rel) => {
+    const relations: Array<{ record_id?: string; organization_id?: string; relation_kind: string; data?: Record<string, unknown> }> = (seed.relations ?? []).flatMap((rel) => {
       const recordId = idByExternal.get(rel.target_external_id);
       return recordId ? [{ record_id: recordId, relation_kind: rel.relation_kind }] : [];
     });
@@ -221,13 +224,12 @@ export async function insertSampleData(opts?: { keepCanvas?: boolean }): Promise
     const orgId =
       (seed.org_external_id ? byExternal.get(seed.org_external_id) : undefined) ??
       primary?.id;
-    if (
-      orgId &&
-      (seed.type_api_name === "contact" ||
-        seed.type_api_name === "communication_staff" ||
-        seed.type_api_name === "location")
-    ) {
+    if (orgId && (seed.type_api_name === "contact" || seed.type_api_name === "communication_staff")) {
       data.organization_id = orgId;
+    }
+    // 1.0.51: a Location is bridged to the organization that uses it (relations/kinds.ts).
+    if (orgId && seed.type_api_name === "location") {
+      relations.push({ organization_id: orgId, relation_kind: LOCATION_ORGANIZATION, data: { primary: seed.primary_address === true } });
     }
     if (orgId && seed.type_api_name === "treasury_transaction") {
       data.counterparty_organization_id = orgId;

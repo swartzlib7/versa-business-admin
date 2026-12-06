@@ -112,11 +112,15 @@ export async function POST(request: Request) {
     formula: body.formula,
     default_formula: body.default_formula,
     lookup_filter: body.lookup_filter,
+    // 1.0.53: a lookup to an organization says which Collaboration list it uses it in.
+    organization_list: body.organization_list,
     // 1.0.26: Number automatically (text fields).
     auto_number: body.auto_number,
     // 1.0.29: lines group of a lines field; a Unit field tied to a product and a quantity.
     line_group: body.line_group,
     unit_of: body.unit_of,
+    // 1.0.47: a field that takes its value from the record a lookup names.
+    taken_from: body.taken_from,
     // 1.0.32: a Formula that is an amount of money.
     is_money: body.is_money === true,
   });

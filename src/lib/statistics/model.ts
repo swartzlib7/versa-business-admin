@@ -93,16 +93,21 @@ function toInt(raw: unknown): number | null {
  * Parse + validate a header configuration. Returns every violation, not just
  * the first - the UI form shows all errors, the API returns them in one body.
  * `installZone` is used when the statistic has no Time zone of its own yet
- * (a new form).
+ * (a new form). `null` says the data is a stored statistic (1.0.50, OI-68): it
+ * has its own zone (every save gives one), so one without is an error and is
+ * never read in this install's zone.
  */
-export function parseStatHeaderConfig(data: Record<string, unknown>, installZone: string): StatHeaderParse {
+export function parseStatHeaderConfig(data: Record<string, unknown>, installZone: string | null): StatHeaderParse {
   const errors: string[] = [];
 
   const zoneRaw = String(data.time_zone ?? '').trim();
   if (zoneRaw && !isTimeZone(zoneRaw)) {
     errors.push('Time zone must be a zone name such as America/New_York or UTC.');
   }
-  const timeZone = zoneRaw && isTimeZone(zoneRaw) ? zoneRaw : isTimeZone(installZone) ? installZone : 'UTC';
+  if (!zoneRaw && installZone === null) {
+    errors.push('The statistic has no Time zone. Open it and save it: a save gives it one.');
+  }
+  const timeZone = zoneRaw && isTimeZone(zoneRaw) ? zoneRaw : installZone && isTimeZone(installZone) ? installZone : 'UTC';
 
   const scaleStart = toNumber(data.scale_start);
   if (scaleStart === null) errors.push('Scale Low must be a number.');
@@ -278,9 +283,9 @@ export function statValueSteps(config: Pick<StatHeaderConfig, 'scaleStart' | 'sc
   return { step, dragStep: Number((nice * power).toPrecision(6)) };
 }
 
-/** Read a header config from a record instance (header JSONB). */
-export function statHeaderConfigFromData(data: Record<string, unknown>, installZone: string): StatHeaderParse {
-  return parseStatHeaderConfig(data, installZone);
+/** Read a header config from a stored record instance (header JSONB): its own Time zone, no stand-in. */
+export function statHeaderConfigFromData(data: Record<string, unknown>): StatHeaderParse {
+  return parseStatHeaderConfig(data, null);
 }
 
 /** Occupied (series, slot) pairs — seeded empty rows count as occupied. */

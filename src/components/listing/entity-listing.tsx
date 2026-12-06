@@ -1,5 +1,6 @@
 "use client";
 
+import type { OrganizationListUse } from "@/lib/organizations/lists";
 import { sortByLabel } from "@/lib/ui/sort-options";
 import { ProductUnitSelect } from "@/components/stock/product-unit-select";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
@@ -9,8 +10,8 @@ import { isRecordTypeLookup } from "@/lib/catalog/lookup-targets";
 import { helpForField } from "@/lib/catalog/layout-to-fields";
 import { displayDateValue } from "@/lib/datetime-display";
 import { LineFieldSelect } from "@/components/statistics/line-field-select";
-import { useSortNames } from "@/components/listing/listing-sort";
-import { compareSortKeys, sortKeyOf, type SortKey } from "@/lib/listing/sort-key";
+import { useNamesBySource, useSortNames } from "@/components/listing/listing-sort";
+import { compareSortKeys, nameSource, shownTextOf, sortKeyOf, type SortKey } from "@/lib/listing/sort-key";
 
 import { useEffect, useMemo, useRef, useState, Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,8 @@ import { RenderDriverLookupField } from "@/components/catalog/render-driver-look
 import { RecordInstanceLookupField } from "@/components/catalog/record-instance-lookup-field";
 import {
   PairingFilterField,
+  isElementField,
+  isSelectionField,
   isSelectionFollowup,
   pairingFieldVisible,
   pairingOptionOffered,
@@ -52,7 +55,7 @@ import { FrequencyStartField } from "@/components/statistics/frequency-start-fie
 import { HtmlEditor, normalizePageBodyFormat } from "@/components/public/html-editor";
 import { htmlToText } from "@/lib/html-text";
 import { CustomSlotsField } from "@/components/catalog/custom-slots-field";
-import { intervalIso, scheduleFieldHidden } from "@/lib/public/schedule-times";
+import { intervalIso, isScheduleField, scheduleFieldHidden } from "@/lib/public/schedule-times";
 import { isAuditField } from "@/lib/catalog/audit-fields";
 import { applyStatHeaderChange, deriveSlotTarget, frequencyTypeLabel } from "@/lib/statistics/model";
 import {
@@ -83,6 +86,8 @@ import {
 
 export type ListingField = {
   key: string;
+  /** The object whose field this is (1.0.49): a rule for one record type's form reads it. */
+  object?: string;
   label: string;
   kind?:
     | "text"
@@ -121,6 +126,8 @@ export type ListingField = {
   summaryPercent?: boolean;
   /** 1.0.15: lookup filter (only target records whose field equals the value). */
   lookupFilter?: LookupFilter | null;
+  /** 1.0.53: the Collaboration list this lookup uses the organization in. */
+  organizationList?: OrganizationListUse | null;
   /** 1.0.32: labels of picklist values no longer offered (records may still hold one). */
   hiddenLabels?: Record<string, string>;
   /** 1.0.31: a Unit tied to a product (this row's field): offers only that product's units. */
@@ -223,6 +230,12 @@ export type EntityListingProps<T extends Record<string, unknown>> = {
   sortCell?: (row: T, key: string, raw: string) => string;
   /** When the primary sort ties, order by this field ascending. */
   tieBreakKey?: string;
+  /**
+   * 1.0.49: columns of the list that are not fields of the record: a value worked out for the list
+   * (Used by). In the table, in Columns, in the Filter and in the sort; never in a form. `getCell`
+   * answers their value like any other column.
+   */
+  extraColumns?: ListingField[];
 };
 
 type ListingCriterion = { key: string; value: string };
@@ -469,9 +482,9 @@ function FieldInput({
   const kind = field.kind ?? "text";
   const isChecked = value === "true" || value === "1";
   const locked = field.readOnly === true || isAuditField(field.key);
-  const pairingEntry = useDriverCatalog(allValues?.driver_id);
+  const pairingEntry = useDriverCatalog(isElementField(field) ? allValues?.driver_id : undefined);
   const installZone = useInstallTimeZone();
-  if (!pairingFieldVisible(field.key, pairingEntry, allValues)) return null;
+  if (!pairingFieldVisible(field, pairingEntry, allValues)) return null;
   if (field.key === "line_stamp") {
     const slot = Number(allValues?.line_slot ?? "");
     const cfg = field.stampConfig;
@@ -509,8 +522,8 @@ function FieldInput({
       </label>
     );
   }
-  if (scheduleFieldHidden(field.key, allValues?.kind)) return null;
-  if (field.key === "custom_slots") {
+  if (scheduleFieldHidden(field, allValues?.kind)) return null;
+  if (isScheduleField(field) && field.key === "custom_slots") {
     return (
       <CustomSlotsField
         label={field.label}
@@ -747,6 +760,7 @@ function FieldInput({
       <OrganizationLookupField
         label={field.label}
         filter={field.lookupFilter}
+        listUse={field.organizationList}
         values={allValues}
         value={value}
         onChange={locked ? undefined : onChange}
@@ -850,7 +864,7 @@ function FieldInput({
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
-            if (field.key === "interval_unit") {
+            if (isScheduleField(field) && field.key === "interval_unit") {
               onFieldChange?.("interval_iso", intervalIso(allValues?.interval_count, e.target.value));
             }
           }}
@@ -926,7 +940,7 @@ function FieldInput({
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
-            if (field.key === "interval_count") {
+            if (isScheduleField(field) && field.key === "interval_count") {
               onFieldChange?.("interval_iso", intervalIso(e.target.value, allValues?.interval_unit));
             }
           }}
@@ -988,9 +1002,9 @@ function InlineForm({
       </div>
       {body ?? (
       <div className="grid gap-3 sm:grid-cols-2">
-        {fields.filter((f) => f.key !== "body_format" && !isSelectionFollowup(f.key)).map((f) => (
-          <div key={f.key} className={(f.span === 2 || f.kind === "textarea" || f.kind === "html" || f.kind === "image_gallery" || f.kind === "attachments" || f.kind === "text_list" || f.key === "body_html" || f.key === "selection_mode") ? "sm:col-span-2" : undefined}>
-            {f.key === "selection_mode" ? (
+        {fields.filter((f) => f.key !== "body_format" && !isSelectionFollowup(f)).map((f) => (
+          <div key={f.key} className={(f.span === 2 || f.kind === "textarea" || f.kind === "html" || f.kind === "image_gallery" || f.kind === "attachments" || f.kind === "text_list" || f.key === "body_html" || isSelectionField(f)) ? "sm:col-span-2" : undefined}>
+            {isSelectionField(f) ? (
               <div className="space-y-3">
                 <FieldInput
                   field={f}
@@ -999,7 +1013,7 @@ function InlineForm({
                   allValues={draft}
                   onFieldChange={(key, v) => setDraft((d) => ({ ...d, [key]: v }))}
                 />
-                {fields.filter((row) => isSelectionFollowup(row.key)).map((extra) => (
+                {fields.filter((row) => isSelectionFollowup(row)).map((extra) => (
                   <FieldInput
                     key={extra.key}
                     field={extra}
@@ -1107,8 +1121,11 @@ export function EntityListing<T extends Record<string, unknown>>({
   defaultSort,
   sortCell,
   tieBreakKey,
+  extraColumns,
 }: EntityListingProps<T>) {
   const session = useSession();
+  // Every column the list can show: the record's fields, then the list's own columns.
+  const columnFields = useMemo(() => (extraColumns?.length ? [...fields, ...extraColumns] : fields), [fields, extraColumns]);
   const displayCell = (row: T, key: string): ReactNode => {
     const raw = getCell(row, key);
     if (renderCell) return renderCell(row, key, raw);
@@ -1166,17 +1183,17 @@ export function EntityListing<T extends Record<string, unknown>>({
     return raw;
   };
   const allColumnFields = useMemo(
-    () => fields.filter((f) => !f.secret),
-    [fields],
+    () => columnFields.filter((f) => !f.secret),
+    [columnFields],
   );
   const defaultColKeys = useMemo(() => {
-    const keys = fields.filter((f) => f.column !== false && !f.secret).map((c) => c.key);
+    const keys = columnFields.filter((f) => f.column !== false && !f.secret).map((c) => c.key);
     if (!columnOrder?.length) return keys;
     const known = new Set(allColumnFields.map((c) => c.key));
     const next = columnOrder.filter((k) => known.has(k));
     for (const k of keys) if (!next.includes(k)) next.push(k);
     return next;
-  }, [fields, allColumnFields, columnOrder]);
+  }, [columnFields, allColumnFields, columnOrder]);
   const persistKey = columnStorageKey ?? `mc.listing.${title || "table"}.${defaultColKeys.join(".")}`;
   const persistCatalog = useMemo(
     () => allColumnFields.map((c) => c.key),
@@ -1251,19 +1268,27 @@ export function EntityListing<T extends Record<string, unknown>>({
     const firstVisible = fields.find((f) => f.column !== false && !f.secret);
     return firstVisible?.key ?? "";
   }, [fields]);
+  // 1.0.50 (OI-63): the Filter also matches what the cell shows: a linked record's name, a date as
+  // the column writes it, a pick list's label. The names are the ones the cells already loaded.
+  const criteriaFields = useMemo(() => criteria.map((c) => columnFields.find((f) => f.key === c.key)), [criteria, columnFields]);
+  const filterNames = useNamesBySource(criteriaFields);
   const filteredRows = useMemo(() => {
     let out = rows;
     // Stephen QA (0.7.154): criteria OR-combine by default and match by
     // case-insensitive "contains" on raw value or displayed text.
     if (criteria.length > 0) {
       out = out.filter((row) =>
-        criteria.some((c) => {
+        criteria.some((c, i) => {
           const raw = getCell(row, c.key);
           const shown = formatCell ? formatCell(row, c.key, raw) : raw;
+          const field = criteriaFields[i];
+          const source = nameSource(field);
+          const cell = shownTextOf(field, raw, source ? filterNames.get(source) ?? null : null);
           const needle = c.value.trim().toLowerCase();
           return (
             raw.toLowerCase().includes(needle) ||
-            shown.toLowerCase().includes(needle)
+            shown.toLowerCase().includes(needle) ||
+            cell.toLowerCase().includes(needle)
           );
         }),
       );
@@ -1280,11 +1305,11 @@ export function EntityListing<T extends Record<string, unknown>>({
       });
     }
     return out;
-  }, [rows, criteria, getCell, formatCell, search, nameKey]);
+  }, [rows, criteria, criteriaFields, filterNames, getCell, formatCell, search, nameKey]);
   // 1.0.43: a column sorts by what it shows (a pick list by its labels, a number by its size,
   // a linked record by its name), not by the stored value behind it.
-  const sortField = useMemo(() => fields.find((f) => f.key === activeSort.key), [fields, activeSort.key]);
-  const tieField = useMemo(() => fields.find((f) => f.key === tieBreakKey), [fields, tieBreakKey]);
+  const sortField = useMemo(() => columnFields.find((f) => f.key === activeSort.key), [columnFields, activeSort.key]);
+  const tieField = useMemo(() => columnFields.find((f) => f.key === tieBreakKey), [columnFields, tieBreakKey]);
   const sortNames = useSortNames(sortField);
   const tieNames = useSortNames(tieField);
   const sortedRows = useMemo(() => {
@@ -1422,7 +1447,7 @@ export function EntityListing<T extends Record<string, unknown>>({
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col space-y-0 p-0">
         <ListingToolbar
-          fields={fields}
+          fields={columnFields}
           criteria={criteria}
           onAdd={addCriterion}
           onRemove={removeCriterion}

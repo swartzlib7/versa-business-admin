@@ -189,7 +189,7 @@ export function PublicHeader() {
   );
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header data-site-header className="fixed inset-x-0 top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="grid w-full grid-cols-[minmax(0,1fr)_0_auto] gap-x-2 px-3 sm:px-4 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-x-4">
         <Link
           href="/"

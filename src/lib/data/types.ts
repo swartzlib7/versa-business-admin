@@ -102,17 +102,18 @@ export interface Session {
 
 // #248 Slice D (rev E section 4.3, 2026-08-31): organizations is the typed
 // core platform table. Person organizations (is_person) may hold a lookup to
-// their contact record (section 2.7); org_type drives the Collaboration zone
-// rendering (C6); parent_organization_id set => branch (section 2.7).
-export type OrgType = "vendor" | "customer" | "partner" | "branch" | "internal";
+// their contact record (section 2.7); parent_organization_id set => branch (section 2.7).
+// 1.0.53: the Collaboration lists an organization is in are four ticks in `data` (is_branch,
+// is_customer, is_partner, is_vendor; src/lib/organizations/lists.ts). The one Organization type
+// (`org_type`) is retired: its column stays until a release removes it, and nothing reads it but
+// the upgrade step organization-lists-1-0-53.
 
 export interface Organization {
   id: string;
   name: string;
   is_person: boolean;
-  org_type: OrgType;
   parent_organization_id?: string | null;
-  /** One-time flag on the Primary Org. Additional Orgs may also be org_type=internal. */
+  /** One-time flag on the Primary Org. */
   is_primary?: boolean;
   data?: Record<string, unknown>;
 }
@@ -120,7 +121,6 @@ export interface Organization {
 export interface CreateOrganizationInput {
   name: string;
   is_person?: boolean;
-  org_type?: OrgType;
   parent_organization_id?: string | null;
   data?: Record<string, unknown>;
 }
@@ -128,7 +128,6 @@ export interface CreateOrganizationInput {
 export interface UpdateOrganizationInput {
   name?: string;
   is_person?: boolean;
-  org_type?: OrgType;
   parent_organization_id?: string | null;
   data?: Record<string, unknown>;
 }

@@ -61,8 +61,9 @@ export function LinkedFromPanel({ recordId, accent }: { recordId: string; accent
             {g.totals.length ? (
               <p className="mt-1.5 flex flex-wrap justify-end gap-x-4 text-xs text-muted-foreground">
                 {g.totals.map((t) => (
-                  <span key={t.kind || "total"}>
-                    <span className="capitalize">{t.kind || "Total"}</span>{" "}
+                  <span key={(t.kind || "total") + ":" + t.currency}>
+                    <span className="capitalize">{t.kind || "Total"}</span>
+                    {t.currency ? ` ${t.currency}` : ""}{" "}
                     <b className="tabular-nums text-foreground">{money(t.amount)}</b>
                   </span>
                 ))}

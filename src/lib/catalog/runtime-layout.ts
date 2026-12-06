@@ -1,4 +1,5 @@
 /** Runtime adapter for the saved Layout Editor pilot. */
+import type { OrganizationListUse } from "@/lib/organizations/lists";
 import type { LookupFilter } from "@/lib/catalog/lookup-filter";
 import { listFieldDefinitions, type CatalogDataType, type FieldDefinition } from "@/lib/fixtures/catalog";
 import { dataTypeToUiKind, fieldDefinitionToUi, helpForField, optionsForField, type UiListingField } from "@/lib/catalog/layout-to-fields";
@@ -28,6 +29,7 @@ export type RuntimeFieldSource = {
   lookup_object_api_name?: string | null;
   summary?: { percent_of?: string | null } | null;
   lookup_filter?: LookupFilter | null;
+  organization_list?: OrganizationListUse | null;
   /** 1.0.31: a Unit field tied to a product (the Unit list offers that product's units). */
   unit_of?: { product_field: string } | null;
   read_only?: boolean;
@@ -40,6 +42,7 @@ function runtimeFieldToUi(field: RuntimeFieldSource, objectApiName: string): UiL
   const { options, optionLabels } = optionsForField(field);
   return {
     key: field.api_name,
+    object: objectApiName,
     label: field.label,
     help: helpForField(field.api_name, objectApiName) ?? (field.auto_number ? "Given by VBA when the record is first saved; it can't be typed or changed" : undefined),
     kind: dataTypeToUiKind(field.data_type as CatalogDataType),
@@ -53,6 +56,7 @@ function runtimeFieldToUi(field: RuntimeFieldSource, objectApiName: string): UiL
     readOnly: field.read_only === true || !!field.auto_number || isDriverCodeOwnedField(objectApiName, field.api_name),
     summaryPercent: !!field.summary?.percent_of,
     lookupFilter: field.lookup_filter ?? null,
+    organizationList: field.organization_list ?? null,
     unitOf: field.unit_of ?? null,
   };
 }

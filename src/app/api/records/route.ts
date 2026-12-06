@@ -169,6 +169,7 @@ export async function POST(request: Request) {
     data: input.data,
     lines: input.lines,
     current: null,
+    status: input.status,
   });
   if (!prepared.ok) {
     return NextResponse.json({ error: { code: prepared.code, message: prepared.message } }, { status: 400 });

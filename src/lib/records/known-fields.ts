@@ -213,7 +213,11 @@ export function recordTopLevelProblem(
   return topLevelFieldProblem(recordType?.object_api_name || typeApiName, recordType?.label ?? typeApiName, body, allowed);
 }
 
-const ORGANIZATION_BODY_KEYS = ["name", "is_person", "org_type", "parent_organization_id", "data"];
+const ORGANIZATION_BODY_KEYS = ["name", "is_person", "parent_organization_id", "data"];
+
+/** What a save that still sends the retired Organization type is told (1.0.53). */
+const ORG_TYPE_RETIRED =
+  'Organization type (org_type) is retired (1.0.53): an organization can be in several lists now. Tick the lists in "data": is_branch, is_customer, is_partner, is_vendor (true or false), for example "data": { "is_customer": true }. An organization with no tick is in no Collaboration list. Nothing was saved.';
 
 /**
  * Organization create (`current` null) and update: a field beside "data", or a field
@@ -223,6 +227,7 @@ export function checkOrganizationBody(
   body: Record<string, unknown>,
   current: Record<string, unknown> | null | undefined,
 ): { ok: true; data?: Record<string, unknown> } | { ok: false; code: string; message: string } {
+  if ("org_type" in body) return { ok: false, code: "RETIRED_FIELD", message: ORG_TYPE_RETIRED };
   const misplaced = topLevelFieldProblem("organization", "Organizations", body, ORGANIZATION_BODY_KEYS);
   if (misplaced) return { ok: false, code: "FIELD_OUTSIDE_DATA", message: misplaced };
   const raw = body.data;

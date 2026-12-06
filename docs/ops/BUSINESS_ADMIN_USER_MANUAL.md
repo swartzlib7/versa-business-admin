@@ -101,7 +101,7 @@ A statistic can fill its own values from other records, for example **monthly bu
 | **Date field** | The field with the date: a lines field, or a field of the record itself (listed under **Record fields**), which every line of that record shares. Each line counts in the step its date falls in |
 | **Value field** | The lines field to total per step, e.g. Miles. Empty counts the lines instead |
 | **Only lines where** / **equals** | Optional. Only lines where this field matches, e.g. Business use is ticked (`true`). It can be a field of the record, e.g. only lines of records whose Status is `shipped`. Several values separated by commas match any of them: `shipped, delivered` |
-| **And only where** / **equals** (1.0.32) | Optional. A second condition; a line counts only when both hold, e.g. Status is `shipped, delivered` **and** Product is the boot |
+| **And only where** / **also equals** (1.0.32; the label was a second "equals" until 1.0.50) | Optional. A second condition; a line counts only when both hold, e.g. Status is `shipped, delivered` **and** Product is the boot |
 
 **Units shipped, ready-made:** choose Source record type **Shipments** and leave Date field and Value field empty. On save they fill in: the Shipped quantities, dated by each shipment's Ship date, only for shipments that are Shipped or Delivered (§9, Shipments). Since 1.0.33 the quantity counted is in the product's **stock unit** (Value field **Shipped (stock unit)**): "1 box" of a product that comes in boxes of 10 counts 10. A line with no product counts the quantity typed. The shipment's own **Units shipped** total counts the same way.
 
@@ -266,7 +266,7 @@ A job runs: **customer → project → estimate → invoice**, with the parts bo
 
 | Record | Where | Links to |
 |--------|-------|----------|
-| Customer, Vendor | Collaboration (organizations of type Customer or Vendor) | — |
+| Customer, Vendor | Collaboration (organizations ticked Customer or Vendor; one can be both, §16) | — |
 | Project | Organization → Executive → **Projects** | **Customer** |
 | Estimate, Invoice, Bill | Organization → Treasury → **Transactions** (Document kind) | **Project**, Counterparty (customer or vendor) |
 
@@ -310,9 +310,13 @@ An open project shows **Money** above Linked from (1.0.46): four figures, worked
 
 Under each figure is the number of records it adds up and what it reads. An invoice or a bill counts from the day it is written, paid or not. An estimate counts in nothing.
 
+**Which records make up a figure (1.0.50).** Click **In**, **Out** or **Made**: the block lists the records that figure adds up, largest first, with their record type and amount (the first fifty). Click the figure again to close the list.
+
+**More than one currency (1.0.50).** Amounts in different currencies are not added together. When the project's records are in more than one currency, a line says so and the block shows one set of four figures per currency. A transaction with nothing in **Currency** counts in that field's default (USD unless you changed it in Records Editor), which is what the form fills in. A production run has no currency of its own: its cost counts with the one currency the project's transactions are in, and under **No currency named** when they are in two or more. VBA does not convert between currencies.
+
 **Net is the project's own result, not the profit your accountant reports.** It holds no rent, no software and no tax: nothing that is not on a record naming the project.
 
-**A bill goes into stock or into Out, never both.** When you press **Receive stock** on a bill, a Stock Receipt names that bill: the bill bought stock, and its cost reaches the project as Made when a production run uses that stock. Such a bill is left out of Out whole, and a line under the figures says which bill, how much and why. When a vendor's paper holds both materials for stock and postage for the job, enter it as two bills.
+**A bill goes into stock or into Out, never both.** When you press **Receive stock** on a bill, a Stock Receipt names that bill: the bill bought stock, and its cost reaches the project as Made when a production run uses that stock. Once that receipt is **Received**, the bill is left out of Out whole, and a line under the figures says which bill, how much and why. While the receipt is still a Draft the stock has not come in, so the bill stays in Out (1.0.50; before, a draft receipt already took the bill out and it counted nowhere). When a vendor's paper holds both materials for stock and postage for the job, enter it as two bills.
 
 To put the right records on a project:
 
@@ -326,7 +330,57 @@ The block appears once the project has an invoice, a bill or a production run. T
 
 Under an open record, **Linked from** lists the records that point to it. On a project: its estimates, invoices and bills, with totals per kind (estimate, invoice, bill), so quoted and actual cost sit side by side, and its production runs with their total cost. On a bill: the invoices whose lines it covers. On a shipment: the bills that name it in Cost of shipment.
 
-A total shows for record types that name an amount field: Transactions (Amount) and Production Runs (Total cost). A Custom Record type names its own in Settings → Records Editor → Record Types → the type → **Money**.
+A total shows for record types that name an amount field: Transactions (Amount) and Production Runs (Total cost). When the records of a group are in more than one currency, each kind has one total per currency, with the currency beside it (1.0.50). A Custom Record type names its own in Settings → Records Editor → Record Types → the type → **Money**.
+
+### Paying people (1.0.47)
+
+For someone who works for you by the hour, the day or the job and sends no invoice.
+
+**1. The payee.** Collaboration → **Vendor** → the person (tick **Person organization**). Fill in what you know:
+
+| Field | What goes in it |
+|---|---|
+| **Payee kind** | Contractor, Contractor abroad, Employee or Family employee |
+| **Tax form** | The name of the form they gave you, as you type it |
+| **Tax form status** | Missing, Not needed or On file. Attach the signed form under Documents & Photos |
+| **Rate**, **Rate per** | What you agreed: an amount per Day, Hour or Job. A note for you; a bill's lines hold what was really paid |
+| **Paid by** | Bank transfer, Cash, Check or Transfer service |
+| **Withhold %** | The share you hold back from each payment. Leave it empty when nothing is withheld |
+
+The four pick lists are yours to change (Settings → Records Editor → Picklist).
+
+**2. The payment is a bill.** Treasury → **Transactions** → **New Record**: Document kind **Bill**, the payee as **Counterparty**, the **Project** when the work was for one (it then counts in the project's Out), **Period from** and **Period to**, and one line per piece of work: what was done, the quantity, the **Unit** (h or day), the rate. A line needs no product.
+
+**3. The voucher.** Open the bill → **Print ▾** → **Payment Voucher**: the payee, the period, the work, the total, and a line for the payee to sign. **Save PDF to Documents & Photos** keeps a copy on the bill.
+
+**4. When it is paid.** Fill in **Paid date** and **Payment reference** (the number the bank or the transfer service gave).
+
+**Withholding.** When the payee has a **Withhold %**, a new bill for them fills in three fields by itself when it is saved:
+
+| Field | What it holds |
+|---|---|
+| **Withhold %** | The payee's percentage, copied onto the bill. Type another one, or 0, to use that on this bill only |
+| **Withheld** | Amount × Withhold % ÷ 100, to the cent. Type another amount and it stays; clear it and it follows the percentage again |
+| **Paid out** | Amount less Withheld: what the payee receives |
+
+A bill keeps the percentage it was written with when the payee's changes later. A bill written before the payee had a percentage stays as it is, also when you save it again to mark it paid; type the percentage on that bill if it should have one. With no percentage the three fields stay empty. VBA holds no tax rule and files nothing: the percentage is the one your accountant gave you.
+
+**What each payee was paid in a year:** Transactions → **Totals** (next section) → Group by **Counterparty**; Total **Amount**, **Withheld**, **Paid out**; Only where **Document kind: Bill** and **Paid date: 2026**; Show beside **Payee kind** and **Tax form status**. The table shows who has no form on file.
+
+### Totals on a list (1.0.47)
+
+Every list of records has a **Totals** button beside Filter. It adds up the records of the list by one of their fields.
+
+| In the dialog | What you choose |
+|---|---|
+| **Group by** | The field that makes the groups: a pick list, a linked record, a text field, a tick, or a date (then also by **year**, **month** or **day**) |
+| **Total** | Up to six number or amount fields to add up. With none chosen the table counts the records |
+| **Only where** | Conditions the records must all meet: a field and a value. For a date type a year (2026), a month (2026-03), a day (2026-03-15) or a range (2026-01-01..2026-03-31) |
+| **Show beside** | When the group is a linked record: up to four fields of that record, shown next to its name |
+
+**Show totals** fills the table: one line per group with the number of records and each total, records with nothing in the group field as **(none)**, and a last line for **All**. **Download (CSV)** saves the table. Your last choice is kept per list in your browser.
+
+Totals count every record of the list, whatever the list's Filter shows: the Filter finds records that match any of its chips, and a total needs conditions that all hold, so the dialog has its own. Amounts in different currencies are added as they stand.
 
 ### Shipments
 
@@ -335,7 +389,7 @@ Organization → Production → **Shipments** records what left in boxes for a c
 **From an invoice:** open the invoice (Treasury → Transactions) and click **Create shipment**. VBA makes a **Draft** shipment and opens it:
 
 - the invoice's product lines, each with **Ordered** (the invoice quantity), **Shipped before** (on this invoice's earlier shipments), **Shipped** (what is still owed) and **Backordered** (Ordered − Shipped before − Shipped)
-- **Customer** from the invoice, **Ship to** its Primary address, **Ship from** your own address, and the invoice's **Project**
+- **Customer** from the invoice, **Ship to** its Primary address (the Location with **Primary address** ticked for that customer, or its only Location; §13), **Ship from** your own address, and the invoice's **Project**
 - a **Shipment number** (SH-0001, SH-0002 …), given by VBA and never typed or changed
 
 Lines without a product (freight, labour) are left out; if no line has a product, every line with a quantity is shipped. A line ticked **Information only (not shipped)** is never shipped (see below).
@@ -373,13 +427,15 @@ VBA guides you: removing an invoice line that a Shipped or Delivered shipment wa
 
 The calculations above are ordinary fields an admin can add to any record type in **Records Editor**:
 
-- **Formula** field: always calculated, read-only. Uses fields of the same header (or the same line), numbers, `+ - * /`, brackets, comparisons (`= <> < > <= >=`) and `SUM`, `ROUND`, `MIN`, `MAX`, `IF`, `FIRST`. Example: `IF(subtotal > 0, ROUND(margin / subtotal * 100, 1), 0)`.
+- **Formula** field: always calculated, read-only. Uses fields of the same header (or the same line), numbers, `+ - * /`, brackets, comparisons (`= <> < > <= >=`) and `SUM`, `ROUND`, `MIN`, `MAX`, `IF`, `FIRST`. Example: `IF(subtotal > 0, ROUND(margin / subtotal * 100, 1), 0)`. `IF` with two parts (1.0.47), `IF(withheld > 0, amount - withheld)`, leaves the field empty when the condition is false.
 - **Calculated default** on a Number or Currency field: the field follows a formula until someone types a different value; clear it to follow again.
+- **Taken from the record in** (1.0.47) on a text, number, currency, date, pick list or tick field: pick a lookup of the same record and name a field of the record it links to. The field takes the linked record's value (a bill's Withhold % from its Counterparty) when a new record is saved with it empty, when a linked record is picked (another one only while nobody typed over the value), and when someone clears it. A typed value stays. A record that already exists and is saved with the field left empty is not changed. **Only when** limits it to records where one of their own fields holds a value (Document kind equals bill). A field has either this or a calculated default, not both.
 - **Summary** field: totals a lines field on the header (§8).
 - **Required**: the field must be filled. The forms ask for it, and from 1.0.28 every save does, including agents and scripts: a new record must fill it, and an existing one can't be saved with it emptied (records saved before it was Required still save).
 - **Number automatically** on a header Text field: VBA gives each new record the next number when it is first saved, prefix + the number padded to the digits you choose (Shipments: `SH-`, 4 digits). The number is the record's identity: nobody can type or change it, on screen or through the API. Two people saving at once never get the same number, and a deleted record's number is not used again. Clone takes the next number. Turning it on for a field that already has values keeps them; records saved before without a number stay without one.
 - **Show as column in the records list** on header fields of a Header-and-lines type: the list of records shows only those columns (Shipments starts with eight). With none chosen it shows every header field. Each person can still add or hide columns with **Columns**.
-- **Only offer records where…** on a Lookup field: e.g. Vendor offers only organizations of type Vendor. Instead of a fixed value, **or equals this record's field** compares with another field of the same record: a Ship to lookup on Locations, Only offer records where `organization_id`, or equals this record's field `customer_org_id`, offers only the chosen Customer's Locations. Until that field is filled in the list says **Pick Customer first**, and changing it clears the pick. A save (on screen or through the API) that holds a record the filter does not offer is refused with the reason.
+- **Show as column in the records list** on the fields of a plain list type (1.0.50): the list opens with the fields that have it, Name first. With none chosen it opens with its first four fields, as before.
+- **Only offer records where…** on a Lookup field: e.g. Vendor bill on a stock receipt offers only transactions whose Document kind is Bill. (Until 1.0.52 the Vendor fields used it to offer only organizations of type Vendor; from 1.0.53 they offer every organization, the Vendors first, §16.) Instead of a fixed value, **or equals this record's field** compares with another field of the same record: a lookup on Transactions, Only offer records where `document_kind`, or equals this record's field, offers only records whose Document kind is this record's. **Or only records joined by** (1.0.51) offers the records a bridge joins to the organization or record in this record's field: Ship to on a shipment has **Organizations here** chosen and **or is joined to this record's field** `customer_org_id`, so it offers only the chosen Customer's Locations. Choose it in the field's Edit form (it lists the kinds of bridge the looked-up type has). Until the field it reads is filled in the list says **Pick Customer first**, and changing it clears the pick. A save (on screen or through the API) that holds a record the filter does not offer is refused with the reason.
 
 A statistic can graph money too: in its Source section choose **Read from: Records**, Source record type Transactions, Date field Date, Value field Amount, Only lines where Document kind equals `invoice` - invoiced per month (§4).
 
@@ -472,6 +528,7 @@ The Print button only shows on record types that have a template.
 |---|---|---|
 | Invoice | Transactions | Document kind Invoice |
 | Estimate | Transactions | Document kind Estimate |
+| Payment Voucher | Transactions | Document kind Bill (1.0.47): the payee, the period, the work, Total, Withheld and Paid out when something was withheld, and a Received by line |
 | Production Run | Production Runs | Every run (1.0.31): materials with Planned and Used, extra costs, totals |
 | Stock Receipt | Stock Receipts | Every receipt (1.0.31) |
 | Packing Slip | Shipments | Every shipment |
@@ -532,7 +589,7 @@ Stock comes **in** with receipts and production runs, is **corrected** with coun
 
 ### Set up
 
-1. **Locations:** Environment → Locations. Tick **Holds stock** on each place you keep stock (a workshop, a warehouse, a shop). Your own main Location is ticked for you on the first start. A Location with stock on hand keeps the tick.
+1. **Locations:** Environment → Locations. Tick **Holds stock** on each place you keep stock (a workshop, a warehouse, a shop). Your own main Location (the Primary Org's Primary address, §13) is ticked for you on the first start. A Location with stock on hand keeps the tick.
 2. **Products:** Organization → Production → Products. Stock is kept for products of **Kind** Product. On each one:
    - **Sold** (on invoices), **Made here**, **Used in production** (a material or part). Filament is Used in production; a boot is Sold and Made here.
    - **Stock unit:** what you count it in (each, g, kg, m, spool …). Once the product has stock, its stock unit stays.
@@ -613,6 +670,8 @@ Click a column heading to sort the list by that column; click it again to turn t
 - a linked record (an organization, a product, an account) by its name;
 - text by its letters, capitals aside, with a number inside it read as a number ("Bill 2" before "Bill 10").
 
+**Filter** finds a record by what its cell shows (1.0.50): a linked record by its name, a date as the list shows it or as `2026-12-05`, a pick list by the name of its value. Before, a linked record was compared by its stored id and never found.
+
 **Columns** adds or removes columns; your choice is kept in your browser. If a list offers two columns of the same name, the record type has two fields with that label: every record has a **Status** (Active, Archived), and the type may have a Status field of its own. Give that field another label (Settings → Records Editor → the type → the field → Label), for example "Plan status".
 
 ### One label, one field, in a list (1.0.44)
@@ -622,6 +681,8 @@ When you add a field to a record type (Settings → Records Editor → Field →
 On a Header-and-lines type the header is one list and each table of lines is another, so a line may have a Status of its own beside the header's.
 
 Two fields made before 1.0.44 may still share a label. Records Editor → Field shows **Same label as** beside each of them, with the other field's name. Open one, change its Label and save; the mark goes, and lists, Columns and the Filter can tell the two apart.
+
+A release can also bring a field whose label one of your own fields on that record type already has. From 1.0.50 a line at the top of every page tells administrators: it names the record type, the label and both fields. Give one of them another label, or hide yours; the line goes.
 
 ### Pick lists are alphabetical (1.0.31)
 
@@ -642,6 +703,15 @@ Records Editor → **Picklist** → **Expand** a picklist. Each value has a **La
 - **Delete** a value you added (the button beside it): if records use it or a rule names it, choose the value that replaces it; VBA rewrites them.
 
 **Values that come with VBA (1.0.34).** They have **Edit** too. You can change the **Label** and untick **Offered in lists**; both are kept when VBA is upgraded, and the value shows "comes with VBA, changed here" (the form says what the release calls it). Their **Developer value** cannot be changed and they cannot be deleted, because shipped buttons, posting rules and scripts name them: hide one you do not use. A picklist that comes with VBA keeps its own name and order.
+
+**Record types and fields that come with VBA (1.0.55).** What you change on one in Records Editor is kept when VBA is upgraded:
+
+| On | Kept through an upgrade |
+|---|---|
+| A record type | Label, description, **Show as tab**, its place in the order, hidden or shown |
+| A field | Label, **Required**, default value, its place in the order, hidden or shown, shown as a list column |
+
+Everything else about a shipped type or field follows the release. Set a value back to what VBA shipped and it follows the release again. A field a release retires is hidden even if you had chosen to show it. Changes made before the upgrade to 1.0.55 are put back once by that upgrade: set them again afterwards.
 
 ### Your own record types (1.0.30, buttons 1.0.32)
 
@@ -675,9 +745,26 @@ The kinds of bridge that come with VBA:
 |---|---|
 | A Schedule | Integrations on this schedule, Events on this schedule, Locations, Knowledge |
 | An Integration | On these schedules |
-| An Event | Schedules, Locations, Knowledge |
-| A Location | Schedules here, Events here, Knowledge |
+| An Event | Schedules, Organizations (1.0.52), Locations, Knowledge |
+| A Location | Organizations here (1.0.51), Schedules here, Events here, Knowledge |
+| An organization | Locations (1.0.51), Events (1.0.52) |
 | A Knowledge record | Locations, Events, Schedules |
+
+### A Location and the organizations that use it (1.0.51)
+
+One Location is one place. It is joined to every organization that uses it: a building shared by a customer and a vendor is one Location with both under **Organizations here**.
+
+1. **From the Location:** Environment → Locations → the Location. In **Related**, under **Organizations here**, press **+ Add an organization**, pick it, tick **Primary address** if this is that organization's main address, press **Add**.
+2. **From the organization:** open it (Organization → Configuration → Organizations for your own businesses; Collaboration → Vendor, Customer, Partner or Branch for the others). Under its form, **Related** lists its **Locations**. **+ Add a Location** offers the Locations it does not use yet.
+3. **Primary address** is the tick on the row. An organization has one: turning it on for one of its Locations turns it off on its others. A shared Location can be the Primary address of one organization and not of the other.
+
+What to expect:
+
+- The **Locations** list has an **Organizations** column with the names. After you change a Location's organizations, reload the list to see the column follow.
+- An organization's Primary address is what is printed as its address, what a new shipment's **Ship to** starts with, and, for your Primary Org, what the visitor footer shows and where stock goes by default. An organization with one Location and no tick uses that one.
+- **Ship to** on a shipment offers the Locations joined to its Customer.
+- **Remove** takes the Location off the organization; the Location and the organization both stay.
+- A Location made before 1.0.51 was joined to its organization by the upgrade, with its Primary address tick.
 
 ### What a Schedule's times are
 
@@ -703,7 +790,38 @@ What to expect:
 - A run that fails is tried again every **Every (seconds)** until a run succeeds (the Integration's **Last error** says what went wrong, and its Related box says it is trying again). After five failed calls in a row the integration stops with status **Error**: fix the cause, then set it back to **Active**.
 - **Remove** it from every Schedule and it runs on its own **Every (seconds)** again.
 
-Events, Locations and Knowledge on a Schedule are bridges you can see from both ends. A Schedule does not yet make Events by itself.
+Locations and Knowledge on a Schedule are bridges you can see from both ends; they change nothing by themselves.
+
+### An Event, its organizations and its times (1.0.52)
+
+An Event is something that happens: a meeting, a function, a conference. It is one record, joined to who takes part, where it is, and when it happens.
+
+**Who takes part**
+
+1. Open the Event: Environment → Event → the Event.
+2. In **Related**, under **Organizations**, press **+ Add an organization**, pick it, choose its **Role** (**Hosting**, **Attending**, or **Not said**), press **Add**.
+3. Change the Role on the row at any time. **Remove** takes the organization off the Event; both stay.
+
+The same join shows on the organization: its Related box lists its **Events**, with the Role on each row, and **+ Add an event** joins one from there.
+
+**On the list (1.0.54)**
+
+The Events list (Environment → Event) shows each Event's **Schedules**, **Organizations** and **Locations** by name, and **Next time**: the next time it happens, from its own Occurs at or from an Active Schedule it is on, whichever comes first. The time is written year first (2026-12-08 06:00) so that sorting the column gives time order; empty means no time to come. The Schedules list has **Integrations**, **Locations** and **Next time**; the Knowledge list has **Locations**, **Events** and **Schedules**. **Columns** hides the ones you do not want. After changing a join, reload the list.
+
+**When it happens**
+
+- An Event's own **Occurs at** is one time.
+- To make an Event repeat, put it on a Schedule: in the Event's **Related** box, under **Schedules**, press **+ Add a schedule**, pick it, choose its **Timing**, press **Add**. The Event then happens at each of the Schedule's times. A weekly meeting is one Event on a weekly Schedule.
+- **Timing** places the Event against each of the Schedule's times: **at the time**, or a number of minutes **before** or **after** it.
+- An Event can be on several Schedules, and still have its own Occurs at: it happens at all of those times.
+
+What to expect:
+
+- The Event's **Schedules** list says when the Event next happens, from which Schedule, and the two times after that. The Schedule's **Events on this schedule** list says when each Event next happens.
+- **No record is made for each time.** The repeating Event stays one record in the Events list. Change the Schedule and every time to come moves with it.
+- Only an **Active** Schedule gives times. The row of one that is not Active says so.
+- The Events list and the calendars show an Event by its own Occurs at only; they do not show the times a Schedule gives it yet.
+- Nothing can be noted against one time of a repeating Event (who came on the 14th). For that, make a separate Event with its own Occurs at.
 
 ## 14. What is hidden, and why (1.0.36)
 
@@ -715,7 +833,7 @@ Some fields are not on any screen. **Records Editor → Retired** lists every on
 | **Kept off the screens on purpose** | Working fields VBA fills in itself. They are not leftovers |
 | **Hidden on this install** | Fields someone hid here. Show one again from the **Field** tab |
 | **Removed by a release** | Gone for good, with what to use |
-| **Upgrade steps** | Work a release does once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.43). The steps of the releases up to 1.0.43 are no longer part of VBA (1.0.45). 1.0.46 has one: layouts you saved for Production Runs or Transactions get the two fields that release added |
+| **Upgrade steps** | Work a release does once on your install: **Done** or **Not run yet**. The line above the list says the oldest version an install can upgrade from (1.0.43). The steps of the releases up to 1.0.43 are no longer part of VBA (1.0.45). 1.0.46 has one: layouts you saved for Production Runs or Transactions get the two fields that release added. 1.0.47 has one: layouts you saved for Transactions get its six new fields. 1.0.49 has one: lines stored with no lines group get their record type's first group. 1.0.50 has one: layouts you saved for Statistics say "also equals" for the second condition |
 
 What happens to a retired field:
 
@@ -765,7 +883,26 @@ VBA makes a backup by itself: the database, the settings files and the uploaded 
 - **A link in the mail (1.0.43).** In Settings → Modes, set **Address of this install** to the address you open VBA at (press **Use this address**, then **Save**). The mail then has a button that opens this screen.
 - **A backup that takes too long is stopped** at the Backup time limit and shown as failed, with that as the reason.
 
+**Other things told at the top of every page (1.0.49).** Administrators also see a line when:
+
+- **An Integration has stopped.** The line names it and its last error. An Integration with Status **Error** does not run again until you set its Status back to Active (Collaboration → Vendor → Integrations): put right what the error names first.
+- **Two fields of one record type have the same label** (1.0.50), one that came with a release and one of your own. See "One label, one field, in a list".
+- **Mail is not going.** The line says how many messages in a row could not be sent, the newest reason, and to whom. People who asked for a sign-in link did not get it. Put right what the reason names (Settings → E-Mail Delivery). The line goes when a message is sent again, or when the failed rows leave the Mail log by its limit.
+
+**Check the address of this install (1.0.49).** Settings → Modes → Address of this install → **Check**: VBA calls the address and tells you what answered.
+
+| The line says | What it means |
+|---|---|
+| This install answered at that address | The address is right |
+| A Versa - Business Admin install answered, but it is not this one | The address belongs to another install: correct it |
+| Something answered, but not this install | Another site or a proxy's sign-in page is at that address: correct it, or let the proxy pass `/api/health` |
+| The server got no answer | Either the address is wrong, or this server cannot reach its own public address (common behind a router). Open the address in a browser: if VBA opens, the address is right |
+
+A newly saved address is checked at once, and it is saved whatever the answer. Once it is set, every link in mail starts with it: the welcome mail, a password reset, an e-mail confirmation, and the mail about a failed backup.
+
 **On the Schedule itself.** Open the Schedule (Environment → Schedule → Schedules): its Related box starts with **Used by**, the number of things that follow this Schedule: Backups (with when the next one is), and how many Integrations, Events and Knowledge. Look there before you change its times or its Status. Other records show the same line when something can follow them (a Location: its Schedules, Events and Knowledge).
+
+**Used by counts records that point at it too (1.0.49).** The number includes every record that names this one in a lookup field (the same records the **Linked from** box lists): a Schedule three Integrations follow and two Events name shows 5. The list of such a record type has a **Used by** column, so you see which Schedules or Locations are in use without opening each.
 
 ### What the install holds
 
@@ -778,4 +915,72 @@ Every message VBA sent or could not send: when, to whom, the subject, and **Sent
 
 ### Request log
 
-Every call to VBA's API: when, the method and address, who called, and from where. "Who" is a signed-in user's name, **Access token of** a Credential (an Integration or a script), or **Not signed in**. The list does not say how the call was answered. **Show older** loads the next hundred rows.
+Every call to VBA's API: when, the method and address, how it was answered, who called, and from where. "Who" is a signed-in user's name, **Access token of** a Credential (an Integration or a script), or **Not signed in**. **Show older** loads the next hundred rows.
+
+**Answer (1.0.49)** is the HTTP status of the answer: 200 and 201 mean it was done, 400 that what was sent was refused (the caller got the reason), 401 and 403 that the caller was not signed in or not allowed, 404 that the address or record does not exist, 500 a fault in VBA. **No answer** means the caller went away before VBA answered. Refusals and faults are in red. A call shows in the list once it has been answered. Rows from before 1.0.49 have no answer.
+
+## 16. An organization and its lists (1.0.53)
+
+*This section is written in the new manual format (1.0.55): one picture, the numbered statements the picture makes, a table where there is a list, then the steps. The other sections follow once the format is agreed.*
+
+```mermaid
+flowchart LR
+  P["Your Primary Org<br/>(everything is seen from it;<br/>in no list)"]
+  subgraph Lists["Collaboration: one tab per list"]
+    V["Vendor"]
+    C["Customer"]
+    R["Partner"]
+    B["Branch"]
+  end
+  O1["Acme Supplies<br/>ticked Vendor and Customer"]
+  O2["Northwind<br/>ticked Customer"]
+  O3["A new organization<br/>no tick yet"]
+  O1 --> V
+  O1 --> C
+  O2 --> C
+  T["A saved bill from<br/>the new organization"] -. "ticks Vendor on it" .-> O3
+  P --- Lists
+```
+
+*Diagram, not a screen. The organization names are examples.*
+
+**What the picture says**
+
+1. Everyone you deal with is an **organization**: a business, or a person (tick **Person organization**).
+2. What an organization is to you is said by four ticks on it: **Branch**, **Customer**, **Partner**, **Vendor**.
+3. One organization can have any of them at once. A supplier you also sell to is ticked Vendor and Customer, and is still one record: change it in either tab and both show the change.
+4. **Collaboration** has a tab per list. Each shows the organizations ticked for it.
+5. Using an organization puts it in the list: saving a record that uses it as a customer or a vendor ticks that list on it.
+6. Your **Primary Org** is the organization everything is seen from. It is in none of the lists and cannot be ticked.
+7. An organization with no tick is one of your own businesses, or one you have not placed yet. **Organization → Configuration → Organizations** lists every organization, with a column for each tick.
+
+**What ticks a list when you save**
+
+| You save | With an organization as | It is ticked |
+|---|---|---|
+| A bill | Counterparty | Vendor |
+| A line of a transaction | Vendor | Vendor |
+| A stock receipt | Vendor | Vendor |
+| An invoice or an estimate | Counterparty | Customer |
+| A Project | Customer | Customer |
+| A shipment | Customer | Customer |
+
+**Putting an organization in a list**
+
+1. **Make it in the list:** Collaboration → the list → **New Record**. The form starts with that list ticked.
+2. **Tick it:** open the organization and tick the list. Tick several if it belongs in several.
+3. **Use it:** pick the organization on one of the records in the table above and save.
+
+**Taking an organization off a list**
+
+1. Open the organization.
+2. Untick the list and save.
+
+**Delete** in a list deletes the organization itself, from every list.
+
+**What to expect**
+
+- The pickers in the table above show the list's organizations first, under **Customers** or **Vendors**, then **Other organizations**, then the Primary Org on its own (it takes no tick). Any organization can be picked.
+- A tick you turned off comes back when a record that uses the organization in that list is saved again.
+- A **Branch** also has a **Parent organization**; the Branch tab shows the branches of your Primary Org.
+- An organization from before 1.0.53 is ticked for the list its **Organization type** named. That field is gone.

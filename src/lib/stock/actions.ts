@@ -7,7 +7,7 @@
 import { adapter } from "@/lib/data/adapter";
 import { getInstance, listInstances, type RecordInstance } from "@/lib/fixtures/record-instances";
 import { primaryOrganization } from "@/lib/organizations/primary-org";
-import { isPrimaryAddress } from "@/lib/records/location-primary";
+import { locationsOfOrganization, mainLocationOf } from "@/lib/relations/location-organizations";
 import type { WriteLine } from "@/lib/records/pipeline";
 import { readLevels } from "@/lib/stock/ledger";
 import { isStockedProduct } from "@/lib/stock/posting";
@@ -32,13 +32,12 @@ async function getRecord(id: string): Promise<RecordInstance | null> {
   return adapter.getRecord ? adapter.getRecord(id) : (getInstance(id) ?? null);
 }
 
-/** Where stock goes by default: the Primary Org's primary-address Location if it holds stock, else the only one that does. */
+/** Where stock goes by default: the Primary Org's Primary address if it holds stock, else the only Location that does, else the Primary Org's first. */
 export async function defaultStockLocation(): Promise<string> {
   const holding = (await listRecords("location")).filter((l) => truthy(l.data?.holds_stock));
   if (!holding.length) return "";
   const own = adapter.listOrganizations ? primaryOrganization(await adapter.listOrganizations())?.id ?? "" : "";
-  const mine = holding.filter((l) => own && text(l.data?.organization_id) === own);
-  return (mine.find((l) => isPrimaryAddress(l.data?.is_primary)) ?? (holding.length === 1 ? holding[0] : mine[0]))?.id ?? "";
+  return (mainLocationOf(holding, own) ?? (holding.length === 1 ? holding[0] : locationsOfOrganization(holding, own)[0]))?.id ?? "";
 }
 
 /** Quantity per bill line already on this bill's receipts (any status). */

@@ -3,6 +3,7 @@ import { getSessionFromRequest, isAuthenticated, isAdmin } from "@/lib/auth";
 import {
   getSiteSettingsFixture,
   upsertSiteSettingsFixture,
+  flushSiteSettings,
 } from "@/lib/fixtures/site-settings";
 import { DEFAULT_CYCLE_STEPS, type CycleStep } from "@/lib/public/site-types";
 import { loadCycleSteps, normalizePublicContent } from "@/lib/public/site-content";
@@ -93,5 +94,6 @@ export async function PUT(request: Request) {
     footer_copyright:
       body.footer_copyright != null ? String(body.footer_copyright).trim().slice(0, 120) : undefined,
   });
+  await flushSiteSettings();
   return NextResponse.json({ data: await payload() });
 }
