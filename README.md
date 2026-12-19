@@ -16,7 +16,7 @@
     <a href="docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md"><strong>Ops Manual</strong></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.55-FF9800" alt="Versa - Business Admin version 1.0.55">
+    <img src="https://img.shields.io/badge/version-1.0.56-FF9800" alt="Versa - Business Admin version 1.0.56">
   </p>
   <p align="center">
     <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux">
@@ -43,11 +43,11 @@
 |-----|----------------|---------------|
 | **Operators / agents** (install, configure, maintain, enhance) | **[Ops Manual](docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md)** | Setup, login, roles, day-2 care, restarts, upgrades. Read §0 then §2. |
 | **Staff using VBA** | **[User Manual](docs/ops/BUSINESS_ADMIN_USER_MANUAL.md)** | How to work in the product. Page Builder §7 is written; other chapters planned. |
-| **Agents** working this repo | **[AGENTS.md](AGENTS.md)** | Product door. |
-| **Agents** on a Versa AGi host | Host skills **`business_admin`** (install) and **`business_admin_operate`** (API / operate) | After the workspace exists, load this repo’s `AGENTS.md` and the Ops Manual. |
+| **Agents** working with this product | **[AGENTS.md](AGENTS.md)**, then **[docs/agents/README.md](docs/agents/README.md)** | The product door; the API rules and a recipe per area. |
+| **Agents** on a Versa AGi machine | Versa AGi's skills **`business_admin`** (COA: install) and **`business_admin_operate`** (every agent: where the install is, whose process it is) | They hold what is about the machine and send the agent to this repo's `AGENTS.md`. |
 | **Everyone** | This README | Product name, roles, quick start, docs map. |
 
-The agent door and manuals **live in this repo**. Install and operate procedure stay on the Versa AGi host (`business_admin`, `business_admin_operate`). The Ops Manual is the operator source of truth. The User Manual is the staff how-to.
+The agent door, the agent pages and the manuals **live in this repo**, and so does every step of installing, running and using VBA. Versa AGi's two skills hold only what is about the Versa AGi machine. The Ops Manual is the operator source of truth. The User Manual is the staff how-to.
 
 ---
 
@@ -121,7 +121,7 @@ Verify with `curl -s localhost:3200/api/health` (root `/` may stall — do not r
 
 Humans installing or operating: continue in the **Ops Manual** §2.  
 Staff using the product: **User Manual** (Page Builder §7 written; other chapters planned).  
-Agents in this repo: start at **`AGENTS.md`**. On a Versa AGi host, load **`business_admin`** to orient/install, then **`business_admin_operate`** for API / day-2.
+Agents: start at **`AGENTS.md`**. On a Versa AGi machine, Versa AGi's skills **`business_admin`** and **`business_admin_operate`** bring you to it.
 
 Install login (shown on `/login` only while Demo mode is on — passwords may have been changed):
 
@@ -133,11 +133,13 @@ Install login (shown on `/login` only while Demo mode is on — passwords may ha
 | Path | Role |
 |------|------|
 | `AGENTS.md` | **Agent door** for this repo |
+| `docs/agents/` | **Agent pages**: what VBA can do, the API rules, a recipe per area, operations |
+| `scripts/agents/vba_client.py` | **Helper for Python scripts** (1.0.56): sign in, call the API, read a stored secret. How: `docs/agents/sign-in.md` |
 | `docs/ops/BUSINESS_ADMIN_OPS_MANUAL.md` | **Ops manual** — install, configure, maintain, enhance |
-| `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` | **User manual** — Page Builder §7 written; rest planned |
+| `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` | **User manual**: §4 and §7 to §16 are written; §1 to §3, §5 and §6 are planned |
 | `docs/ops/RELEASE_NOTES.md` | **Release notes** — what changed in each product version |
 | `docs/ops/WORKING_WITH_VBA.md` | Forms, listings, Spatial Twin, stale UI / deploy |
-| Versa AGi host `business_admin` / `business_admin_operate` | **Install / operate** (not this repo; point here) |
+| Versa AGi's skills `business_admin` / `business_admin_operate` | What is about the Versa AGi machine (not in this repo; they send the agent here) |
 | Settings → **API** / `GET /api` | This version’s route catalog |
 
 ## API (summary)

@@ -2,8 +2,8 @@
 
 **Product:** Versa - Business Admin (VBA)  
 **Directory:** `Versa-BusinessAdmin`  
-**Audience:** Agents and humans **implementing, hosting, maintaining, customizing, and enhancing** VBA on a customer install. Staff who use the product read [`BUSINESS_ADMIN_USER_MANUAL.md`](BUSINESS_ADMIN_USER_MANUAL.md) (§7 Page Builder; rest planned).  
-**Agent skill:** `business_admin` — host file `.agent/skills/business_admin.md` (Versa AGi, COA-only). What it covers is summarized in §2.0.
+**Audience:** Agents and humans **implementing, hosting, maintaining, customizing, and enhancing** VBA on a customer install. Staff who use the product read [`BUSINESS_ADMIN_USER_MANUAL.md`](BUSINESS_ADMIN_USER_MANUAL.md) (§4 and §7 to §16 are written; §1 to §3, §5 and §6 are planned).  
+**On a Versa AGi machine:** COA installs VBA with Versa AGi's skill `business_admin`. That skill holds what is about the machine and sends COA here for every step (§2.0).
 
 > **Do not invent upgrade runbooks that contradict seed-only v1 (D4) or other locked D1–D6 decisions.**
 
@@ -15,7 +15,7 @@
 |--------------|--------|
 | Understand what this product is / is not | §1 |
 | Understand Admin vs member (same login) | §1.5 |
-| Enable via Versa AGi setup / agent install | §2.0 + skill `business_admin` |
+| Install on a Versa AGi machine | §2.0, then §2.1 to §2.6 |
 | Install or boot a dev/review instance | §2 |
 | Use the HTTP API (this version) | §2.9 + `GET /api` + Settings → API |
 | Day-2 care (logs, health, stale UI) | §3 |
@@ -30,10 +30,11 @@ Related product docs:
 | Doc | Role |
 |-----|------|
 | `README.md` | Product name, roles, Ops Manual + skill usage |
-| `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` | Staff User Manual — Page Builder §7 written; rest planned |
+| `docs/ops/BUSINESS_ADMIN_USER_MANUAL.md` | Staff User Manual: §4 and §7 to §16 are written; §1 to §3, §5 and §6 are planned |
 | `docs/ops/WORKING_WITH_VBA.md` | Forms, listings, Spatial Twin, stale UI / deploy |
 | `GET /api` and Settings → API | HTTP API catalog for this version |
-| Versa AGi skill `business_admin` | Agent install / orient (host file, not this repo) |
+| `docs/agents/README.md` | The API rules and a recipe per area, for agents and scripts |
+| Versa AGi skills `business_admin`, `business_admin_operate` | What is about the Versa AGi machine: what its setup put there, the Primary User's yes, system packages, whose process the install is (not in this repo) |
 
 ---
 
@@ -85,7 +86,7 @@ There is **one** login page. Admin and member are not different apps or differen
 | Writes | Catalog, settings, sample data, users, orgs, projects, tasks, records | Self profile (not role/type/status); assignee can update task status |
 | Install accounts | One human (`admin@example.com`) and one agent COA (`coa@example.com`) | Extra people come from **Insert Sample Data** only |
 
-API catalog `auth` column: `open` / `session` / `admin` / `admin-or-self` / `admin-or-assignee`. The HTTP API does not dual-publish old names unless the Primary User asks. Overlay-read folds (`name-aliases.ts`) map pre-1.0 catalog names on load.
+API catalog `auth` column: `open` / `session` / `admin` / `admin-or-self` / `admin-or-assignee` / `token` (an Integration's access token). What each means: `docs/agents/README.md`, "Who may call what". The HTTP API does not answer under old names, and record type names from before 1.0.0 are not accepted (1.0.37).
 
 **First login (Demo mode):** The system ships in demo mode. Turn it off in Settings → Modes before real use. Turning it off deletes the sample pack. `/login` shows an alert to change the Administrator (human) and COA (agent) passwords. The install email/password hint box appears **only while Demo mode is on**, and says passwords may have been changed. After sign-in the same reminder sits in the operator shell until Demo mode is turned off. Change passwords on **Users**.
 
@@ -95,38 +96,21 @@ Also in root `README.md` (Roles).
 
 ## 2. Setup
 
-### 2.0 Agent install (skill `business_admin`)
+### 2.0 Install on a Versa AGi machine
 
-COA loads the Versa AGi skill **`business_admin`** (`.agent/skills/business_admin.md`, **COA-only**). This manual is what that skill points at. The skill’s first step is **whether VBA is already installed on this host**; only then clone/install or continue.
+On a Versa AGi machine COA installs VBA, and only after the Primary User has agreed.
 
-**Versa AGi setup:** when `[features] business_admin` is ON, setup seeds the reserved Project **`Versa-BusinessAdmin`**. That Project’s description carries the public GitHub URL and these four instructions:
-
-1. Clone the public repo `https://github.com/swartzlib7/versa-business-admin.git` (branch `main`) into the reserved directory **`Versa-BusinessAdmin`**. Do not clone a second copy if that workspace already exists.
-2. Read this ops manual.
-3. Run the installation in §2.2–§2.6.
-4. Implement against the HTTP API (`GET /api`, Settings → API).
-
-COA does **not** `agictl project add` a second name. If `agictl project list` has no project named `Versa-BusinessAdmin`, stop and tell the Primary User (the feature may be off). Ask the Primary User before install or configure. Do not deploy until they agree.
-
-**What the skill covers** (do not duplicate the full procedure here):
-
-| Topic | In the skill |
-|-------|----------------|
-| Orient | Installed already? Project **name** `Versa-BusinessAdmin`, workspace directory, health — then install or continue |
-| Enablement | Setup seeds the reserved Project. COA does not register a duplicate |
-| Clone + boot | Public HTTPS or SSH, `main`, `npm ci`, `.env.local`, build, start, health — after PU agrees |
-| API | `GET /api` catalog, Settings → API, conventions, `c_` / `ba_sample:` |
-| D1–D6 | Seed-only upgrades, overlay, hide first then remove by a later release's clean-up step (D2 as amended in 1.0.36, state_upgradability.md §11), agent packages |
-| Day-2 | Exact-PID restart, backups, stale UI; first-host install §2.8 |
-
-When the Primary User asks COA to install or implement Versa - Business Admin, COA loads `business_admin` and executes it.
+- Versa AGi's skill **`business_admin`** (COA only) holds what is about that machine: what Versa AGi's setup has put there, how COA asks the Primary User, and how system packages such as PostgreSQL and Node.js get onto it.
+- The steps of the install are in this manual, not in the skill: §2.1 to §2.6, every step, in order. §2.4 has the database steps (`npm run db:migrate`, `npm run db:seed`).
+- A copy of this repo on the machine is not an install. The install is finished when the checklist of §2.6 passes.
+- After the install, read `AGENTS.md` at the top of this repo, then `docs/agents/README.md`.
 
 ### 2.1 Prerequisites
 
 - Node.js compatible with the repo lockfile (do not freestyle major bumps without the Primary User)
 - npm
 - Git + access to the public repo `https://github.com/swartzlib7/versa-business-admin` (SSH `git@github.com:swartzlib7/versa-business-admin.git` also fine)
-- Optional Postgres when leaving pure fixtures (`scripts/vagrant-postgres.sh`, `npm run db:*`)
+- PostgreSQL 16, on the machine or reachable from it (§2.4)
 - Host OS: Ubuntu 24.04 recommended (same as Versa AGi)
 
 ### 2.2 Clone and install
@@ -276,7 +260,7 @@ Check before reload: `sudo nginx -t` or `sudo caddy validate --config /etc/caddy
 
 ### 2.12 Integrations and access tokens (1.0.20)
 
-Design and rules: `docs/production/state/state_integrations.md`. Staff steps: User Manual, Integrations. Agent recipe: `docs/agents/integrations.md`.
+Staff steps: User Manual, Integrations. Agent recipe: `docs/agents/integrations.md`.
 
 - The engine runs inside the VBA process (started at boot). **Run one VBA process per database**: two processes on one database would both send.
 - **The side that is called issues the token** (Credential, Auth type Access token, **Issue token**); the side that calls pastes it into its own Credential (Configuration `{"token": "vba_…"}`), where it is encrypted.
@@ -1107,6 +1091,22 @@ Same steps as §5.2.1. **No migration** of its own; from 1.0.52 or older, `0036`
 
 Health reports `"version":"1.0.55"`.
 
+### 5.2.54 Existing install to 1.0.56 (the pages for agents; a helper for Python scripts)
+
+Same steps as §5.2.1. **No migration** of its own; from 1.0.52 or older, `0036` runs (§5.2.51, where `npm run db:migrate` is not optional). **No upgrade step** of its own. No new libraries. Catalog seed pack `1.0.55-r1`, unchanged.
+
+- **Check the version first:** `curl -sS localhost:<port>/api/health`. This release upgrades an install on **1.0.43 or newer** (§5.2.43, "An older install").
+- **What changes:** the documents (`AGENTS.md`, the pages under `docs/agents/`, this manual §2.0, `docs/ops/WORKING_WITH_VBA.md`, the release notes, the README) and one new file for agents' scripts, `scripts/agents/vba_client.py`. The server is that of 1.0.55 with a new version number.
+- **The helper needs Python 3.8 or newer** on the machine where an agent's script runs, and no library. The server does not use it: an install with no Python runs as before. An agent imports it from this install's folder (`docs/agents/sign-in.md`, "In Python: the helper"). The agent's address, email and password come from its environment (`VBA_URL`, `VBA_EMAIL`, `VBA_PASSWORD`); nothing in this folder holds them.
+- **An agent that wrote its own sign-in** can replace it with the helper. Its old script keeps working: the sign-in itself did not change.
+- **The build and the restart are still needed.** Health reads the version from the build.
+- **From 1.0.55, the first start takes nothing from the release.** The seed pack is the same, so shipped record types and fields stay as stored. From 1.0.54 or older, §5.2.53 applies.
+- **An agent that works on the install reads `AGENTS.md` again after the pull.** "Load first" names the page for each need; the rules for calling the API are in `docs/agents/README.md`.
+- **Nothing new is kept.**
+- Check after the restart: health shows `"version":"1.0.56"`; `AGENTS.md` at the top of the copy has the section "On a Versa AGi machine". Where Python is on the machine: `python3 -B scripts/agents/vba_client_test.py` ends with `OK` (it uses no install and no network).
+
+Health reports `"version":"1.0.56"`.
+
 ### 5.3 What v1 must **not** do
 
 - `db:seed` that truncates tenant data in production  
@@ -1214,6 +1214,8 @@ npx next dev --port 3200
 
 | Date | Change |
 |------|--------|
+| 2026-12-19 | §2.0 rewritten: the install steps are in this manual (§2.1 to §2.6) and Versa AGi's skill `business_admin` holds only what is about the machine; the list of four instructions in the Project's description is gone (Versa AGi's setup does not write them). Header, §0 and §1.5 follow; §1.5 names the `token` auth label. Two pointers to documents that are not in this copy removed (§2.0 table, §2.12). §2.1: PostgreSQL is a prerequisite, not an option (§2.4 already said so). |
+| 2026-12-19 | §5.2.54: upgrade to 1.0.56 (no migration, no upgrade step, the seed pack unchanged; the pages for agents hold the rules for calling the API; `AGENTS.md` is for the people and agents who use an install; the helper for Python scripts, `scripts/agents/vba_client.py`). The header and §0 say which sections of the User Manual are written |
 | 2026-11-28 | §5.2.26: upgrade to 1.0.29 (migration 0025 stock ledger; Stock Receipts, Stock Counts, Stock list; product units and reorder levels; Holds stock on Locations; line groups). |
 | 2026-12-05 | §5.2.49: upgrade to 1.0.51 (no migration; one upgrade step joins every Location to its organization; a Location is used by any number of organizations; Primary address is a tick on the join, one per organization; Organization and Primary address on a Location retired; the footer Location is set up after the steps; Ship to filters by the join) |
 | 2026-12-05 | §5.2.50: upgrade to 1.0.52 (no migration, no upgrade step; an Event has its organizations, each with a Role; an Event on a Schedule happens at the Schedule's times, moved by Timing on the join; the times are worked out on request and nothing is stored per time) |

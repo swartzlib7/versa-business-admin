@@ -1,9 +1,37 @@
 # Versa - Business Admin — Release notes
 
 **Product:** Versa - Business Admin (VBA)  
-**Current:** 1.0.55 (2026-12-05)
+**Current:** 1.0.56 (2026-12-19)
 
 Health check: `GET /api/health` returns this version from `package.json`.
+
+## 1.0.56: the pages for agents hold the product's own rules, and a Python script gets a helper
+
+**No migration**, no upgrade step, no new libraries. Catalog seed pack `1.0.55-r1`, unchanged. The screens, the API and the data are those of 1.0.55. Your install must be on 1.0.43 or newer. Upgrade steps are in the Ops Manual, §5.2.54.
+
+Until now an agent on a Versa AGi machine learned how to call VBA from a skill that ships with Versa AGi, written against an older VBA. From this release the rules ship with VBA and are checked against this version. An agent reads them in the copy it runs.
+
+- **A helper for Python scripts: `scripts/agents/vba_client.py`.** Until now each agent wrote the sign-in again, with its proof of work, its session and its own reading of an error. A script now imports one file:
+  - `connect()` signs in as the agent, from `VBA_URL`, `VBA_EMAIL` and `VBA_PASSWORD` in its environment.
+  - `call(method, path, body)` sends one call and gives the answer's data. A refusal is one error with VBA's own code and sentence. A session that has ended is signed in once more.
+  - `secret(credential)` reads a Credential's secret by its name or its id, for an agent on the Credential's Users list. The printed form of what it returns hides the value.
+  - It keeps nothing: no file is written and none is searched for. It follows no redirect, so the password and the session go only to the address in `VBA_URL`.
+  - It needs Python 3.8 or newer on the machine where the script runs, and no library. VBA itself does not use Python.
+  - How to use it: `docs/agents/sign-in.md`, "In Python: the helper". An agent that wrote its own sign-in can replace it with this one.
+- **How to call the API is in `docs/agents/README.md`.** "Find the routes" and "Rules for every call": what an answer looks like, who may call what, fields and values, pick lists and Status, calculated fields, records that belong to an integration, bridges and lists, secrets, sample records.
+- **Signing in from a script is complete in `docs/agents/sign-in.md`.** What the script needs, the steps, and a table of what each answer means and what to do. A challenge is good for five minutes. A session lasts seven days.
+- **Running an install is in `docs/agents/operations.md` as lists:** health, backup, logs, restart, the upgrade step by step, and what never to do.
+- **`AGENTS.md` is for the people and agents who use an install.** It says what to read first, what a first run shows, the standing rules, and what Versa AGi's two skills hold on a Versa AGi machine. It no longer carries rules for people who change VBA's code.
+- **Proposing a change stands on its own page, `docs/agents/extending.md`.** It works from the capability page, the API, these notes and the Ops Manual. No published page points at a document this copy does not have.
+- **The install on a Versa AGi machine is Ops Manual §2.0.** The steps are §2.1 to §2.6, with the database migration and the seed in §2.4.
+- **Corrected in the pages:**
+  - `docs/agents/capabilities.md` is current, and "Not built yet" no longer lists four things that are built.
+  - `docs/agents/integrations.md`: every signed-in user sees a Credential record with its secret hidden. Only reading the secret needs a place on the Credential's Users list.
+  - The lines that called the User Manual "planned": §4 and §7 to §16 are written.
+- **Left for later:**
+  - The helper does not upload files and does not change a password. There is no Node form of it.
+  - Three routes are not in the route list of `GET /api`: setting a new password, and the two for the site's music (OI-99).
+  - The install chapter of the Ops Manual still names port 3200 and an old version in places (OI-102).
 
 ## 1.0.55 — a release no longer puts back what you changed on a shipped record type or field
 
@@ -347,7 +375,7 @@ Pages paint as before, with one exception named below (an Element that is not Ac
   - An Element saved with a removed field is refused with what to use.
   - Making a Rendering Driver record takes the record type only (`compatible_record_type`); `bind_shape` is no longer read. A type no released driver paints answers 400 `INVALID_DRIVER`.
 - **Removed from the code:** the Row and Cell record keys and what read them, the record browser of the Cell column (unused since Elements), the stamps an Element save made, Shape in the driver registry, the guess of a record type for an Element stored without one, and the clean-up of sample Elements from 1.0.15.
-- **For developers and agents:** `docs/production/state/state_page_builder.md`, "The three layers".
+- **For developers and agents:** the three layers are in `docs/ops/WORKING_WITH_VBA.md` §3.
 
 ## 1.0.37 — the oldest version to upgrade from, and old upgrade code removed
 
@@ -375,7 +403,7 @@ Nothing on the screens changes. This release states which versions can upgrade, 
   - Two catalog changes saved in quick succession (two layouts, a field and its layout) could reach the database in the wrong order, so the older one was stored last. Catalog writes now go one at a time.
   - `npm run db:seed` deleted five accounts by email address on every run (accounts that releases before 0.7.145 created). It no longer deletes anything.
 - **Removed from the code:** `name-aliases.ts` and about seventy calls of it, the old driver name table, the Element de-duplication, the five layout additions made on read, the copy from the old tables, and the `contacts-cards` paint kind.
-- **For developers and agents:** `docs/production/state/state_upgradability.md` §11.8. Old stored data is never repaired on read: a release that needs it adds an upgrade step.
+- **For developers and agents:** old stored data is never repaired on read: a release that needs it adds an upgrade step.
 
 ## 1.0.36 — retiring and removing: the first clean-up
 
@@ -414,7 +442,7 @@ Until now a field that was replaced was hidden and stayed for good. From this re
   - The hint on Canvas → Configuration said Plus picks a Rendering Driver. It lists Elements.
 - **Canvas driver code that could not be reached is removed:** a Cycle Strip driver, a Glossary and Org Board embed driver and two Inspections line drivers. No install could place them (no Rendering Driver record is made for them); two had nothing to paint them. The old "feature cell" kind that named them, an unused bind dialog and the old driver input map controls went with them. A test now fails when the driver list holds a driver that cannot be placed or a Render output nothing paints.
 - **Removed from the code:** 14 source files nothing used, and the routines nothing called. A new check, `node scripts/unused-files.mjs`, lists source files nothing imports.
-- **For developers and agents:** the rule is in `AGENTS.md` and `docs/production/state/state_upgradability.md` §11. A hidden field that ships must say `retired` or `internal`; a test fails otherwise.
+- **For developers and agents:** a hidden field that ships must say `retired` or `internal`; a test fails otherwise.
 
 ## 1.0.35 — records bridged to each other, and an integration on a Schedule
 
@@ -477,7 +505,7 @@ No migrations. No new libraries. Catalog seed pack `1.0.32-r1`. Back up first wi
 
 No migrations. No new libraries. Catalog seed pack `1.0.31-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.28.
 
-The third stock release (design: `docs/production/state/state_stock.md`).
+The third stock release.
 
 - **Bill of Materials.** A product ticked **Made here** has a new table, **Bill of Materials**: each material, the quantity for one, and its unit ("180 g" of filament for one printed part). A material can itself be a made product with its own bill, so a boot's bill names its parts and each printed part's bill names its filament. A bill can't lead back to its own product. The product's Stock section shows **what one costs** from its bill at today's average costs, and **Used in**: the products whose bills name it.
 - **Production Runs** (Production → Production Runs, numbered PR-0001): what was made, how many, where. The run's **materials are filled in from the bill** for the quantity made: **Planned** is the bill's figure, **Used** starts the same, and you change Used to what really went in (a failed print uses more). Change the quantity and Planned follows; a Used you changed is kept. **Fill from bill of materials** does it again on demand. An **Extra Costs** table takes machine time, labour or a fixed amount.
@@ -493,7 +521,7 @@ The third stock release (design: `docs/production/state/state_stock.md`).
 
 **One migration: run `npm run db:migrate`** (`0026_stock_posting_skip`). No new libraries. Catalog seed pack `1.0.30-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.27.
 
-The second stock release (design: `docs/production/state/state_stock.md`). Bills of materials and production runs follow in 1.0.31.
+The second stock release. Bills of materials and production runs follow in 1.0.31.
 
 - **Shipping takes stock out.** Setting a shipment to **Shipped** (or Delivered) takes each line's Shipped quantity of a stocked product out of its **Ship from** Location, at the product's average cost. Setting it back to Draft or Packed puts the stock back. Lines without a stocked product (a service, freight, a text-only line) move nothing, and a shipment of only such lines needs no stock Location. A shipment that would take stock out of a Location that doesn't hold stock is refused (`NO_STOCK_LOCATION`). Stock may go below zero; the product then shows **Below zero**. While a shipment has taken stock out, the products and quantities on its lines stay as they are; boxes, descriptions, tracking and dates can still change.
 - **Shipments shipped before this version take nothing out.** The upgrade lists every shipment already Shipped or Delivered, and they never touch stock, whatever is saved on them later. Each says so when opened.
@@ -511,7 +539,7 @@ The second stock release (design: `docs/production/state/state_stock.md`). Bills
 
 **One migration: run `npm run db:migrate`** (`0025_stock_ledger`). No new libraries. Catalog seed pack `1.0.29-r1`. Back up first with `npm run backup`. Upgrade steps are in the Ops Manual, section 5.2.26.
 
-The first of three stock releases (design: `docs/production/state/state_stock.md`). This one keeps stock per product per Location and brings it in; shipments taking stock out and moving stock between Locations follow in 1.0.30, bills of materials and production runs in 1.0.31.
+The first of three stock releases. This one keeps stock per product per Location and brings it in; shipments taking stock out and moving stock between Locations follow in 1.0.30, bills of materials and production runs in 1.0.31.
 
 - **Stock per product per Location, kept as a ledger.** Every change to stock is a movement that is never changed or deleted; on hand is their sum. A Location keeps stock when **Holds stock** is ticked on it. On the first start, your own organization's main Location gets the tick, so a business with one place can start at once.
 - **Products say what they are for and how they are counted.** New on a product: **Sold**, **Made here**, **Used in production**, and **Stock unit** (each, g, kg, m, spool and more; the list is in Records Editor → Picklist → Units of measure). Stock is kept for products of Kind Product. Each size you stock is its own product.

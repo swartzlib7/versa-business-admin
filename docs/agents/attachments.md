@@ -26,4 +26,4 @@ Take one off: `DELETE /api/records/<record id>/files/<file id>` (or `/api/organi
 
 Files are served at `GET /api/records/files/<file id>` (`?download=1` forces a download). `DELETE /api/records/files/<file id>` deletes a stored file without touching records that list it.
 
-Files do not travel through Integrations (state_integrations.md, "Not carried").
+Files do not travel through Integrations ([capabilities.md](capabilities.md), "Not built yet").

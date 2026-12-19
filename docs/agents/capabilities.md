@@ -1,17 +1,17 @@
 # What Versa - Business Admin can do
 
-This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or design document. **Current as of 1.0.36.** It is updated with every release.
+This page lists everything Versa - Business Admin (VBA) can already do, in one place, with the route or screen for each and a link to the recipe or the manual. **Current as of 1.0.56.** It is updated with every release.
 
-**Rule:** before you build, propose or script anything new, search this page, then `GET /api/catalog/record-types`, then the state document for the area. Most things a business needs already exist as a record type, a field behaviour or a record action.
+**Rule:** before you build, propose or script anything new, search this page, then `GET /api/catalog/record-types`. Most things a business needs already exist as a record type, a field behaviour or a record action.
 
 ## Before you build
 
 - Search this page for the noun and the verb (shipment, number, print, total, filter, attach, stock, unit).
 - Read the type's fields: `GET /api/catalog/record-types/{api_name}` returns the type and its fields (data types, lookups, formulas, summaries, filters).
 - Check the live route list: `GET /api` (also Settings → API). A route not listed there does not exist on that install.
-- Read the state document for the area ([docs_manifest.md](../production/state/docs_manifest.md) lists them). Decisions there are senior to any brief.
+- Read what the release notes say about the area ([RELEASE_NOTES.md](../ops/RELEASE_NOTES.md)): what each version added, and what it left for later.
 - Prefer configuration over code: Records Editor (Type, Field, Picklist, Layout) can add types, fields, value sets, layouts, formulas, summaries, lookup filters and automatic numbers.
-- A capability missing from this page and from the state documents: ask the Primary User. Designing a change: [extending.md](extending.md).
+- A capability missing from this page: ask the Primary User. Designing a change: [extending.md](extending.md).
 
 ## Where things live
 
@@ -36,9 +36,9 @@ Sidebar: Dashboard, Organization, Collaboration, Environment, Custom Records, Re
 
 **Custom Records** (parent `environment` / `custom`): Statistics `statistics`, Pages `page`, Vehicle Mileage Logs `treasury_vehicle_mileage_log` (1.0.16), and a tab for every other type filed under Custom, including your own `c_` types.
 
-**Records Editor**: tabs Type, Field, Picklist, Layout. Where record types, fields, value sets and form layouts are made and changed ([state_records_editor_ux.md](../production/state/state_records_editor_ux.md)).
+**Records Editor**: tabs Type, Field, Picklist, Layout. Where record types, fields, value sets and form layouts are made and changed ([User Manual](../ops/BUSINESS_ADMIN_USER_MANUAL.md), "Your own record types").
 
-**Page Builder**: tabs Branding, Canvas (Configuration, Elements `driver_pairing`, Rendering Drivers `render_driver`), Menu, Sky Animation. Builds the public site ([state_page_builder.md](../production/state/state_page_builder.md)). Eleven drivers can be placed; what each one selects (One, Filter, All) and paints is in that file under "Drivers that can be placed" (checked on a page in 1.0.36). An Element made over the API needs `driver_id`, `selection_mode` and, for One, `target_record_id`; the driver sets the record type.
+**Page Builder**: tabs Branding, Canvas (Configuration, Elements `driver_pairing`, Rendering Drivers `render_driver`), Menu, Sky Animation. Builds the public site ([User Manual §7](../ops/BUSINESS_ADMIN_USER_MANUAL.md)). Eleven drivers can be placed; what each one paints and selects (One, Filter, All) is there under "Drivers and what they paint" and "Elements: One, Filter, All". An Element made over the API needs `driver_id`, `selection_mode` and, for One, `target_record_id`; the driver sets the record type.
 
 **Glossary**: sections and entries, the Org Board (divisions, hats and holders), and the UI component gallery.
 
@@ -90,9 +90,11 @@ All are records of a record type, stored as JSON in Postgres. "Header and lines"
 | Organization | `organization` | Collaboration tabs, Primary Org | list | A typed table, not a `record` row. `GET /api/organizations` |
 | Zone types | `executive`, `public`, `communications`, `dissemination`, `treasury`, `production`, `qualification`, `vendor`, `customer`, `partner`, `branch` | — | list | Parents that lookups and fields can address; no tab of their own |
 
-Admins add their own record types and fields in Records Editor (or `POST /api/catalog/record-types`, `POST /api/catalog/fields`). Custom api_names must start with `c_` ([state_upgradability.md](../production/state/state_upgradability.md)). A new type can be a list or header and lines. Its parent (`parent_kind`, `parent_api_name`) must be one that `GET /api/catalog/record-types` → `parents` lists; another is refused with `400 INVALID_PARENT` (1.0.50).
+Admins add their own record types and fields in Records Editor (or `POST /api/catalog/record-types`, `POST /api/catalog/fields`). Custom api_names must start with `c_` ([Ops Manual](../ops/BUSINESS_ADMIN_OPS_MANUAL.md) §5.1, D1). A new type can be a list or header and lines. Its parent (`parent_kind`, `parent_api_name`) must be one that `GET /api/catalog/record-types` → `parents` lists; another is refused with `400 INVALID_PARENT` (1.0.50).
 
-**Give a field a label the type does not already use.** Every record type has the fields Name, Status (Active, Archived) and External ID. Since 1.0.44 a field whose label another active field in the same list of the type already has is refused: `400 LABEL_TAKEN`, with the field that has it named, and nothing stored. A list is the type's header fields, or one table of its lines; capitals and spaces do not make a new label. So a field of your own labelled "Status" on the header is refused: label it for what it holds ("Plan status", "Account status"). The same check runs when you change a field's label, move it between header and lines, or bring it back from hidden. A pair made before 1.0.44 stays until one is renamed (`PATCH /api/catalog/fields/{type}/{field}` with `label`). **Use a `parent_api_name` from `GET /api/catalog/record-types` → `parents`:** another one is accepted today and the type shows on no screen (OI-62).
+**What you change on a shipped type or field stays yours (1.0.55).** On a shipped record type: its label, description, Show as tab, order and hidden. On a shipped field: its label, Required, default value, order, hidden and list column. Everything else follows the release: what kind of field it is, its formula, summary, filters and numbering. The type or field then carries `edited`, the list of the attributes that are yours (`GET /api/catalog/record-types/{api_name}`). Set one back to the shipped value and it follows the release again. A field a release retires is hidden whatever the install chose.
+
+**Give a field a label the type does not already use.** Every record type has the fields Name, Status (Active, Archived) and External ID. Since 1.0.44 a field whose label another active field in the same list of the type already has is refused: `400 LABEL_TAKEN`, with the field that has it named, and nothing stored. A list is the type's header fields, or one table of its lines; capitals and spaces do not make a new label. So a field of your own labelled "Status" on the header is refused: label it for what it holds ("Plan status", "Account status"). The same check runs when you change a field's label, move it between header and lines, or bring it back from hidden. A pair made before 1.0.44 stays until one is renamed (`PATCH /api/catalog/fields/{type}/{field}` with `label`).
 
 **Lists sort by what they show (1.0.43).** A pick list column sorts by its labels, not its `api_value`s, so labels that start with a number ("1 - Essential", "2 - Important") order a list the way they read; numbers sort by size and linked records by name. `GET /api/records` is not ordered by any of this: sort what you read yourself. **The list Filter matches what a cell shows too (1.0.50):** a linked record by its name, a date as shown or as stored.
 
@@ -127,7 +129,7 @@ Set in Records Editor → Field, or through `POST /api/catalog/fields` and `PATC
 
 ## The save pipeline
 
-Every record write goes through one server pipeline: create, update, add lines, clone, convert, create shipment, from the screen, the API, agents and integrations alike (`src/lib/records/pipeline.ts`). Design: [state_records_pipeline.md](../production/state/state_records_pipeline.md).
+Every record write goes through one server pipeline: create, update, add lines, clone, convert, create shipment, from the screen, the API, agents and integrations alike (`src/lib/records/pipeline.ts`).
 
 1. **Field check** (1.0.24): a field the type does not have answers `400 UNKNOWN_FIELD`, naming it, the nearest real field and the type's fields. A field sent beside `data` instead of inside it answers `400 FIELD_OUTSIDE_DATA`. Hidden fields still save. Skipped for Clone, Convert, integration copies and the sample pack.
 1b. **Pick list check** (1.0.49): a new or changed value of a pick list field (header or line; a Multi-picklist entry by entry) that its list does not have answers `400 NOT_IN_PICK_LIST`, with the list's values and, for a label, the developer value to send. A value the list has but no longer offers is accepted. A value a record already holds is not checked. Status also takes `active` and `archived` on every type. Skipped where the field check is skipped.
@@ -159,7 +161,7 @@ Never send calculated fields (Summary, Formula, Allocated, Remaining, Shipped be
 | **Money on a record** (1.0.46) | For a type that shows it (Projects): In (invoices), Out (bills), Made (production runs' Total cost), Net, how many records each adds up, and the bills left out because a Received Stock Receipt names them (1.0.50: a Draft receipt leaves nothing out). 1.0.50: `records` lists what each figure adds up; `currencies` and `by_currency` give one set of figures per currency, and amounts in different currencies are never added together there. Worked out when asked, nothing stored | `GET /api/records/{id}/money` | [job-costing.md](job-costing.md) |
 | **Totals on a list** (1.0.47) | The records of one type grouped by a header field (a date by year, month or day), with number fields added up per group, conditions that must all hold, and fields of the linked record beside each group. On screen: the **Totals** button of a list | `GET /api/records/totals` | [paying-people.md](paying-people.md) §5 |
 | **Bridges between records** (bridging records, 1.0.35) | A bridge joins two records (or a record and an organization) and carries its own fields. Kinds: `GET /api/catalog/relation-kinds` (an integration on a Schedule, the Environment pairs, and from 1.0.51 a Location and an organization that uses it, with a `primary` tick: `single` on a tick field means one per organization or record at that end). An organization's own bridges: `GET` and `POST /api/organizations/{id}/relations` (1.0.51). From 1.0.52 an Event and an organization that takes part, with a `role` (a `choice` field: one of its `options`, or empty). `groups` on the GET gives one list per kind from this record's end, with a note (a Schedule's next time; which timer an Integration runs on; when an Event next happens). Add from either end; `409 EXISTS`, `400 WRONG_TYPES`, `400 UNKNOWN_KIND` | `GET` and `POST /api/records/{id}/relations`; `GET`, `PATCH`, `DELETE /api/relations/{id}` | [integrations.md](integrations.md) "On a Schedule" |
-| **What is hidden, and why** (1.0.36) | Retired fields and picklist values (what to use now, what still reads or writes each, how many records hold a value), internal fields, fields hidden on this install, what releases removed, the upgrade steps this install has run, and the oldest version an install upgrades from (`oldest_upgrade_from`: 1.0.43 since 1.0.45, when every step there was went with it, so `steps` is empty until a release adds one). On screen: Records Editor → Retired. Record type names from before 1.0.0 (`environment_stat`, `public_html`, `communication_report`) are not accepted since 1.0.37: use `statistics`, `page`, `inspection_report`. A save that sets a retired field nothing uses answers `400 RETIRED_FIELD`; one that sets a removed field answers `400` and says it was removed | `GET /api/catalog/retired` | [state_upgradability.md](../production/state/state_upgradability.md) §11 |
+| **What is hidden, and why** (1.0.36) | Retired fields and picklist values (what to use now, what still reads or writes each, how many records hold a value), internal fields, fields hidden on this install, what releases removed, the upgrade steps this install has run, and the oldest version an install upgrades from (`oldest_upgrade_from`: 1.0.43 since 1.0.45, when every step there was went with it, so `steps` is empty until a release adds one). On screen: Records Editor → Retired. Record type names from before 1.0.0 (`environment_stat`, `public_html`, `communication_report`) are not accepted since 1.0.37: use `statistics`, `page`, `inspection_report`. A save that sets a retired field nothing uses answers `400 RETIRED_FIELD`; one that sets a removed field answers `400` and says it was removed | `GET /api/catalog/retired` | [Ops Manual](../ops/BUSINESS_ADMIN_OPS_MANUAL.md) §5.2.34 |
 | **Print** (1.0.27) | The record as a PDF with a print template (the one whose Use when fits, or one chosen); or kept in its Documents & Photos | `GET /api/records/{id}/print`, `POST /api/records/{id}/print`, `GET /api/records/{id}/print-templates` | [printing.md](printing.md) |
 | **Add lines** (1.0.14) | Appends lines without resending the list; totals and fed statistics update | `POST /api/records/{id}/lines` | [records-and-lines.md](records-and-lines.md) |
 
@@ -175,7 +177,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Review a project's estimates, invoices and bills with `GET /api/records/{id}/linked`.
 - **A project's money (1.0.46):** `GET /api/records/{id}/money` answers In, Out, Made and Net. A bill for boxes or postage names its shipment (`shipment_id`, Cost of shipment); a production run names its project (`project_id`). A bill received into stock (its Stock Receipt is Received) is left out of Out and counted as Made through the run that uses the stock. With records in more than one currency read `by_currency` (1.0.50).
 - A Custom Record type takes part by naming its amount field and what counts as In, Out or Made (`money` on the type), and shows the block with `shows_money`.
-- Recipe: [job-costing.md](job-costing.md). Design: [state_records_pipeline.md](../production/state/state_records_pipeline.md). Staff: [User Manual §9](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
+- Recipe: [job-costing.md](job-costing.md). Staff: [User Manual §9](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 ### Paying people (1.0.47)
 
@@ -184,7 +186,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - The **Payment Voucher** print template for bills.
 - Withholding by the percentage the install enters on the payee: Withhold %, Withheld and Paid out on the bill. No tax rule, no payroll, no filing.
 - What each payee was paid in a year: totals on the Transactions list.
-- Recipe: [paying-people.md](paying-people.md). Design: [state_payee_payments_project_costs.md](../production/state/state_payee_payments_project_costs.md). Staff: User Manual §9, "Paying people".
+- Recipe: [paying-people.md](paying-people.md). Staff: User Manual §9, "Paying people".
 
 ### Shipments (1.0.26)
 
@@ -194,7 +196,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Status Draft → Packed → Shipped → Delivered. Numbered SH-0001 automatically.
 - Stock (1.0.30): Shipped or Delivered takes each line's Shipped quantity of a stocked product out of Ship from at average cost; back to Draft or Packed returns it. Shipments shipped before 1.0.30 never post (`stock_posting_skip`). The invoice line a shipment line fills gets its Unit cost when empty. Units (1.0.32): shipment lines and Transaction lines have `line_uom` (the product's units) and `line_stock_qty` (worked out); Create shipment copies the unit; the invoice's Unit cost is per its own unit. `DELETE` of an invoice with shipments answers `409 INVOICE_HAS_SHIPMENTS`.
 - Invoice what you ship. Parts listed on an assembled product's invoice at no charge are ticked **Information only (not shipped)** (`line_info_only`). Correcting an invoice that has shipped: set the shipment back to Draft, correct the invoice, `lines-from-invoice`, Shipped again.
-- Recipe: [shipments.md](shipments.md). Design: [state_shipments.md](../production/state/state_shipments.md).
+- Recipe: [shipments.md](shipments.md).
 
 ### Stock (1.0.29 to 1.0.31)
 
@@ -204,7 +206,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Bills of Materials (1.0.31): a Made here product's `materials` lines (`bom_product_id`, `bom_qty` for one, `bom_unit`), over several levels; `BOM_LOOP`. Production Runs (1.0.31): materials filled from the bill (Planned, Used), Extra Costs, cost = (materials at average + extra costs) ÷ quantity made; one run per level. Units Produced: the runs' ready statistics feed.
 - Value at average cost per product over all Locations. Flags: below_zero, low, no_cost, check_cost.
 - Read: `GET /api/stock` (list, filters, CSV), `GET /api/stock/movements`, `GET /api/stock/products/{id}` (with `bom`: the cost of one from its bill, and `used_in`; `?part=units` for just its units). Screens: a product's Stock section; Production → Stock.
-- Recipe: [stock.md](stock.md). Design: [state_stock.md](../production/state/state_stock.md). Staff: [User Manual §12](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
+- Recipe: [stock.md](stock.md). Staff: [User Manual §12](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 ### Statistics
 
@@ -215,7 +217,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Period target with Quota, Met, Short and Needed, and a catch-up pace line (1.0.12). Single Series or Dynamic Series.
 - Time zone per statistic and per install; days, weeks and months step by the calendar (1.0.21).
 - Graphs in the Spatial Twin, the lightbox, and Page Builder Statistics Cells (grids of 1, 2, 4, 8 or 12).
-- Recipe: [statistics.md](statistics.md). Design: [state_statistics_environment.md](../production/state/state_statistics_environment.md). Staff: [User Manual §4](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
+- Recipe: [statistics.md](statistics.md). Staff: [User Manual §4](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 ### Files
 
@@ -233,9 +235,9 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Endpoints: `POST /api/exchange` (receive a push), `GET /api/exchange` (answer a pull), `POST /api/exchange/actions` (`run`, `resend`, `repull`).
 - Exchange holds, for each item on an Integration and side, at most three rows: `action` `create` (the first exchange; fixed once ok), `update` (the latest later exchange, rewritten each time) and `delete` (1.0.40). Each has `status` ok, skipped, pending or error. It is not a history: do not count rows to count exchanges. On the wire an item is still `upsert` or `delete`.
 - Access tokens: `POST /api/credentials/{id}/token` on a Credential with Auth type Access token. Shown once; each acts as its own System account and works only where its Integration allows.
-- Use a stored secret from a script: be on the Credential's Users list, sign in as yourself, `GET /api/credentials/{id}/secret`. Others get `403 NOT_ON_USERS_LIST`.
+- Use a stored secret from a script: be on the Credential's Users list, sign in as yourself, `GET /api/credentials/{id}/secret`. Others get `403 NOT_ON_USERS_LIST`. In Python: `vba.secret("<name or id>")` of the helper (1.0.56).
 - Secret fields are encrypted at rest and masked in every API answer (1.0.18).
-- Recipe: [integrations.md](integrations.md). Design: [state_integrations.md](../production/state/state_integrations.md). Ops Manual §2.11–2.12.
+- Recipe: [integrations.md](integrations.md). Ops Manual §2.11–2.12.
 
 ### Hats and Projects
 
@@ -243,7 +245,6 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Projects: task lines up to five levels deep, drag to reorder or nest, percent complete, status, assignee, due date (1.0.9). Gantt in the Spatial Twin.
 - Work APIs: `GET /api/projects` (with `lines=overdue` for overdue tasks across projects), `GET /api/projects/{id}`, `GET /api/tasks` (filters `status`, `projectId`, `assignee`, `q`, `overdue=true`), `POST /api/tasks`, `PATCH /api/tasks/{id}` (an assignee may change status and percent).
 - Print a hat or a project Gantt: the Twin's **Print** button opens the browser pages `/print/hat/<id>` and `/print/project/<id>` and the print dialog (1.0.10). These are screens, not API routes.
-- Design: [state_hats.md](../production/state/state_hats.md).
 
 ### Organizations and Locations
 
@@ -262,7 +263,8 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Writes need `role` admin; a member may update only their own user.
 - Users → System lists the accounts behind access tokens; they never sign in.
 - Sign in from a script with the proof-of-work login: [sign-in.md](sign-in.md). Sessions are signed and expire (1.0.17). HTTP Basic was removed (1.0.20).
-- Account mail (1.0.5): password reset, email confirmation and welcome mail once Settings → E-Mail Delivery has an active mailbox Credential (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/confirm-email`). An agent admin can set a password without a mailbox. Design: [state_account_mail.md](../production/state/state_account_mail.md).
+- A Python script uses the helper `scripts/agents/vba_client.py` (1.0.56): `connect()` signs in from `VBA_URL`, `VBA_EMAIL` and `VBA_PASSWORD`, `call()` sends one call and raises VBA's own code and sentence on a refusal, `secret()` reads a Credential's secret by name or id. Standard library only; it stores nothing. [sign-in.md](sign-in.md), "In Python: the helper".
+- Account mail (1.0.5): password reset, email confirmation and welcome mail once Settings → E-Mail Delivery has an active mailbox Credential (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/confirm-email`). An agent admin can set a password without a mailbox.
 
 ### Page Builder and the public site
 
@@ -272,14 +274,13 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 - Public pages at `/p/<slug>`; public org board at `/board`. Public data: `GET /api/public/products`; email sign-up `POST /api/public/subscribe`. Eight other open addresses were removed in 1.0.39 (nothing called them; five always answered an empty list).
 - Site pack: the default site (slides, the Versa page canvases, styles, menus; `ba_site:` ids) installs on first boot and updates unedited pages on upgrade (1.0.19). The site lives in Postgres.
 - Branding, logo, footer and sky animation: `/api/settings/branding`.
-- Design: [state_page_builder.md](../production/state/state_page_builder.md), [state_public_site.md](../production/state/state_public_site.md). Staff: [User Manual §7](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
+- Staff: [User Manual §7](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 ### Demo mode and the sample pack
 
 - Settings → Modes → Demo. On installs the sample pack (`ba_sample:` ids): organizations, a project, estimate, invoice and matched vendor bill, a van with documents and a mileage log, statistics, and the Demo canvas tour (1.0.16).
 - Off deletes the sample pack and keeps the Primary Org, install accounts and site pack. Status and switch: `GET /api/settings/sample-data`, `POST /api/settings/sample-data`.
 - Sample records go through the save pipeline. Leave `ba_sample:` and `ba_site:` records out of anything that copies or sends records.
-- Design: [state_demo_content.md](../production/state/state_demo_content.md).
 
 ### Settings
 
@@ -306,7 +307,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 
 ### Records lists
 
-- Every backend listing has filter chips, a column picker and name search ([state_listing_toolbar.md](../production/state/state_listing_toolbar.md)).
+- Every backend listing has filter chips, a column picker and name search.
 - `GET /api/records` filters: `type`, `parent_kind`, `parent`. Product and project shortcuts: `/api/products`, `/api/projects`.
 
 ### Operations
@@ -318,7 +319,7 @@ On screen every button on an open record comes from its type (1.0.30, all of the
 
 ## Printing (1.0.27)
 
-Any record type can print to PDF, made on the server (no browser needed), so people and agents get the same file. Recipe: [printing.md](printing.md). Design: [state_printing.md](../production/state/state_printing.md).
+Any record type can print to PDF, made on the server (no browser needed), so people and agents get the same file. Recipe: [printing.md](printing.md).
 
 - 1.0.30: the shipped Invoice, Estimate and Quote templates print the transaction's **Issuer** (`issuer_organization_id`), or the Primary Org when it has none (`or_own: true` on the organization block); the Packing Slip prints the organization its Ship from Location belongs to. Templates edited on an install are kept as they are.
 - 1.0.31: two more shipped templates, **Production Run** and **Stock Receipt**. The Quote template is no longer shipped (Document kind Quote is hidden; an unedited one is archived when no Quote transaction exists).
@@ -334,20 +335,16 @@ Any record type can print to PDF, made on the server (no browser needed), so peo
 
 ## Not built yet
 
-Do not assume these exist. Do not build them without the Primary User. The full list of gaps, with ids and planned versions, is `docs/production/state/state_open_items.md` (in the GitLab checkout only).
+Do not assume these exist. Do not build them without the Primary User. Each version's release notes say what it left for later ([RELEASE_NOTES.md](../ops/RELEASE_NOTES.md)).
 
-- **Stock extras not planned**: first in first out, lots, serial numbers, expiry, purchase orders, stock per variant, automatic reordering ([state_stock.md](../production/state/state_stock.md) §14).
-- **Scrap and yield on a run**: a failed print is recorded as more material Used; there is no separate scrap figure ([state_stock.md](../production/state/state_stock.md) §14).
-- **Shipments, stock and print templates over Integrations**: they do not travel between installs. Integrations do not carry lookups, attachments, users or organizations ([state_integrations.md](../production/state/state_integrations.md) §3.9).
-- **Integration extras**: a chain A → B → C, overlapping tokens during rotation, a held request for instant pulls, and adapters for third-party systems ([state_integrations.md](../production/state/state_integrations.md) §3.8, §3.9, §6).
-- **Job costing extras**: a project's money split by currency (OI-69), or with each figure opening the records it adds up (OI-70); a line split across several bills; auto-creating vendor bills from the bill of materials; production costing (labour, machine time, electricity); flows and triggers as pipeline steps ([state_records_pipeline.md](../production/state/state_records_pipeline.md), L-1 to L-8).
-- **Linked from and Clone on screen for flat list types** such as Records, Assets and Materiel (L-7). The API clone works on any record.
-- **Allocated / Remaining shown only on bills**: invoices show them empty today (L-8).
-- **Being told when a backup failed** (OI-51): the reason is on Settings → Data retention and in the server log only. Restoring a backup is done by hand on the server (Ops Manual §3.7).
-- **The answer's status in the request log, and a log of page views** (OI-50).
-- **Alerts sent by e-mail**: E-Mail Delivery serves account mail only ([state_layout_ui.md](../production/state/state_layout_ui.md)).
-- **Receipts** (the customer-side analog of vendor Integrations): named only; no tab until tasked ([shape_business_admin.md](../production/state/shape_business_admin.md)).
-
-## Keeping this page current
-
-Every release that adds or changes a capability updates this page in the same change, as it updates the release notes ([RELEASE_NOTES.md](../ops/RELEASE_NOTES.md)): the record type, field behaviour, route, version and link. Remove a "Not built yet" line when it ships. Cite only routes listed in `src/lib/api/inventory.ts` and api_names in the catalog seed.
+- **Stock extras not planned**: first in first out, lots, serial numbers, expiry, purchase orders, stock per variant, automatic reordering.
+- **Scrap and yield on a run**: a failed print is recorded as more material Used; there is no separate scrap figure.
+- **Shipments, stock and print templates over Integrations**: they do not travel between installs. Integrations do not carry lookups, attachments, users or organizations.
+- **Integration extras**: a chain A → B → C, overlapping tokens during rotation, a held request for instant pulls, and adapters for third-party systems.
+- **Job costing extras**: a line split across several bills; auto-creating vendor bills from the bill of materials; production costing (labour, machine time, electricity); flows and triggers as pipeline steps.
+- **Linked from and Clone on screen for flat list types** such as Records, Assets and Materiel. The API clone works on any record.
+- **Allocated / Remaining shown only on bills**: invoices show them empty today.
+- **Restoring a backup from a screen**: a backup is restored by hand on the server (Ops Manual §3.7).
+- **A log of page views**: the request log holds `/api` calls only.
+- **Alerts sent by e-mail**, other than a failed backup: E-Mail Delivery serves account mail and the failed-backup mail only. The other alerts are read on the screen or with `GET /api/alerts`.
+- **Receipts** (the customer-side analog of vendor Integrations): named only; no tab until tasked.

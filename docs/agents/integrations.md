@@ -1,7 +1,7 @@
 # Integrations and access tokens (1.0.20)
 
 **Use it to:** connect two VBA installs (push or pull), use a stored Credential from your script, give a statistics script an access token, and check what went across.
-Design and rules: `docs/production/state/state_integrations.md`. Operator notes: Ops Manual §2.11–§2.12.
+Operator notes: Ops Manual §2.11–§2.12. Staff steps: User Manual §10.
 
 ## The pieces
 
@@ -61,10 +61,22 @@ const res = await fetch(`${base}/api/credentials/${credentialId}/secret`, { head
 const { data } = await res.json(); // { id, name, auth_type, configuration: "<plain text>", values: { …parsed JSON… } }
 ```
 
+In Python, with the helper ([sign-in.md](sign-in.md), "In Python: the helper"):
+
+```python
+mailbox = vba.secret("Example mailbox")     # the Credential's exact name, or its id
+password = mailbox.values["password"]       # .values is the stored text read as JSON; .configuration is the text
+```
+
+- `secret()` returns an object with `.id`, `.name`, `.auth_type`, `.configuration` and `.values`. Printing the object shows its name and hides the value. Printing `.values` shows the secret: do not.
+- Two Credentials with the same name: the helper refuses and lists their ids. Ask by id.
+
+The rules, in any language:
+
 - You must be on the Credential's **Users** list. If you are not, the answer is `403 NOT_ON_USERS_LIST`: ask the Primary User to add you (Collaboration → Vendor → Credentials → the Credential → Users). Do not look for another way in.
-- You sign in with **your own** VBA account. On a Versa AGi host your VBA email and password come from your environment (your `.env`, which Lifeline exports into each cycle); never write them into a script.
+- You sign in with **your own** VBA account ([sign-in.md](sign-in.md)). Your VBA email and password come from your environment; never write them into a script.
 - Keep the value in memory. Never print it, log it or write it to a file. Each use sets **Last used** on your line of the Users list.
-- An agent sees only the Credentials that list it. Removing you from the list, or archiving the Credential, stops it at once.
+- You can read the secret only of a Credential that lists you. The Credential records themselves show to every signed-in user, with the secret as `••••••`. Removing you from the list, or archiving the Credential, stops it at once.
 
 ## A script that posts statistic values
 

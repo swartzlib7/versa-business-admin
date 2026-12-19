@@ -1,6 +1,6 @@
 # Stock: set up, receive, make, count, move, ship, read (1.0.29 to 1.0.31)
 
-Stock is kept per product per Location as a ledger: every change is a movement that is never changed or deleted, and on hand is their sum. Movements are written by VBA when a Stock Receipt is set to Received, a Production Run or a Stock Count to Done, a Stock Move to Moved or a Shipment to Shipped; you never write them directly. Design: [state_stock.md](../production/state/state_stock.md).
+Stock is kept per product per Location as a ledger: every change is a movement that is never changed or deleted, and on hand is their sum. Movements are written by VBA when a Stock Receipt is set to Received, a Production Run or a Stock Count to Done, a Stock Move to Moved or a Shipment to Shipped; you never write them directly. Staff steps: [User Manual §12](../ops/BUSINESS_ADMIN_USER_MANUAL.md).
 
 Stock comes **in** (receipts; what a production run makes), is **corrected** (counts), goes **out** (shipments; a run's materials) and **moves** between Locations (Stock Moves).
 

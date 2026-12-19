@@ -58,3 +58,7 @@ next-env.d.ts
 
 # 1.0.14: npm run backup writes here (database dumps and secrets)
 /backups/
+
+# python (scripts/agents): what an import leaves behind
+__pycache__/
+*.pyc

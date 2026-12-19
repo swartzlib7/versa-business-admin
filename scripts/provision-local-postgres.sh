@@ -23,7 +23,16 @@ if ! command -v psql >/dev/null 2>&1; then
   exit 1
 fi
 
-APP_OWNER="${SUDO_USER:-coa}"
+# The account the app runs as. On a Versa AGi install that is the COA account,
+# whose name the install chose (setup.ini [users]); Versa AGi records it in
+# /etc/versa-agi/paths.env. The value is read as text: the file is not run.
+# Without Versa AGi, or to choose another account: VBA_APP_USER=<account>.
+APP_USER="${VBA_APP_USER:-}"
+if [ -z "${APP_USER}" ] && [ -r /etc/versa-agi/paths.env ]; then
+  APP_USER="$(sed -n 's/^VERSA_COA_USER="\{0,1\}\([a-z_][a-z0-9_-]*\)"\{0,1\}[[:space:]]*$/\1/p' /etc/versa-agi/paths.env | tail -1)"
+fi
+APP_USER="${APP_USER:-coa}"
+APP_OWNER="${SUDO_USER:-${APP_USER}}"
 PASS="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
 
 sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
@@ -65,9 +74,9 @@ fi
 if ! grep -q '^AUTH_SESSION_MAX_AGE=' "$TARGET"; then
   echo "AUTH_SESSION_MAX_AGE=604800" >> "$TARGET"
 fi
-# App runs as coa; sudo may be the PU. Group `coa` must be able to read.
-if getent group coa >/dev/null 2>&1; then
-  chown "${APP_OWNER}:coa" "$TARGET"
+# sudo may be the Primary User; the app's account reads the file through its group.
+if getent group "${APP_USER}" >/dev/null 2>&1; then
+  chown "${APP_OWNER}:${APP_USER}" "$TARGET"
   chmod 640 "$TARGET"
 else
   chown "${APP_OWNER}:${APP_OWNER}" "$TARGET"

@@ -3,7 +3,7 @@
 **Product:** Versa - Business Admin (VBA)  
 **Audience:** Agents and humans **implementing or enhancing** VBA on a local or customer install.  
 **Install, host, upgrade:** [`BUSINESS_ADMIN_OPS_MANUAL.md`](BUSINESS_ADMIN_OPS_MANUAL.md)  
-**Staff how-to:** [`BUSINESS_ADMIN_USER_MANUAL.md`](BUSINESS_ADMIN_USER_MANUAL.md) (§7 Page Builder; rest planned)
+**Staff how-to:** [`BUSINESS_ADMIN_USER_MANUAL.md`](BUSINESS_ADMIN_USER_MANUAL.md) (§4 and §7 to §16 are written; §1 to §3, §5 and §6 are planned)
 
 Use this file when you change operator forms, listings, Spatial Twin, or a running `next start` process. Form/listing rules are standing product rules — not optional polish.
 
@@ -20,7 +20,7 @@ Use this file when you change operator forms, listings, Spatial Twin, or a runni
 | Checklist before claiming done | §5 |
 | What not to do | §6 |
 
-Host skills (Versa AGi, not this repo): `business_admin` (install) and `business_admin_operate` (API / operate). Both point here and at the Ops Manual.
+On a Versa AGi machine, the skills `business_admin` (COA: install) and `business_admin_operate` (every agent: where the install is and whose process it is) send the agent to this repo. What VBA is and how it is used is here, in the Ops Manual and in `docs/agents/`.
 
 ---
 
@@ -70,7 +70,7 @@ When field B’s legal values or control type depend on field A:
 - The operator creates the **header first**, then captures lines (UI or API).
 - **New Record** on a list-to-detail header type uses the type's **Edit layout** sections (same cards as Edit), not one flat list of fields (1.0.12).
 - List-zone required fields must not appear on the header create form.
-- A system field a change replaces is **retired**: hidden (`active: false`) and marked with what to use now, never left on the form, and removed by a later release (1.0.36; Records Editor → Retired lists them, `docs/production/state/state_upgradability.md` §11). Do not invent a second meaning for an old `api_name`.
+- A system field a change replaces is **retired**: hidden (`active: false`) and marked with what to use now, never left on the form, and removed by a later release (1.0.36; Records Editor → Retired lists them, and `GET /api/catalog/retired`). Do not invent a second meaning for an old `api_name`.
 - Statistics **lines** table: `line_value` is labeled **Value**; `line_slot` is labeled with the header’s Frequency type (e.g. Day). **Stamp** is the header Start datetime advanced by series/slot, in the statistic's **Time zone** (1.0.21; never the server's or the browser's zone) — system-stamped, visible, not editable. Duplicate stamps are refused. After a line Update or a header Save, stamps refresh in the table without a page reload. Default order is Stamp datetime (ascending). Values display to **two decimal places** (DB may store more).
 - **Seeding**: creating a statistic header pre-seeds one line per configured frequency slot (series 1). Empty values are reserved slots, not graph points. The listing and graph both read `stat_line` (not generic `record_line`).
 - Frequency values that already have a **captured value** are disabled in the picklist and refused on save (`SLOT_TAKEN`). Empty seeds stay available. **New** defaults the picklist to the next open frequency value. **Single Series**: no further add once every slot has a value. **Dynamic Series**: allow a new series after the window is full of values.
@@ -78,7 +78,7 @@ When field B’s legal values or control type depend on field A:
 - **One editor.** Listing **Edit** expands that same row and puts the header into **edit** mode. Do not open a second inline “Edit Record” form. The Edit control inside the view is the same FormPanel, not a different editor.
 - **Cancel** on the header row (or the form footer) leaves the row **expanded in view**. It does not collapse. Collapse is row-click (or explicit close of the expand).
 - Lines **inline editor** (other header-and-lines types, and Statistics **New Record**) is a real form. **Enter** in a single-line field submits the same as **Update row** / **Add to table**. Cancel stays a button (does not submit). Textareas still use Enter for a new line.
-- **Statistics values (1.0.12, rows 1.0.13):** values are edited **in place**, never through an Edit form. A **Table | Enhanced UI** switch on the values card picks the view (remembered per viewer). Table = the listing with an editable **Value** cell, **Add row**, and a **trash** icon per row that deletes it (ConfirmDialog). Enhanced UI = every period stacked, one box per step (dashed when the step has no row); Enter saves and moves on. The twin follows the period being edited. Every value input has the number **scroller** (arrows: click, hold, drag up/down). Clear a value with the box's **trash** icon (Enhanced UI) or by emptying the cell (Table); 0 is a value, a cleared step is a gap. Enhanced UI messages go in the card header, never inside a box. Contract: `docs/production/state/state_statistics_environment.md` → Values editor.
+- **Statistics values (1.0.12, rows 1.0.13):** values are edited **in place**, never through an Edit form. A **Table | Enhanced UI** switch on the values card picks the view (remembered per viewer). Table = the listing with an editable **Value** cell, **Add row**, and a **trash** icon per row that deletes it (ConfirmDialog). Enhanced UI = every period stacked, one box per step (dashed when the step has no row); Enter saves and moves on. The twin follows the period being edited. Every value input has the number **scroller** (arrows: click, hold, drag up/down). Clear a value with the box's **trash** icon (Enhanced UI) or by emptying the cell (Table); 0 is a value, a cleared step is a gap. Enhanced UI messages go in the card header, never inside a box. Staff steps: User Manual §4, "Enter values".
 - **Graph:** clicking a header row or its **Graph** radio loads that header in Spatial Twin. Radio can change the graph without collapsing the open row.
 
 ### 1.5 View vs edit layouts
@@ -115,7 +115,7 @@ The right-hand Spatial Twin pane is a **system slot**, not only a 3D view. It is
 - **Not on the default list** — including Statistics and **custom record types added during development** — still own the slot. Until a sphere exists for that id, the slot hosts a **feature preview** (Statistics = live graph as the header is filled). Do not leave the slot empty or fall back to an unrelated sphere.
 - The caption (`Spatial Twin · … [Full 3D Hub]`) sits **directly under** the twin box (not inside it, not at the bottom of the page column).
 - **Lightbox**: top-right inside the box, same chrome as the hub **View** control (Front / Left / Angle) — padded chip, icon + “Lightbox”, **65% transparent** so preview copy under it stays readable. Opens the **current** twin (3D or preview) at about **90% of the screen**. Escape, backdrop click, or Close dismisses it. Graph pager and **1 / 2 / 4 / 8 / 12** sit **center bottom inside the Spatial Twin box** (and again in the lightbox, with Close). The Lightbox chip stays top-right. Lightbox **1-box** graph is drawn at **90%** of the frame so the plot has margin.
-- Statistics target (1.0.12): one **Period target** per statistic. The graph draws the target line (Period target ÷ Frequency quantity) and, on the open period, the orange catch-up pace; the twin shows Quota / Met / Short / Needed. Contract: `state_statistics_environment.md` § Target.
+- Statistics target (1.0.12): one **Period target** per statistic. The graph draws the target line (Period target ÷ Frequency quantity) and, on the open period, the orange catch-up pace; the twin shows Quota / Met / Short / Needed. Staff steps: User Manual §4.
 - Statistics graphs: one graph per period (series) of header-configured frequency slots. Count periods from available line data. Spatial Twin and lightbox paginate; lightbox also has previous/next and a **1 / 2 / 4 / 8 / 12** multi-graph grid. **4** is 2×2, **8** is 4×2, **12** is 4×3 in the lightbox; empty periods stay as open dashed cells (do not collapse the grid).
 - **Sticky chrome**: on every sub-tab with a table, the table body scrolls under sticky column headings. When a Spatial Twin is present, the twin and its collapse/expand stay on the page (`sticky`) while that content scrolls. `data-slot="card"` keeps **min-height 640px** and grows with the viewport. Nested Layout Editor cards (sections, unassigned pool, preview) use `size="hug"` so they stay one compact row when empty and grow with fields.
 
@@ -126,7 +126,7 @@ The right-hand Spatial Twin pane is a **system slot**, not only a 3D view. It is
 - A capability lives in **one** operator place. If it is a zone sub-tab, it is not also a sidebar Menu item.
 - Hidden menu item ⇒ route disabled (redirect or 404). Do not leave a second entry that shows the old mock fields.
 - **Page Builder** (`/page-builder`) owns visitor chrome. Tab order: Branding, Canvas, Menu, Sky Animation. Canvas sub-tabs: **Configuration** (compose), **Elements** (which records), **Rendering Drivers** (how they are painted). The component gallery is Glossary → UI Components, after Org Board. Do not put Elements or drivers back under Environment → Custom. Staff map: User Manual §7.
-- Three layers, no overlap (1.0.38, `state_page_builder.md` "The three layers"): a **Rendering Driver** says how records are painted (its Render outputs and paging, in code), an **Element** says which records, a **Cell** places an Element and holds how it is displayed there. Never store one layer's facts on another.
+- Three layers, no overlap (1.0.38): a **Rendering Driver** says how records are painted (its Render outputs and paging, in code), an **Element** says which records, a **Cell** places an Element and holds how it is displayed there. Never store one layer's facts on another.
 - Rendering Driver **Code key** and **Record type** are owned by product code and are not editable. **Status** Active is required for new Elements and for the visitor Cell to paint. Leaving Active while Elements use the driver needs a confirm. An Element that is not Active paints nothing. Rendering Drivers do not show Primary Org.
 - Settings is **Modes**, **Appearance** (staff theme), **E-Mail Delivery**, and **API**. Old Settings tabs for branding / menu / sky / page-builder redirect to Page Builder; old Page Builder `?tab=appearance` opens Settings → Appearance.
 
